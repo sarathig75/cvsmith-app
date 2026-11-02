@@ -8,6 +8,7 @@ import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import get_settings
+from app.services.token_usage import TokenCounter
 
 logger = logging.getLogger("cvsmith.parsing")
 
@@ -241,6 +242,7 @@ class ClaudeCvParser:
     def __init__(self, client: Optional[anthropic.Anthropic] = None, model: Optional[str] = None):
         self.client = client or claude_client()
         self.model = model or get_settings().CLAUDE_MODEL
+        self.tokens = TokenCounter()  # for the events table; the three parts add from threads
 
     def parse_text(self, text: str) -> Iterator[PartResult]:
         return self._parse([{"type": "text", "text": f"<cv>\n{text}\n</cv>"}])
@@ -301,6 +303,7 @@ class ClaudeCvParser:
                 "This CV could not be processed automatically. Please fill in your details manually."
             ) from exc
 
+        self.tokens.add(getattr(response, "usage", None))
         if response.stop_reason == "refusal":
             logger.warning("Claude declined to parse a CV (request %s)", response._request_id)
             raise ParseError("This CV could not be processed automatically. Please fill in your details manually.")

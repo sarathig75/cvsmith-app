@@ -19,6 +19,7 @@ from app.services.contact_patterns import find_contact
 from app.services.cv_parser import CvParser, ParseError, PartResult, merge_fragment
 from app.services.storage_service import StorageService
 from app.services.text_extraction import ExtractionError, docx_header_footer_text, extract_text
+from app.services.token_usage import metadata_of
 
 logger = logging.getLogger("cvsmith.parsing")
 
@@ -62,7 +63,7 @@ def run_parsing(
     except Exception:
         logger.exception("Unexpected error parsing CV %s", cv_id)
         first_error = GENERIC_FAILURE
-    if _finish(db, cv_id, upload_key, first_error):
+    if _finish(db, cv_id, upload_key, first_error, metadata_of(parser)):
         _score_upload(db, storage, cv_id, upload_key)
         _delete_upload(storage, cv_id, upload_key)
 
@@ -111,7 +112,7 @@ def _save_part(db: Session, cv_id: uuid.UUID, upload_key: str, part: str, status
     return True
 
 
-def _finish(db: Session, cv_id: uuid.UUID, upload_key: str, error) -> bool:
+def _finish(db: Session, cv_id: uuid.UUID, upload_key: str, error, tokens=None) -> bool:
     """Close the job: parts still pending have failed; complete if any part succeeded.
     Returns False if the CV was replaced meanwhile."""
     cv = _current_cv(db, cv_id, upload_key)
@@ -125,7 +126,8 @@ def _finish(db: Session, cv_id: uuid.UUID, upload_key: str, error) -> bool:
     cv.parsing_error = None if succeeded else (error or GENERIC_FAILURE)
     db.commit()
     failed = sorted(part for part, s in parts.items() if s == "failed")
-    event_service.record(db, cv.user_id, "parsing_finished", {"status": cv.parsing_status, "failed_parts": failed})
+    event_service.record(db, cv.user_id, "parsing_finished",
+                         {"status": cv.parsing_status, "failed_parts": failed, **(tokens or {})})
     return True
 
 

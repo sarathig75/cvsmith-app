@@ -20,6 +20,7 @@ from app.models.suggestion import Suggestion
 from app.models.user import User, utcnow
 from app.services.cv_parser import NO_KEY_LOG, cache_system, claude_client, missing_credentials
 from app.services.suggestion_guard import unlisted_capitalised
+from app.services.token_usage import TokenCounter
 from app.utils import errors
 
 logger = logging.getLogger("cvsmith.suggestions")
@@ -87,6 +88,7 @@ class ClaudeSuggestionWriter:
         self.client = client or claude_client()
         self.model = model or get_settings().SUGGESTION_MODEL
         self.last_usage = None  # token counts of the last request (for the evaluation runner)
+        self.tokens = TokenCounter()  # for the events table
 
     def write(self, field: str, text: str, context: Dict[str, str]) -> Tuple[str, bool]:
         lines = [f"Field: {FIELD_LABELS[field]}"]
@@ -121,6 +123,7 @@ class ClaudeSuggestionWriter:
             logger.error("Suggestion output does not match the schema (%s errors)", exc.error_count())
             raise SuggestionError from exc
         self.last_usage = getattr(response, "usage", None)
+        self.tokens.add(self.last_usage)
         if response.stop_reason in ("refusal", "max_tokens") or response.parsed_output is None:
             logger.error("Unusable suggestion response: stop_reason=%s", response.stop_reason)
             raise SuggestionError

@@ -9,6 +9,7 @@ from app.routes.deps import get_current_user
 from app.schemas.suggestion import DecisionIn, QuotaOut, SuggestionIn, SuggestionOut
 from app.services import cv_service, event_service, learning_service, suggestion_service
 from app.services.suggestion_service import SuggestionWriter, get_writer
+from app.services.token_usage import metadata_of
 from app.utils.errors import AppError
 
 router = APIRouter(prefix="/api/suggestions", tags=["suggestions"])
@@ -37,7 +38,8 @@ def create_suggestion(
         if exc.code == "QUOTA_EXCEEDED":
             event_service.record(db, user.id, "upgrade_prompt_shown", {"field": body.field})
         raise
-    event_service.record(db, user.id, "suggestion_requested", {"field": body.field, "changed": row.changed})
+    event_service.record(db, user.id, "suggestion_requested",
+                         {"field": body.field, "changed": row.changed, **metadata_of(writer)})
     return row
 
 
