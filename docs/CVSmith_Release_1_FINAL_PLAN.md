@@ -28,8 +28,8 @@ A minimal MVP that validates the core loop: candidate uploads CV → edits in li
 - ✅ Free first suggestion to demonstrate value
 - ✅ Privacy toggle (Private/Public, default Public)
 - ✅ PDF download + JSON export
-- ✅ Pro tier ($9.99/mo) with suggestion quota (50/month)
-- ✅ Free tier (1 suggestion/month, then upgrade)
+- ✅ Pay-per-feature pricing for India (Razorpay, INR; see Week 10 below and "Pricing and payments, India launch" in the contract): PDF and ATS score free, 20 suggestion credits Rs. 149, JSON export Rs. 199, job alignment Rs. 199, all + GST. Replaces the Pro tier ($9.99/mo).
+- ✅ Free tier (1 suggestion/month, then buy credits)
 
 ### What's NOT In Release 1
 - ❌ LinkedIn import (Release 2)
@@ -72,7 +72,7 @@ FIELD-LEVEL SUGGESTIONS (Smart Monetization)
 ├─ Show current → Suggested with reasoning
 ├─ Accept/Decline → Applies to canvas
 ├─ After free suggestion used → Show upgrade prompt
-└─ Pro tier: 50 suggestions/month (unlimited field improvements)
+└─ Buy 20 credits (Rs. 149 + GST); credits have no expiry date
 
 CV PREVIEW
 └─ Updates in real-time as user edits
@@ -142,7 +142,7 @@ CREATE TABLE suggestions (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Billing
+-- Billing (SUPERSEDED by purchases + credit_ledger, see the contract; kept for reference)
 CREATE TABLE billing (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -213,10 +213,13 @@ GET    /api/user/events              → Activity log
 DELETE /api/user                     → Delete account
 ```
 
-### Billing (Minimal for R1)
+### Billing (Minimal for R1) — see the contract, "Pricing and payments, India launch"
 ```
-POST   /api/billing/checkout         → Initiate Stripe checkout
-GET    /api/billing/status           → Check billing status
+POST   /api/billing/orders           → Create a Razorpay order for one item
+POST   /api/billing/verify           → Check the payment signature, return the balance
+POST   /api/billing/webhook          → Razorpay confirms payment (source of truth)
+GET    /api/billing/balance          → Credits and tokens
+GET    /api/billing/purchases        → Purchase list
 ```
 
 ---
@@ -242,7 +245,7 @@ GET    /api/billing/status           → Check billing status
 
 ### External Services
 - **Email:** SendGrid
-- **Payment:** Stripe
+- **Payment:** Razorpay (India launch, INR, one-time payments). Stripe is dropped for now.
 - **LLM:** Claude API (Anthropic)
 - **PDF Generation:** ReportLab (Python)
 - **Hosting:** AWS EC2 / ECS or Railway
@@ -346,6 +349,7 @@ new item type, not a new canvas section. The PDF preview uses the same order.
 - Upgrade prompt: "You've used your free suggestion for this month. Upgrade to Pro for 50
   suggestions a month ($9.99/month)." with [See Pro plans] → `/pricing` and [Not now].
 - `users.plan` is "free" or "pro"; no payments and no admin command yet, so nobody is Pro.
+- **Superseded 2026-11-04:** the Pro wording above becomes credits (20 for Rs. 149 + GST) in the India launch; see Week 10.
 - Model: `claude-sonnet-5-5` (`SUGGESTION_MODEL`). Side-by-side with Opus on 8 fields from the
   test CVs: same facts kept, similar quality; Opus ~2x the cost (~$0.03 vs ~$0.013 per
   suggestion) and slower (4–18 s vs 3–14 s).
@@ -392,7 +396,7 @@ format, examples). Change the rules there; the list below is a summary.
 - [x] Show privacy status badge on dashboard (🌍 Public or 🔒 Private)
 
 **Decisions (agreed 2026-10-14):** PDF download is free for everyone; JSON export is Pro
-only. "Public" is a saved flag only in Release 1 (nothing reads it until recruiter search in
+only (superseded 2026-11-04: Rs. 199 per export, see Week 10). "Public" is a saved flag only in Release 1 (nothing reads it until recruiter search in
 Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 
 **Definition of Done:** User can download PDF, export JSON, toggle privacy (default Public), see privacy status
@@ -415,17 +419,26 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 
 ---
 
-### Week 10: Billing & Pro Tier
-- [ ] Stripe integration (checkout session)
-- [ ] billing table + migrations
-- [ ] POST /api/billing/checkout endpoint
-- [ ] Webhook handling (payment success/failure)
-- [ ] Suggestion quota enforcement (middleware)
-- [ ] Frontend: Upgrade button, Pro badge, pricing
-- [ ] Email confirmations (receipt, Pro activated)
-- [ ] Admin dashboard (basic: user metrics, events)
+### Week 10: Pricing & Payments (Razorpay, India) — DRAFT, replaces "Billing & Pro Tier"
+Spec: "Pricing and payments, India launch" in `docs/API_CONTRACT.md` (agreed 2026-11-04, not built).
+- [ ] Open a Razorpay account and complete business verification (the user does this; blocks everything below)
+- [ ] Write the pages Razorpay and the law need: terms of use, refund and cancellation policy, final privacy notice, grievance contact (check Razorpay's list)
+- [ ] (Parked with outside-India) ask Razorpay support to enable international cards
+- [ ] GST rate as configuration (`GST_RATE_PERCENT`, no default, stored per purchase); decide GST invoice format with the accountant; automatic money refund when a paid item cannot be granted
+- [ ] Retention: keep `purchases` for the tax period without the user link after account deletion; add the line to the privacy notice
+- [ ] Migration: `purchases`, `credit_ledger`, balance counters on the user; Pro plan retired
+- [ ] POST /api/billing/orders, POST /api/billing/verify, POST /api/billing/webhook (signature-verified, idempotent)
+- [ ] GET /api/billing/balance, GET /api/billing/purchases
+- [ ] Spending rules: 1 free suggestion a month, then credits; alignment and export tokens taken atomically and given back on failure; a suggestion's credit is taken when the user accepts it
+- [ ] Server-side lock of ATS score details when the credit balance is 0 (`details_locked`), plus the teaser (mock first)
+- Outside India preview and interest button: PARKED (2026-11-04), not part of Week 10
+- [ ] Frontend: Pricing page with "+ GST", Checkout, balance in the header and Settings, "buy credits" prompts replacing the Pro prompts
+- [ ] Email receipt after a purchase
+- [ ] Funnel events and `users grant-credits` admin command
+- [ ] Tests with a faked Razorpay (signature checks, duplicate webhook, failed run gives the token back); one real test payment in Razorpay test mode
+- [ ] Admin dashboard (basic: user metrics, events, purchases)
 
-**Definition of Done:** User can upgrade to Pro, suggestion quota enforced, payment working
+**Definition of Done:** a user can buy credits, an export or an alignment run, pay with UPI or a card, and spend them; failed runs cost nothing; a duplicate webhook grants nothing twice
 
 ---
 
@@ -465,7 +478,7 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 | Upload rate | >60% of signups | Validate UX |
 | Parse success rate | >85% | Adjust parsing logic |
 | First download rate | >40% | **GO/NO-GO decision** |
-| Pro conversion | >10% | **GO/NO-GO decision** |
+| Paid conversion (users who buy anything; was "Pro conversion", threshold to be re-set for pay-per-feature) | >10% | **GO/NO-GO decision** |
 | Suggestion acceptance | >50% | **GO/NO-GO decision** |
 
 ### Secondary Metrics
@@ -508,11 +521,11 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 ✅ System parses CV in background → JSON Resume  
 ✅ User can edit CV in live canvas  
 ✅ User sees live PDF preview  
-✅ User can request AI suggestions (Pro tier)  
+✅ User can request AI suggestions (1 free a month, then credits)  
 ✅ User can download PDF + export JSON  
 ✅ User can toggle privacy (Private/Public)  
-✅ User can upgrade to Pro tier ($9.99/mo)  
-✅ Suggestion quota enforced (1/mo free, 50/mo Pro)  
+✅ User can buy credits, JSON exports and job alignments with Razorpay (INR + GST)  
+✅ Spending enforced (1 free suggestion a month, then credits)  
 ✅ System logs events + basic analytics  
 ✅ All tests pass, zero critical bugs  
 ✅ System deployed to production  
@@ -561,14 +574,14 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 - Architect FastAPI app + database
 - Implement auth, CV operations, suggestions
 - CV parsing worker
-- Stripe integration
+- Razorpay integration
 - API testing
 
 ### Frontend Lead (1 FTE)
 - React app architecture
 - Dashboard, live canvas, components
 - PDF preview integration
-- Stripe checkout UI
+- Razorpay checkout UI
 - E2E testing
 
 ### ML/LLM Engineer (1 FTE, 0.5 FTE for R1)
@@ -606,7 +619,7 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 
 ### Infrastructure
 - AWS (EC2, RDS, S3): $2K
-- Stripe processing: $300 (payment fees)
+- Razorpay processing fees: to be estimated (rate not yet checked)
 - Claude API: $500 (parsing + suggestions)
 - SendGrid: $100
 - Monitoring/logging: $500

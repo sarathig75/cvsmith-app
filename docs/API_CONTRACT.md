@@ -11,6 +11,169 @@ Codes: `VALIDATION_ERROR` (422), `EMAIL_EXISTS` (409), `INVALID_CREDENTIALS` (40
 `INVALID_TOKEN` (400), `INVALID_CODE` (400), `RATE_LIMITED` (429), `EMAIL_FAILED` (503), `NOT_INVITED` (403), `UNSUPPORTED_FILE_TYPE` (415), `FILE_TOO_LARGE` (413), `NOT_FOUND` (404),
 `GOOGLE_AUTH_FAILED` (401), `QUOTA_EXCEEDED` (402), `PRO_REQUIRED` (402), `SUGGESTION_FAILED` (503), `PDF_FAILED` (503), `SERVER_ERROR` (500).
 
+## Pricing and payments, India launch (DRAFT 2026-11-04, replaces every "Pro" rule below)
+
+Status: agreed with the user on 2026-11-04; **not built yet**. Until the code is migrated, the "Pro", `plan`,
+`PRO_REQUIRED` and monthly-quota text elsewhere in this file describes what runs today; this section is what it
+becomes. The Pro plan ($9.99/month) is retired for the India launch (the `users.plan` column stays, unused).
+
+### What is sold (INR, prices exclude GST)
+
+| Item | Price | What one purchase gives |
+|---|---|---|
+| PDF download | free | Unlimited |
+| Suggestions | Rs. 149 | 20 credits with no expiry date. A credit is used by a *changed* suggestion only; "Improve all" uses one per field it changes. Everyone also gets **1 free suggestion per calendar month (UTC)**, used before any credit. |
+| JSON export | Rs. 199 | 1 export |
+| Align CV to job | Rs. 199 | 1 alignment run |
+| ATS score: ring, score, group bars | free | Always |
+| ATS score: details (see below) | with credits | Visible while the suggestion-credit balance is above 0; nothing is spent by looking |
+
+- GST is added on top at checkout. **The rate is configuration, not code** (agreed 2026-11-04, because Indian GST
+  rates change): setting `GST_RATE_PERCENT`, with no default; creating an order fails with a clear error until it is
+  set. A change applies to new orders only: each `purchases` row stores the `gst_rate_percent` and `gst_paise` it was
+  charged, so old receipts never change. Whether a GST invoice is needed is for the accountant. The price shown first says "+ GST".
+- India only for now: amounts are in paise (INR). What users outside India see is **open** (see below).
+
+### Balance
+
+```ts
+Balance = { suggestion_credits: number,        // bought, no expiry date
+            free_suggestion_left: number,      // 0 or 1 this month
+            resets_at: string,                 // start of next calendar month, UTC (free suggestion)
+            export_tokens: number,             // bought JSON exports not yet used
+            alignment_tokens: number,          // bought alignment runs not yet used
+            details_unlocked: boolean }        // suggestion_credits > 0
+```
+
+Replaces `Quota`. Stored as counters on the user plus an append-only `credit_ledger` (user_id, kind, delta,
+reason, purchase_id, created_at), so every change can be explained.
+
+### Spending rules
+
+- **Suggestion (clarified 2026-11-04):** the suggestion is written first and **the credit is taken when the user
+  accepts it**, not when it is written: the monthly free one first, then one credit per accepted field. A
+  declined suggestion, a failed AI call and "no change needed" cost nothing. Writing is checked before the AI
+  call (402 `PAYMENT_REQUIRED` with `item: "suggestion"` when the free one and the credits are all gone), and
+  accepting is checked again. Accepting is the existing `PATCH /api/suggestions/{id}` with `accepted`; it takes
+  the credit once (accepting twice is a no-op). Two simultaneous accepts can overspend by one (accepted, as today).
+  The AI cost of a suggestion that is declined or never accepted is ours; to bound it, a suggestion for the same
+  field text is written once and reused while the text is unchanged. (**Open:** does the single 💡 button follow
+  the same charge-on-accept rule? Written here for the panel; the 💡 flow also shows the result before the user
+  decides, so the same rule would fit.)
+- **Alignment and JSON export:** one token is taken atomically (`UPDATE ... WHERE tokens > 0`) before the work and
+  **given back if it fails** (503 `ALIGNMENT_FAILED`, `PDF_FAILED`, a server error). So a failed run is never paid for.
+- **Improve all / "Accept N suggested improvements"** offers only as many fields as the balance covers (free
+  suggestion first, then credits) and says so in its confirm step.
+- A purchase is granted only after the payment is confirmed by Razorpay's webhook, never by the browser.
+
+### Razorpay flow (one-time payments; no subscriptions)
+
+1. `POST /api/billing/orders` `{ item: "suggestions_20" | "json_export" | "alignment_run" }` creates a Razorpay
+   order for price + GST and a `purchases` row (`created`). Returns `{ order_id, key_id, amount, currency, gst }`
+   for Razorpay Checkout.
+2. The browser opens Checkout (UPI, cards, netbanking) and gets `payment_id` and `signature`.
+3. `POST /api/billing/verify` `{ order_id, payment_id, signature }` checks the signature on the server and returns
+   the new `Balance`. This is for speed only.
+4. `POST /api/billing/webhook` (no login; verified with Razorpay's webhook signature) is the source of truth:
+   on payment captured it marks the purchase `paid` and grants the item **once** (idempotent on `payment_id`,
+   so verify and webhook can both arrive); on payment failed it marks it `failed`. Event names and the
+   signature check are confirmed against Razorpay's documentation when this is built.
+5. `GET /api/billing/balance` → `Balance`. `GET /api/billing/purchases` → the user's purchases (item, amount, GST,
+   status, date) for a receipt list.
+
+Table `purchases` (id, user_id, item, amount_paise, gst_rate_percent, gst_paise, razorpay_order_id, razorpay_payment_id,
+status `created|paid|failed|refunded`, created_at, paid_at); kept when the user is deleted only as far as tax
+law requires (**open**: anonymised retention vs deletion).
+
+### ATS score for users without credits
+
+The score and the group bars stay free for everyone. The server (not only the screen) withholds the rest while
+`details_unlocked` is false:
+
+- `AtsScore.checks` and the per-check `fix` texts are returned empty, with `details_locked: true`. The server sends
+  only what the teaser shows (below); the masked words are never in the response.
+- **Teaser** (mock approved in comments 2026-11-04: https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27):
+  - the group bars as usual, each with its issue count;
+  - "N issues found. Fixing them can add up to +X points." (numbers only);
+  - the biggest fix: its group, its points and **the first few words** of its text ("Start 3 of your bullets with a
+    strong"), then a masked remainder. The response carries `teaser: { issues, points, group, fix_points,
+    fix_preview }`; `fix_preview` is the first words only (about 7), and the mask is drawn by the screen with
+    placeholder text, so reading the page source shows nothing more;
+  - a line saying the rest of this fix and the other issues are shown while the user has credits;
+  - the button "Get 20 credits · Rs. 149 + GST", and under it: "Use the credits for AI suggestions to improve your
+    CV. Credits have no expiry date.";
+  - the free sample fix (next point).
+- **Free sample fix (agreed 2026-11-04):** the automatic date fix, shown as "Free fix" with this wording: "Your CV
+  mixes date formats, for example 'Mar 2021' in one job and '2019' in another. Using the same format everywhere
+  raises your score. This fix shows the year only on every date." Button "Show years only on every date", with
+  Undo. "Fix all" for it stays free. Every other fix button is part of the details and is hidden while locked.
+- **With credits** (balance above 0): the full list as in "ATS score panel" below, expanded for the weakest group,
+  with no line explaining the unlock rule. Every check ends in an action:
+  - A6 (verbs) and A8 (filler) show "Accept N suggested improvements" instead of "Improve all" when not every issue
+    can be fixed automatically. **Agreed 2026-11-04:** the suggestions are written when the panel opens (N = fields
+    with a ready suggestion that differs from the text); the **credit is taken when the user accepts**, one per
+    accepted field. One click covers a bullet that has both problems, so it is asked about once. The button does
+    not show its cost;
+  - A7 (numbers) shows "Go to experience", because only the user knows the number;
+  - the filler text reads: "2 bullets start with 'Responsible for'. Saying what you did instead reads stronger."
+- Alignment results are always shown in full: the user bought that run.
+
+### Errors and events
+
+- New code `PAYMENT_REQUIRED` (402) with `{ item }` replaces `QUOTA_EXCEEDED` and `PRO_REQUIRED`.
+- Funnel events (numbers only): `checkout_started` `{item}`, `purchase_completed` `{item}`, `purchase_failed`
+  `{item}`, `purchase_refunded` `{item}`. `upgrade_prompt_shown` becomes `payment_prompt_shown` `{item}`.
+- Admin command `python -m app.cli users grant-credits <email> --suggestions N --exports N --alignments N`
+  replaces `users set-plan` for testing.
+
+### Money refunds (agreed 2026-11-04)
+
+- **Automatic:** if Razorpay has captured a payment but CVSmith cannot grant the item (the grant fails, a duplicate
+  payment, the order no longer exists), the server refunds that payment through Razorpay's refund API with no human
+  step, marks the purchase `refunded` and records `purchase_refunded`.
+- **On request:** unused credits, an unused export or an unused alignment run are refunded on request within 7
+  days of purchase (the 7 days is a business choice, not a legal requirement). Nothing spent is refunded. A refund
+  reported by Razorpay for any reason reverses the unused items; items already spent are not clawed back.
+- The refund policy page states this.
+
+### Outside India (PARKED 2026-11-04)
+
+The preview of paid features and the "Tell me when it is available" button (`POST /api/interest`, table `interest`,
+event `interest_registered`) are **parked**: not built, nothing depends on them. Until then the product is for
+India (INR); Razorpay's international cards would have to be switched on first. When this is picked up, the open
+points are how a user is known to be outside India (request country with a "Not in India?" link, or ask once).
+
+### Open
+
+1. **Does the single 💡 button also charge on accept?** See "Spending rules" (suggested: yes, same rule).
+2. **GST** (accountant): registration, GSTIN, invoice format, and what applies to a foreign buyer. The rate itself
+   is configuration (see above).
+3. **Retention and customer-identifiable data.** A `purchases` row holds: the item, `amount_paise`, `gst_paise`,
+   `gst_rate_percent`, status, dates, and Razorpay's `order_id` and `payment_id`. It holds **no** name, email,
+   phone, card or UPI details, and no CV text. While the account exists it is tied to the user by `user_id`. When the
+   account is deleted `user_id` is set to null and the row is kept for the tax period (GST law, CGST Act section
+   36: 72 months from the annual return due date; not legal advice). Honest limit: the Razorpay ids can still be
+   matched to the payer by Razorpay, so the row is pseudonymous, not anonymous. The invoice receipt email is not
+   stored. The DPDP Rules 2025 (retention and erasure parts apply from about 2027-05-13) ask for personal data and
+   logs to be kept at least one year, then erased unless another law needs them longer. Add the retention line
+   to the privacy notice; confirm with a lawyer.
+4. **Razorpay account** (the user will say when ready) and the launch pages below.
+
+Settled: the release metric "Pro conversion >10%" becomes "users who buy anything", threshold kept at 10%.
+
+### GST invoices (to decide with the accountant)
+
+Whether a GST invoice must be issued per payment, its format and the GSTIN to use are not decided. The GST
+portal's data-pull APIs, as far as could be found, read taxpayer data (returns) through GST Suvidha Providers;
+they were not seen to issue invoices, and the page itself could not be read from the cloud container. So an
+integration is **not** planned for Release 1: the receipt email and the `purchases` list carry the invoice
+details, and the accountant files GST by hand or with his own tool.
+
+### Pages and accounts needed before launch (added to Week 10)
+
+Terms of use, refund and cancellation policy, privacy notice (final), contact/grievance details, and the Razorpay
+business verification. Razorpay's own requirements for these pages have not been checked.
+
 ## Types
 ```ts
 User   = { id: string, email: string, email_verified: boolean, plan: "free" | "pro", created_at: string }
@@ -213,7 +376,7 @@ points, what to change and, where there is one, a button chosen by `fix_kind`:
 | fix_kind | Button on the Canvas |
 |---|---|
 | `dates_format` | "Show years only on every date": every date becomes the year only (a month cannot be added where it was never given). Automatic, with Undo |
-| `improve_wording` | Pro: opens "Improve all". (A6 uses `go_experience` instead when only weak openers such as Supported or Helped remain: the suggestions leave those alone because they cannot tell what the person did.) Free: jumps to the job descriptions, where each has a 💡 |
+| `improve_wording` | With credits: "Accept N suggested improvements" (replaces "Improve all" in the panel, see "ATS score for users without credits"). (A6 uses `go_experience` instead when only weak openers such as Supported or Helped remain: the suggestions leave those alone because they cannot tell what the person did.) Free: jumps to the job descriptions, where each has a 💡 |
 | `go_contact`, `go_experience`, `go_sections` | Jumps to that part of the Canvas with the field focused; only the user knows the answer (phone, location, numbers, a job title) |
 | none | No button (layout of the file, length) |
 
