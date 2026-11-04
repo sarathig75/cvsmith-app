@@ -423,15 +423,15 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 Spec: "Pricing and payments, India launch" in `docs/API_CONTRACT.md` (agreed 2026-11-04, not built).
 - [ ] Open a Razorpay account and complete business verification (the user does this; blocks everything below)
 - [ ] Write the pages Razorpay and the law need: terms of use, refund and cancellation policy, final privacy notice, grievance contact (check Razorpay's list)
-- [ ] Ask Razorpay support to enable international cards (if foreign users are in scope) and confirm settlement and fees
-- [ ] Decide GST invoice format with the accountant; automatic money refund when a paid item cannot be granted
+- [ ] (Parked with outside-India) ask Razorpay support to enable international cards
+- [ ] GST rate as configuration (`GST_RATE_PERCENT`, no default, stored per purchase); decide GST invoice format with the accountant; automatic money refund when a paid item cannot be granted
 - [ ] Retention: keep `purchases` for the tax period without the user link after account deletion; add the line to the privacy notice
 - [ ] Migration: `purchases`, `credit_ledger`, balance counters on the user; Pro plan retired
 - [ ] POST /api/billing/orders, POST /api/billing/verify, POST /api/billing/webhook (signature-verified, idempotent)
 - [ ] GET /api/billing/balance, GET /api/billing/purchases
-- [ ] Spending rules: 1 free suggestion a month, then credits; alignment and export tokens taken atomically and given back on failure
+- [ ] Spending rules: 1 free suggestion a month, then credits; alignment and export tokens taken atomically and given back on failure; a suggestion's credit is taken when the user accepts it
 - [ ] Server-side lock of ATS score details when the credit balance is 0 (`details_locked`), plus the teaser (mock first)
-- [ ] Outside India: preview of paid features and "Tell me when it is available" (`POST /api/interest`, table `interest`)
+- Outside India preview and interest button: PARKED (2026-11-04), not part of Week 10
 - [ ] Frontend: Pricing page with "+ GST", Checkout, balance in the header and Settings, "buy credits" prompts replacing the Pro prompts
 - [ ] Email receipt after a purchase
 - [ ] Funnel events and `users grant-credits` admin command

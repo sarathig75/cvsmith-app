@@ -28,8 +28,10 @@ becomes. The Pro plan ($9.99/month) is retired for the India launch (the `users.
 | ATS score: ring, score, group bars | free | Always |
 | ATS score: details (see below) | with credits | Visible while the suggestion-credit balance is above 0; nothing is spent by looking |
 
-- GST is added on top at checkout (the rate is a setting, `GST_RATE_PERCENT`; the value, and whether a GST invoice
-  is needed, are to be confirmed with the accountant). The price shown first says "+ GST".
+- GST is added on top at checkout. **The rate is configuration, not code** (agreed 2026-11-04, because Indian GST
+  rates change): setting `GST_RATE_PERCENT`, with no default; creating an order fails with a clear error until it is
+  set. A change applies to new orders only: each `purchases` row stores the `gst_rate_percent` and `gst_paise` it was
+  charged, so old receipts never change. Whether a GST invoice is needed is for the accountant. The price shown first says "+ GST".
 - India only for now: amounts are in paise (INR). What users outside India see is **open** (see below).
 
 ### Balance
@@ -48,14 +50,20 @@ reason, purchase_id, created_at), so every change can be explained.
 
 ### Spending rules
 
-- **Suggestion:** checked before the AI call (402 `PAYMENT_REQUIRED` with `item: "suggestion"` when the free one
-  and the credits are all gone). Charged after the result, only when `changed` is true: the monthly free one
-  first, then one credit. A failed AI call or "no change needed" costs nothing. Two simultaneous requests can
-  overspend by one (accepted, as today).
+- **Suggestion (clarified 2026-11-04):** the suggestion is written first and **the credit is taken when the user
+  accepts it**, not when it is written: the monthly free one first, then one credit per accepted field. A
+  declined suggestion, a failed AI call and "no change needed" cost nothing. Writing is checked before the AI
+  call (402 `PAYMENT_REQUIRED` with `item: "suggestion"` when the free one and the credits are all gone), and
+  accepting is checked again. Accepting is the existing `PATCH /api/suggestions/{id}` with `accepted`; it takes
+  the credit once (accepting twice is a no-op). Two simultaneous accepts can overspend by one (accepted, as today).
+  The AI cost of a suggestion that is declined or never accepted is ours; to bound it, a suggestion for the same
+  field text is written once and reused while the text is unchanged. (**Open:** does the single 💡 button follow
+  the same charge-on-accept rule? Written here for the panel; the 💡 flow also shows the result before the user
+  decides, so the same rule would fit.)
 - **Alignment and JSON export:** one token is taken atomically (`UPDATE ... WHERE tokens > 0`) before the work and
   **given back if it fails** (503 `ALIGNMENT_FAILED`, `PDF_FAILED`, a server error). So a failed run is never paid for.
-- **Improve all** offers only as many fields as the balance covers (free suggestion first, then credits) and says so
-  in its confirm step, so a batch never stops halfway for lack of credits.
+- **Improve all / "Accept N suggested improvements"** offers only as many fields as the balance covers (free
+  suggestion first, then credits) and says so in its confirm step.
 - A purchase is granted only after the payment is confirmed by Razorpay's webhook, never by the browser.
 
 ### Razorpay flow (one-time payments; no subscriptions)
@@ -73,7 +81,7 @@ reason, purchase_id, created_at), so every change can be explained.
 5. `GET /api/billing/balance` → `Balance`. `GET /api/billing/purchases` → the user's purchases (item, amount, GST,
    status, date) for a receipt list.
 
-Table `purchases` (id, user_id, item, amount_paise, gst_paise, razorpay_order_id, razorpay_payment_id,
+Table `purchases` (id, user_id, item, amount_paise, gst_rate_percent, gst_paise, razorpay_order_id, razorpay_payment_id,
 status `created|paid|failed|refunded`, created_at, paid_at); kept when the user is deleted only as far as tax
 law requires (**open**: anonymised retention vs deletion).
 
@@ -101,10 +109,11 @@ The score and the group bars stay free for everyone. The server (not only the sc
   Undo. "Fix all" for it stays free. Every other fix button is part of the details and is hidden while locked.
 - **With credits** (balance above 0): the full list as in "ATS score panel" below, expanded for the weakest group,
   with no line explaining the unlock rule. Every check ends in an action:
-  - A6 (verbs) and A8 (filler) show "Accept N suggested improvements" (label under review, see Open) instead of
-    "Improve all" when not every issue can be fixed automatically. **Agreed 2026-11-04:** the suggestions are
-    written, and credits spent, when the user clicks, not when the panel opens; one click covers a bullet that
-    has both problems, so it is asked about once; the button does not show its cost;
+  - A6 (verbs) and A8 (filler) show "Accept N suggested improvements" instead of "Improve all" when not every issue
+    can be fixed automatically. **Agreed 2026-11-04:** the suggestions are written when the panel opens (N = fields
+    with a ready suggestion that differs from the text); the **credit is taken when the user accepts**, one per
+    accepted field. One click covers a bullet that has both problems, so it is asked about once. The button does
+    not show its cost;
   - A7 (numbers) shows "Go to experience", because only the user knows the number;
   - the filler text reads: "2 bullets start with 'Responsible for'. Saying what you did instead reads stronger."
 - Alignment results are always shown in full: the user bought that run.
@@ -127,30 +136,30 @@ The score and the group bars stay free for everyone. The server (not only the sc
   reported by Razorpay for any reason reverses the unused items; items already spent are not clawed back.
 - The refund policy page states this.
 
-### Outside India (agreed 2026-11-04: preview and ask for interest)
+### Outside India (PARKED 2026-11-04)
 
-Razorpay needs international cards switched on through its support, so until then users outside India see the
-paid features as a **preview** (what it does, with an example) and a "Tell me when it is available" button.
-`POST /api/interest` `{ item }` stores `{user_id, item, created_at}` in table `interest` (the account email is
-the contact; the button text says so) and records the event `interest_registered` `{item}`. This measures demand
-outside India. How a user is known to be outside India is **open** (see below).
+The preview of paid features and the "Tell me when it is available" button (`POST /api/interest`, table `interest`,
+event `interest_registered`) are **parked**: not built, nothing depends on them. Until then the product is for
+India (INR); Razorpay's international cards would have to be switched on first. When this is picked up, the open
+points are how a user is known to be outside India (request country with a "Not in India?" link, or ask once).
 
 ### Open
 
-1. **Button label:** "Accept N suggested improvements" says the suggestions already exist, but they are written
-   when the user clicks (agreed 2026-11-04), and N can only be the number of flagged bullets, computed by the
-   rules with no AI. Some may come back unchanged and cost nothing. Suggested label: "Improve N bullets".
-2. **Telling who is outside India:** by the country of the request (IP address; wrong behind a VPN), or the user
-   says so (asked once, at the first purchase prompt)? Suggested: the request's country, with a "Not in India?"
-   link that switches the user to the preview by hand.
-3. **GST** (accountant): registration, rate, GSTIN, invoice format, and what applies to a foreign buyer.
-4. **Retention:** keep `purchases` rows (amount, GST, dates, Razorpay ids) for the tax period after an account is
-   deleted, with the user link removed; delete everything else. GST law (CGST Act section 36) asks for 72 months
-   from the annual return due date; the DPDP Rules 2025 (retention and erasure parts apply from about 2027-05-13)
-   ask for personal data and logs to be kept at least one year, then erased unless another law needs them longer.
-   Not legal advice; add the line to the privacy notice. What a `purchases` row holds is being confirmed.
-5. **Razorpay account** (the user creates it when ready) and the launch pages below.
-6. The release metric "Pro conversion >10%" is now "users who buy anything", threshold kept at 10% (agreed).
+1. **Does the single 💡 button also charge on accept?** See "Spending rules" (suggested: yes, same rule).
+2. **GST** (accountant): registration, GSTIN, invoice format, and what applies to a foreign buyer. The rate itself
+   is configuration (see above).
+3. **Retention and customer-identifiable data.** A `purchases` row holds: the item, `amount_paise`, `gst_paise`,
+   `gst_rate_percent`, status, dates, and Razorpay's `order_id` and `payment_id`. It holds **no** name, email,
+   phone, card or UPI details, and no CV text. While the account exists it is tied to the user by `user_id`. When the
+   account is deleted `user_id` is set to null and the row is kept for the tax period (GST law, CGST Act section
+   36: 72 months from the annual return due date; not legal advice). Honest limit: the Razorpay ids can still be
+   matched to the payer by Razorpay, so the row is pseudonymous, not anonymous. The invoice receipt email is not
+   stored. The DPDP Rules 2025 (retention and erasure parts apply from about 2027-05-13) ask for personal data and
+   logs to be kept at least one year, then erased unless another law needs them longer. Add the retention line
+   to the privacy notice; confirm with a lawyer.
+4. **Razorpay account** (the user will say when ready) and the launch pages below.
+
+Settled: the release metric "Pro conversion >10%" becomes "users who buy anything", threshold kept at 10%.
 
 ### GST invoices (to decide with the accountant)
 
