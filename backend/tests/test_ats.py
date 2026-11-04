@@ -254,6 +254,8 @@ def test_dashboard_while_parsing_and_when_parsing_failed(client, auth):
 
 
 def test_dashboard_scores_the_saved_cv(client, auth, renderer):
+    from tests.conftest import grant
+    grant(client, "suggestion", 20)  # with credits the details are shown
     assert client.patch("/api/cv", headers=auth[0], json={"content": CONTENT}).status_code == 200
     body = client.get("/api/dashboard", headers=auth[0]).json()
     assert body["state"] == "ready" and body["plan"] == "free"
@@ -261,7 +263,49 @@ def test_dashboard_scores_the_saved_cv(client, auth, renderer):
     assert body["ats"]["framework"] == "ats-framework-v2" and 0 < body["ats"]["score"] <= 100
     ids = {c["id"] for c in body["ats"]["checks"]}
     assert {"A1", "A2", "A4", "A11"} <= ids                 # layout read from the generated PDF
-    assert body["ats"]["first_fix"]["text"]
+    assert body["ats"]["first_fix"]["text"] and body["ats"]["details_locked"] is False and body["ats"]["teaser"] is None
+
+
+def test_without_credits_the_details_are_withheld_and_a_teaser_is_sent(client, auth, renderer):
+    assert client.patch("/api/cv", headers=auth[0], json={"content": CONTENT}).status_code == 200
+    full = None
+    from tests.conftest import grant
+    grant(client, "suggestion", 1)
+    full = client.get("/api/dashboard", headers=auth[0]).json()["ats"]
+    with client.session_factory() as db:
+        from app.models.user import User
+        db.query(User).update({"suggestion_credits": 0})
+        db.commit()
+    body = client.get("/api/dashboard", headers=auth[0]).json()["ats"]
+    assert body["score"] == full["score"] and body["groups"] == full["groups"]     # score and bars stay free
+    assert body["details_locked"] is True and body["checks"] == [] and body["first_fix"] is None
+    teaser = body["teaser"]
+    failing = [c for c in full["checks"] if not c["passed"]]
+    assert teaser["issues"] == len(failing)
+    assert teaser["points"] == round(sum(c["max"] - c["points"] for c in failing))
+    if teaser["fix_preview"]:
+        # only the first few words of one fix are sent, never the whole text
+        text = next(c["fix"] for c in failing if c["fix"].startswith(teaser["fix_preview"]))
+        assert len(teaser["fix_preview"].split()) <= 7 and teaser["fix_preview"] != text
+    for c in failing:
+        if c["fix"] and len(c["fix"].split()) > 7:
+            assert c["fix"] not in str(body)
+
+
+def test_the_teaser_names_the_date_fix_as_the_free_one():
+    from app.services.ats import lock
+    score = {"checks": [
+        {"id": "A5", "passed": False, "points": 0, "max": 9, "fix": "Use one date format throughout the CV please.",
+         "fix_kind": "dates_format", "group": "searchability"},
+        {"id": "A6", "passed": False, "points": 2, "max": 10, "group": "writing", "fix_kind": "improve_wording",
+         "fix": "Start 3 of your bullets with a strong verb such as Led or Built."},
+        {"id": "A1", "passed": True, "points": 5, "max": 5, "fix": None, "group": "searchability"},
+    ], "groups": [{"key": "writing", "label": "Writing"}, {"key": "searchability", "label": "Searchability"}],
+        "first_fix": {"text": "x"}, "score": 50, "framework": "f"}
+    out = lock.apply(score, unlocked=False)
+    assert out["teaser"] == {"issues": 2, "points": 17, "group": "Writing", "fix_points": 8,
+                             "fix_preview": "Start 3 of your bullets with a", "free_fix": "dates_format"}
+    assert lock.apply(score, unlocked=True)["checks"] == score["checks"] and lock.apply(None, False) is None
 
 
 def test_the_generated_pdf_is_only_rendered_when_the_content_changes(client, auth, renderer):

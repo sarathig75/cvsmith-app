@@ -15,7 +15,7 @@ Codes: `VALIDATION_ERROR` (422), `EMAIL_EXISTS` (409), `INVALID_CREDENTIALS` (40
 
 Status: agreed with the user on 2026-11-04. **Built (branch `claude/credits-balance`):** balance, spending rules
 (charge on accept, bought exports and alignments, give-back on failure), `PAYMENT_REQUIRED`, the admin command and the
-frontend. **Not built yet:** Razorpay (orders, verify, webhook, `purchases`), the ATS lock and teaser, GST. Until
+frontend. **Not built yet:** Razorpay (orders, verify, webhook, `purchases`), GST. The ATS lock and teaser are built. Until
 payment exists, credits are added with `python -m app.cli users grant-credits`. The Pro plan ($9.99/month) is retired
 (the `users.plan` column stays, unused); any "Pro" text left below is superseded by this section.
 
@@ -92,8 +92,9 @@ law requires (**open**: anonymised retention vs deletion).
 The score and the group bars stay free for everyone. The server (not only the screen) withholds the rest while
 `details_unlocked` is false:
 
-- `AtsScore.checks` and the per-check `fix` texts are returned empty, with `details_locked: true`. The server sends
-  only what the teaser shows (below); the masked words are never in the response.
+- `AtsScore.checks` is returned empty and `first_fix` null, with `details_locked: true` and a `teaser`; the server
+  sends only what the teaser shows (below), so the masked words are never in the response. Applied to `GET
+  /api/dashboard` and `GET /api/ats` when the user has no suggestion credit; alignment results are never locked.
 - **Teaser** (mock approved in comments 2026-11-04: https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27):
   - the group bars as usual, each with its issue count;
   - "N issues found. Fixing them can add up to +X points." (numbers only);
@@ -254,10 +255,12 @@ SuggestionRequest = { field: SuggestionField, entry_id?: string, text: string,  
   parser and `content` only by PATCH, so a save and a finishing parse never overwrite each other. On load the
   frontend restores `content`, then merges parsed parts not in `applied_parts` (filling empty fields only).
   Last write wins between two open tabs. New CVs default `privacy = "public"`.
-- "Improve all" (Canvas, everyone) is client-side: it asks `POST /api/suggestions` once per field (job and project
-  descriptions, then summary, then headline, saving the canvas before the last two), applies each changed
-  suggestion that has no `missing_details`, records `accepted`, and "Undo all" restores the text and records
-  `declined`. The user confirms first, with the number of suggestions it may use. No new endpoint.
+- "Accept N suggested improvements" (Canvas ATS panel, users with credits) replaced "Improve all". It is client-side:
+  when the panel opens it asks `POST /api/suggestions` once per job and project description (the server reuses a
+  suggestion it already wrote for the same undecided text), skips any with `missing_details`, and N is the number
+  that changed. Accepting records `accepted` for each (one credit each; it stops on 402 `PAYMENT_REQUIRED`) and
+  applies the text; a description edited since is not applied. "Undo" restores the text and records `declined`
+  (credits used are not given back). The summary and headline keep the one-at-a-time 💡. No new endpoint.
 - Suggestions (house style: `.claude/skills/cv-house-style/SKILL.md`): one request improves one whole field.
   Payment: 1 free per calendar month (UTC), then credits; a credit is taken when the suggestion is **accepted**
   (`PATCH` with `accepted`; 402 `PAYMENT_REQUIRED` if there is none, and then the text is not applied). Applying an

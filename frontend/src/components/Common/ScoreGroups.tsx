@@ -20,13 +20,15 @@ export function ScoreGroups({
   const base = useId();
   const [open, setOpen] = useState<string[]>([]);
   const groups = Array.isArray(score.groups) ? score.groups : [];
+  // Without credits the list of checks is not sent: the count is plain text and there is nothing to open.
+  const openable = interactive && !score.details_locked;
   if (groups.length === 0) return null;
   const toggle = (key: string) => setOpen((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]));
   return (
     <div className="flex flex-col gap-3.5">
       {groups.map((g) => {
         const failing = score.checks.filter((c) => c.group === g.key && c.fix);
-        const expanded = interactive && open.includes(g.key);
+        const expanded = openable && open.includes(g.key);
         const panelId = `${base}-${g.key}`;
         return (
           <div key={g.key} className="flex flex-col gap-1.5">
@@ -34,7 +36,7 @@ export function ScoreGroups({
               <span className="text-sm text-slate-900">{g.label}</span>
               {g.issues === 0 ? (
                 <span className="text-sm text-success-text">All good</span>
-              ) : interactive ? (
+              ) : openable ? (
                 <button
                   type="button"
                   onClick={() => toggle(g.key)}

@@ -5,6 +5,7 @@ import type { AtsCheck, AtsPair, AtsScore } from '../../types';
 import { ScoreGroups } from '../Common/ScoreGroups';
 import { ScoreRing } from '../Common/ScoreRing';
 import { Button } from '../Common/Button';
+import { AtsTeaser } from './AtsTeaser';
 
 /** How long after the last saved edit the score is worked out again. */
 export const RESCORE_DELAY_MS = 1500;
@@ -13,8 +14,9 @@ export const RESCORE_DELAY_MS = 1500;
 export const AUTOMATIC_FIXES = ['dates_format'];
 
 /**
- * The ATS score panel on the Canvas: a ring with the score, "Fix all" (automatic fixes) and the Improve all slot,
- * then one bar per group of checks. `savedCount` goes up each time the canvas finishes saving: the score is then
+ * The ATS score panel on the Canvas: a ring with the score, "Fix all" (automatic fixes) and the improvements slot,
+ * then one bar per group of checks. Without credits the list of checks is not sent: a teaser and the free date fix
+ * take its place. `savedCount` goes up each time the canvas finishes saving: the score is then
  * worked out again a moment later, so it follows the user's edits. `flush` saves pending edits first when "Check
  * again" is clicked. `renderFix` gives the button for a failing check; `onFixAll` applies the automatic fixes.
  */
@@ -30,7 +32,7 @@ export function AtsScoreCard({
   ready: boolean;
   flush?: () => Promise<unknown>;
   savedCount?: number;
-  /** The "Improve all" button. */
+  /** Extra buttons next to "Fix all" (none today: the suggestions sit under the checks they fix). */
   improveSlot?: ReactNode;
   renderFix?: (check: AtsCheck) => ReactNode;
   onFixAll?: () => void;
@@ -76,7 +78,8 @@ export function AtsScoreCard({
   const after = pair?.after && typeof pair.after.score === 'number' ? pair.after : null;
   const before = num(pair?.before);
   const checks = Array.isArray(after?.checks) ? after.checks : [];
-  const canFixAll = !!onFixAll && checks.some((c) => c.fix && c.fix_kind && AUTOMATIC_FIXES.includes(c.fix_kind));
+  const locked = !!after?.details_locked;
+  const canFixAll = !locked && !!onFixAll && checks.some((c) => c.fix && c.fix_kind && AUTOMATIC_FIXES.includes(c.fix_kind));
   return (
     <section aria-label="ATS score" className="flex flex-col gap-4 rounded-md border border-slate-200 bg-white p-5 md:p-6">
       <h2 className="text-center text-xl font-semibold">ATS score</h2>
@@ -104,6 +107,7 @@ export function AtsScoreCard({
       )}
       {notice}
       {after && <ScoreGroups score={after} renderFix={renderFix} />}
+      {locked && after?.teaser && <AtsTeaser teaser={after.teaser} onFreeFix={onFixAll} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"

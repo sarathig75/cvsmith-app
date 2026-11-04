@@ -20,7 +20,7 @@ import type { DateUndo } from '../../utils/dateFix';
 import { unlistedNames } from '../../utils/unlistedNames';
 import { AtsScoreCard } from './AtsScoreCard';
 import { CanvasGroup } from './CanvasGroup';
-import { ImproveAll } from './ImproveAll';
+import { AcceptImprovements, useSuggestedImprovements } from './useSuggestedImprovements';
 import type { PreviewTarget } from './CanvasGroup';
 import { CvStatus } from './CvStatus';
 import { EntryListSection } from './EntryListSection';
@@ -254,8 +254,15 @@ export function CanvasPage() {
 
 
   // --- Fixes offered by the ATS score panel (docs/API_CONTRACT.md, "ATS score panel") -------------------------
-  const [improveSignal, setImproveSignal] = useState(0);
   const [fixNotice, setFixNotice] = useState<ReactNode>(null);
+  // "Accept N suggested improvements": written once when the panel opens, for users with credits; charged on accept.
+  const improvements = useSuggestedImprovements({
+    draft,
+    enabled: load === 'ok' && !!balance?.details_unlocked,
+    apply: acceptSuggestion,
+    restore: restoreSuggestion,
+    onUsed: refreshBalance,
+  });
   const dateUndo = useRef<DateUndo>([]);
   /** Scrolls to a part of the Canvas and focuses the first empty field there (else the first field). */
   const focusSection = (target: PreviewTarget) => {
@@ -313,11 +320,7 @@ export function CanvasPage() {
           </Button>
         );
       case 'improve_wording':
-        return (
-          <Button size="sm" variant="secondary" onClick={() => setImproveSignal((n) => n + 1)}>
-            Improve all
-          </Button>
-        );
+        return <AcceptImprovements imp={improvements} />;
       case 'go_contact':
         return go('Go to contact details', 'personal');
       case 'go_experience':
@@ -576,18 +579,6 @@ export function CanvasPage() {
             ready={load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress'}
             flush={flush}
             savedCount={savedCount}
-            improveSlot={
-              <ImproveAll
-                draft={draft}
-                balance={balance}
-                flush={flush}
-                apply={acceptSuggestion}
-                restore={restoreSuggestion}
-                onUsed={refreshBalance}
-                disabled={load !== 'ok' || busy !== null}
-                openSignal={improveSignal}
-              />
-            }
             renderFix={renderFix}
             onFixAll={fixAll}
             notice={fixNotice}

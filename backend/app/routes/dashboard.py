@@ -6,6 +6,7 @@ from app.models.user import User
 from app.routes.deps import get_current_user
 from app.schemas.dashboard import AtsOut, DashboardOut
 from app.services import cv_service, event_service
+from app.services.ats import lock as ats_lock
 from app.services.ats import service as ats_service
 from app.services.ats.facts import content_from_resume
 from app.services.dashboard_service import cv_strength, state_of
@@ -26,8 +27,9 @@ def dashboard(
     if state in ("no_cv", "parsing", "needs_details"):
         return {"state": state, "cv_strength": None, "ats": None, "plan": user.plan}
     content = cv.content or content_from_resume(cv.json_resume)
+    unlocked = user.suggestion_credits > 0
     return {"state": state, "cv_strength": cv_strength(content),
-            "ats": ats_service.current_score(db, cv, renderer), "plan": user.plan}
+            "ats": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked), "plan": user.plan}
 
 
 @router.get("/ats", response_model=AtsOut)
@@ -40,7 +42,9 @@ def ats(
     cv = cv_service.get_cv(db, user)
     if cv is None:
         return {"before": None, "after": None}
-    return {"before": ats_service.before_score(cv), "after": ats_service.current_score(db, cv, renderer)}
+    unlocked = user.suggestion_credits > 0
+    return {"before": ats_lock.apply(ats_service.before_score(cv), unlocked),
+            "after": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked)}
 
 
 @router.post("/next/viewed", status_code=204)

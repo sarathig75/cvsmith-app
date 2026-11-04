@@ -129,12 +129,23 @@ export type AtsCheck = {
   fix_kind?: string | null;
 };
 export type AtsGroup = { key: string; label: string; points: number; max: number; percent: number; issues: number };
+/** What a user without credits sees instead of the details (docs/API_CONTRACT.md, "ATS score for users without credits"). */
+export type AtsTeaser = {
+  issues: number;
+  points: number; // up to this many points can be gained
+  group: string | null; // the biggest fix's group
+  fix_points: number;
+  fix_preview: string | null; // its first few words; the rest is never sent
+  free_fix: string | null; // 'dates_format' when the free sample fix applies
+};
 export type AtsScore = {
   score: number;
   checks: AtsCheck[];
   first_fix: { check_id: string; text: string; points: number } | null;
   framework: string;
   groups?: AtsGroup[];
+  details_locked?: boolean;
+  teaser?: AtsTeaser | null;
 };
 /** before: the uploaded file; after: the saved CV as the Classic PDF. Either can be null. */
 export type AtsPair = { before: AtsScore | null; after: AtsScore | null };

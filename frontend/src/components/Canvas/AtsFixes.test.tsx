@@ -47,6 +47,14 @@ function open() {
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: ats } };
+    if (req.method === 'post' && req.url === '/api/suggestions') {
+      const body = req.data as { field: string; entry_id: string; text: string };
+      return {
+        status: 201,
+        data: { id: `s-${body.entry_id}`, field: body.field, entry_id: body.entry_id, original: body.text, suggested: `${body.text} (better)`, changed: true, status: 'pending', created_at: '' },
+      };
+    }
+    if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: {} };
     return { status: 200, data: cv };
   });
   render(
@@ -109,13 +117,18 @@ describe('Fixes offered by the ATS score panel', () => {
     expect(saved(calls)).toHaveLength(0);
   });
 
-  it('Improve all is in the panel, and the wording issue opens its confirm step', async () => {
-    open();
+  it('the wording issue offers the suggestions already written; accepting one per job takes a credit each', async () => {
+    const calls = open();
     const user = userEvent.setup();
-    await screen.findByRole('button', { name: /Improve all/ });
-    await user.click(screen.getByRole('button', { name: '2 issues to fix in Writing' }));
-    const fixButton = screen.getAllByRole('button', { name: /Improve all/ }).find((b) => b.textContent === 'Improve all');
-    await user.click(fixButton!);
-    expect(await screen.findByText(/This asks for up to/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: '2 issues to fix in Writing' }, { timeout: 4000 }));
+    const accept = await screen.findByRole('button', { name: 'Accept 2 suggested improvements' }, { timeout: 4000 });
+    // written when the panel opened, nothing charged yet
+    expect(calls.filter((c) => c.method === 'post' && c.url === '/api/suggestions')).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toHaveLength(0);
+    await user.click(accept);
+    expect(await screen.findByText(/2 improvements applied/)).toBeInTheDocument();
+    const decisions = calls.filter((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'));
+    expect(decisions.map((c) => (c.data as { status: string }).status)).toEqual(['accepted', 'accepted']);
+    expect(screen.getByRole('button', { name: /Undo/ })).toBeInTheDocument();
   });
 });
