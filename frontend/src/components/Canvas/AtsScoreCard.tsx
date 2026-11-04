@@ -30,7 +30,7 @@ export function AtsScoreCard({
   ready: boolean;
   flush?: () => Promise<unknown>;
   savedCount?: number;
-  /** The "Improve all" button (Pro). */
+  /** The "Improve all" button. */
   improveSlot?: ReactNode;
   renderFix?: (check: AtsCheck) => ReactNode;
   onFixAll?: () => void;

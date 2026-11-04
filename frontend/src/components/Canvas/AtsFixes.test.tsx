@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CanvasPage } from './CanvasPage';
-import { mockHttp, sampleUser } from '../../test/mockHttp';
+import { mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 import { emptyDraft } from '../../types/cvDraft';
 import type { AtsCheck, AtsScore, CV } from '../../types';
@@ -42,12 +42,10 @@ const ats: AtsScore = {
   ],
 };
 
-function open(plan: 'free' | 'pro' = 'free') {
+function open() {
   useAuthStore.getState().setAuth('t', sampleUser);
   const calls = mockHttp((req) => {
-    if (req.url === '/api/suggestions/quota') {
-      return { status: 200, data: { plan, limit: plan === 'pro' ? 50 : 1, used: 0, remaining: 1, resets_at: '' } };
-    }
+    if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: ats } };
     return { status: 200, data: cv };
   });
@@ -111,16 +109,8 @@ describe('Fixes offered by the ATS score panel', () => {
     expect(saved(calls)).toHaveLength(0);
   });
 
-  it('a Free user is sent to the job descriptions to use 💡 for wording issues; there is no Improve all', async () => {
-    open('free');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: '2 issues to fix in Writing' }, { timeout: 4000 }));
-    expect(screen.getByRole('button', { name: /Go to the job descriptions/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Improve all/ })).not.toBeInTheDocument();
-  });
-
-  it('a Pro user gets Improve all in the panel, and the wording issue opens its confirm step', async () => {
-    open('pro');
+  it('Improve all is in the panel, and the wording issue opens its confirm step', async () => {
+    open();
     const user = userEvent.setup();
     await screen.findByRole('button', { name: /Improve all/ });
     await user.click(screen.getByRole('button', { name: '2 issues to fix in Writing' }));

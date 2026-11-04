@@ -1,13 +1,12 @@
 import { api } from './api';
-import type { Quota, Suggestion, SuggestionRequest } from '../types';
+import type { Suggestion, SuggestionRequest } from '../types';
 
-export const getQuota = async () => (await api.get<Quota>('/api/suggestions/quota')).data;
-
-/** One AI rewrite of one field. Fails with QUOTA_EXCEEDED (402) when none are left this month. */
+/** One AI rewrite of one field. Fails with PAYMENT_REQUIRED (402) when the free one and the credits are used up. Nothing is charged until it is accepted. */
 export const requestSuggestion = async (body: SuggestionRequest) =>
   // Writing a suggestion takes a few seconds; allow longer than the default timeout.
   (await api.post<Suggestion>('/api/suggestions', body, { timeout: 90000 })).data;
 
+/** Accepting takes the credit (402 PAYMENT_REQUIRED when there is none); declining is free. */
 export const decideSuggestion = async (id: string, status: 'accepted' | 'declined') =>
   (await api.patch<Suggestion>(`/api/suggestions/${id}`, { status })).data;
 

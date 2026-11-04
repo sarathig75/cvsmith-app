@@ -9,13 +9,15 @@ Auth: `Authorization: Bearer <access_token>` on protected routes.
 ```
 Codes: `VALIDATION_ERROR` (422), `EMAIL_EXISTS` (409), `INVALID_CREDENTIALS` (401), `UNAUTHORIZED` (401),
 `INVALID_TOKEN` (400), `INVALID_CODE` (400), `RATE_LIMITED` (429), `EMAIL_FAILED` (503), `NOT_INVITED` (403), `UNSUPPORTED_FILE_TYPE` (415), `FILE_TOO_LARGE` (413), `NOT_FOUND` (404),
-`GOOGLE_AUTH_FAILED` (401), `QUOTA_EXCEEDED` (402), `PRO_REQUIRED` (402), `SUGGESTION_FAILED` (503), `PDF_FAILED` (503), `SERVER_ERROR` (500).
+`GOOGLE_AUTH_FAILED` (401), `PAYMENT_REQUIRED` (402), `SUGGESTION_FAILED` (503), `PDF_FAILED` (503), `SERVER_ERROR` (500).
 
 ## Pricing and payments, India launch (DRAFT 2026-11-04, replaces every "Pro" rule below)
 
-Status: agreed with the user on 2026-11-04; **not built yet**. Until the code is migrated, the "Pro", `plan`,
-`PRO_REQUIRED` and monthly-quota text elsewhere in this file describes what runs today; this section is what it
-becomes. The Pro plan ($9.99/month) is retired for the India launch (the `users.plan` column stays, unused).
+Status: agreed with the user on 2026-11-04. **Built (branch `claude/credits-balance`):** balance, spending rules
+(charge on accept, bought exports and alignments, give-back on failure), `PAYMENT_REQUIRED`, the admin command and the
+frontend. **Not built yet:** Razorpay (orders, verify, webhook, `purchases`), the ATS lock and teaser, GST. Until
+payment exists, credits are added with `python -m app.cli users grant-credits`. The Pro plan ($9.99/month) is retired
+(the `users.plan` column stays, unused); any "Pro" text left below is superseded by this section.
 
 ### What is sold (INR, prices exclude GST)
 
@@ -199,8 +201,7 @@ Suggestion = { id: string, field: SuggestionField, entry_id: string | null,  // 
                status: "pending" | "accepted" | "declined" | "unchanged", created_at: string }
 SuggestionRequest = { field: SuggestionField, entry_id?: string, text: string,   // text: the field as it is now
                       context?: { title?: string, company?: string } }          // helps for job/project descriptions
-Quota = { plan: "free" | "pro", limit: number, used: number, remaining: number,
-          resets_at: string }                  // 1st of next calendar month, 00:00 UTC
+// Quota was replaced by Balance (see "Pricing and payments").
 // Parts of json_resume each status covers:
 //   contact    -> basics.email, basics.phone, basics.profiles (LinkedIn) found by pattern in the text,
 //                 without AI, within about a second; overwritten by basics when that arrives.
@@ -225,14 +226,14 @@ Quota = { plan: "free" | "pro", limit: number, used: number, remaining: number,
 | GET | /api/user | yes | - | 200 `User` |
 | POST | /api/cv/upload | yes | multipart `file` (PDF/DOCX, max 10MB) | 201 `CV` (parsing_status "pending"; parsing runs in the background, poll `GET /api/cv`) |
 | GET | /api/cv | yes | - | 200 `CV` or 404 `NOT_FOUND` |
-| GET | /api/suggestions/quota | yes | - | 200 `Quota` |
-| POST | /api/suggestions | yes | `SuggestionRequest` | 201 `Suggestion`. 402 `QUOTA_EXCEEDED` when no suggestions are left this month (checked before any AI call). 422 `VALIDATION_ERROR` for empty text (except `headline` and `summary`, which may be empty: a headline is then written from the CV's current roles and summary, 422 if the saved CV has neither; a summary is written from the CV's roles, education, skills and job/project descriptions, 422 if the saved CV has none of these. A non-empty summary is only reworded: its content is kept, as it may be a positioning statement for the next role) or text over 5,000 characters. 503 `SUGGESTION_FAILED` if the AI call fails (not counted) |
+| GET | /api/billing/balance | yes | - | 200 `Balance` (replaces `GET /api/suggestions/quota`) |
+| POST | /api/suggestions | yes | `SuggestionRequest` | 201 `Suggestion`. 402 `PAYMENT_REQUIRED` when the free suggestion and the credits are used up (checked before any AI call; nothing is charged by this call, a suggestion for the same undecided text is returned as it is). 422 `VALIDATION_ERROR` for empty text (except `headline` and `summary`, which may be empty: a headline is then written from the CV's current roles and summary, 422 if the saved CV has neither; a summary is written from the CV's roles, education, skills and job/project descriptions, 422 if the saved CV has none of these. A non-empty summary is only reworded: its content is kept, as it may be a positioning statement for the next role) or text over 5,000 characters. 503 `SUGGESTION_FAILED` if the AI call fails (not counted) |
 | PATCH | /api/suggestions/{id} | yes | `{status: "accepted" \| "declined"}` | 200 `Suggestion`; 404 `NOT_FOUND` if it is not the user's |
 | PATCH | /api/cv | yes | `CVSave` | 200 `CV`. Creates the CV (parsing_status "not_uploaded") if the user has none. 422 `VALIDATION_ERROR` if `content` is not an object, is larger than 256 KB as JSON, or `applied_parts` has unknown values |
 | PATCH | /api/cv/privacy | yes | `{privacy: "private" \| "public"}` | 200 `CV`. Creates the CV (like PATCH /api/cv) if the user has none. 422 `VALIDATION_ERROR` for other values |
 | DELETE | /api/cv | yes | - | 204. Deletes the CV (canvas, parsed data, uploaded file); the account stays and suggestions keep counting toward the month. 404 `NOT_FOUND` if there is no CV |
 | GET | /api/cv/download | yes | - | 200 `application/pdf` of the saved `content` in the Classic template, `Content-Disposition: attachment` ("<Name> CV.pdf"). All plans. 404 `NOT_FOUND` if nothing is saved yet. 503 `PDF_FAILED` if the PDF cannot be made |
-| GET | /api/cv/export | yes | - | 200 `application/json`: the saved `content` as JSON Resume v1.0.0, with `meta.cvsmith = {privacy, customSections?}`; attachment "<Name> CV.json". Pro only: 402 `PRO_REQUIRED` for free users. 404 `NOT_FOUND` if nothing is saved yet |
+| GET | /api/cv/export | yes | - | 200 `application/json`: the saved `content` as JSON Resume v1.0.0, with `meta.cvsmith = {privacy, customSections?}`; attachment "<Name> CV.json". Uses one bought export: 402 `PAYMENT_REQUIRED` when there is none (the export is given back if it fails). 404 `NOT_FOUND` if nothing is saved yet |
 
 ## Rules
 - Password: min 8 chars, at least 1 letter and 1 number. Email normalized to lowercase.
@@ -253,14 +254,14 @@ Quota = { plan: "free" | "pro", limit: number, used: number, remaining: number,
   parser and `content` only by PATCH, so a save and a finishing parse never overwrite each other. On load the
   frontend restores `content`, then merges parsed parts not in `applied_parts` (filling empty fields only).
   Last write wins between two open tabs. New CVs default `privacy = "public"`.
-- "Improve all" (Pro, Canvas) is client-side: it asks `POST /api/suggestions` once per field (job and project
+- "Improve all" (Canvas, everyone) is client-side: it asks `POST /api/suggestions` once per field (job and project
   descriptions, then summary, then headline, saving the canvas before the last two), applies each changed
   suggestion that has no `missing_details`, records `accepted`, and "Undo all" restores the text and records
   `declined`. The user confirms first, with the number of suggestions it may use. No new endpoint.
-- QUOTA_EXCEEDED for a Pro user says all 50 are used (not "Upgrade to Pro").
 - Suggestions (house style: `.claude/skills/cv-house-style/SKILL.md`): one request improves one whole field.
-  Quota per calendar month (UTC): free 1, pro 50; only suggestions with `changed: true` count. Applying an
-  accepted suggestion is done by the client (it replaces the field, then auto-saves); PATCH records the decision.
+  Payment: 1 free per calendar month (UTC), then credits; a credit is taken when the suggestion is **accepted**
+  (`PATCH` with `accepted`; 402 `PAYMENT_REQUIRED` if there is none, and then the text is not applied). Applying an
+  accepted suggestion is done by the client (it replaces the field, then auto-saves).
   Suggestion text is stored for the decision and deleted with the user.
 - CORS origins from env `CORS_ORIGINS`; `Content-Disposition` is exposed so the browser can read download names.
 - Downloads use the last saved `content`: the client saves pending edits first.
@@ -396,7 +397,7 @@ made from `content`. `layout` = `{text, headings, tables, textboxes, icons, page
 
 ## Job alignment (approved 2026-10-29; mocks in the design file, boards "Align to job")
 
-Pro feature. The user pastes a job spec on `/align`; the result is on `/align/{id}`. A run shows the Mode B
+Bought feature (one alignment each). The user pastes a job spec on `/align`; the result is on `/align/{id}`. A run shows the Mode B
 score (docs/ATS_FRAMEWORK.md), a proposed headline (positioning), gaps, and ideas to consider. The user then
 either updates the saved CV with the changes they ticked, or downloads a PDF with the same changes for this
 job only. The saved CV is never changed by a run or by a download.
@@ -421,15 +422,14 @@ Selection = { use_headline: boolean, use_summary: boolean,   // use_summary defa
 
 | Method | Path | Auth | Body | Response |
 |---|---|---|---|---|
-| POST | /api/alignment | yes | `{ job_spec: string }` (80-20000 chars) | 201 `Alignment`. 402 `PRO_REQUIRED` for Free; 402 `QUOTA_EXCEEDED` when the month's 50 are used; 404 `NOT_FOUND` if the user has no saved CV (`content` is null: open the Canvas first); 503 `ALIGNMENT_FAILED` if the AI step failed (nothing stored or counted) |
+| POST | /api/alignment | yes | `{ job_spec: string }` (80-20000 chars) | 201 `Alignment`. 402 `PAYMENT_REQUIRED` when the user has no bought alignment (taken before the AI call, given back if the run fails); 404 `NOT_FOUND` if the user has no saved CV (`content` is null: open the Canvas first); 503 `ALIGNMENT_FAILED` if the AI step failed (nothing stored or counted) |
 | GET | /api/alignment/{id} | yes | - | 200 `Alignment` (404 if not the user's) |
 | POST | /api/alignment/{id}/preview | yes | `Selection` | 200 `AtsScore`: Mode B of the saved CV with the selection applied, recomputed by the rules (no AI). Used live while the user ticks |
 | POST | /api/alignment/{id}/apply | yes | `Selection` | 200 `CV`: the selection is applied to the saved CV (headline and/or summary replaced; skills appended if not there already). The client then opens the Canvas |
 | POST | /api/alignment/{id}/download | yes | `Selection` | 200 PDF of the saved CV with the selection applied, named "Jane Doe CV - Job title.pdf". Nothing is stored. PDF only: JSON export stays with the base CV |
 
 Rules:
-- One run = one suggestion of the monthly quota (`GET /api/suggestions/quota` counts both). Only runs that
-  produced a result count. Pro only; a Free user gets `PRO_REQUIRED`.
+- One run = one bought alignment (`Balance.alignment_tokens`). A run that fails gives it back.
 - The job spec text is read once by the AI and not stored, logged or sent anywhere else. The run keeps the
   requirements (shown on the result) and the result.
 - The AI reads the spec into `requirements`; everything scored afterwards is the fixed rules (Mode B). A second

@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { parseApiError } from '../../services/api';
 import { applyAlignment, downloadJobPdf, getAlignment, previewAlignment } from '../../services/alignmentService';
-import { getQuota } from '../../services/suggestionService';
-import type { Alignment, AtsScore, Gap, Quota, Selection } from '../../types';
+import { getBalance } from '../../services/billingService';
+import type { Alignment, AtsScore, Balance, Gap, Selection } from '../../types';
 import { Button } from '../Common/Button';
 import { ScoreGroups } from '../Common/ScoreGroups';
 import { ScoreRing } from '../Common/ScoreRing';
@@ -53,7 +53,7 @@ export function AlignResultPage() {
   const navigate = useNavigate();
   const [run, setRun] = useState<Alignment | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [quota, setQuota] = useState<Quota | null>(null);
+  const [balance, setBalance] = useState<Balance | null>(null);
   const [headline, setHeadline] = useState(true);
   const [summaryTick, setSummaryTick] = useState(true);
   const [ticked, setTicked] = useState<string[]>([]);
@@ -70,7 +70,7 @@ export function AlignResultPage() {
       (r) => !cancelled && setRun(r),
       (err) => !cancelled && setLoadError(parseApiError(err).message),
     );
-    getQuota().then((q) => !cancelled && setQuota(q), () => undefined);
+    getBalance().then((b) => !cancelled && setBalance(b), () => undefined);
     return () => {
       cancelled = true;
     };
@@ -421,8 +421,7 @@ export function AlignResultPage() {
           )}
           <HowItWorks />
           <p className="text-xs text-slate-500">
-            This used 1 suggestion{quota ? ` (${quota.remaining} of ${quota.limit} left this month)` : ''}. Job alignment is part of
-            Pro.
+            This used 1 job alignment{balance ? ` (you have ${balance.alignment_tokens} left)` : ''}.
           </p>
         </div>
       </section>

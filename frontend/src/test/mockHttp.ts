@@ -29,4 +29,11 @@ export const apiError = (status: number, code: string, message = 'msg'): MockRep
   data: { error: { code, message } },
 });
 
+/** A user with 20 bought credits, 1 export and 5 alignments (docs/API_CONTRACT.md, "Pricing and payments"). */
+export const sampleBalance = {
+  suggestion_credits: 20, free_suggestion_left: 1, resets_at: '2026-11-01T00:00:00+00:00',
+  export_tokens: 1, alignment_tokens: 5, details_unlocked: true,
+};
+export const emptyBalance = { ...sampleBalance, suggestion_credits: 0, export_tokens: 0, alignment_tokens: 0, details_unlocked: false };
+
 export const sampleUser = { id: 'u1', email: 'a@b.co', email_verified: false, plan: 'free' as const, created_at: '2026-01-01T00:00:00Z' };

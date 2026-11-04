@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CanvasPage } from './CanvasPage';
@@ -9,7 +9,7 @@ import type { Handler } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 import { useUploadStore } from '../../store/uploadStore';
 import { emptyDraft } from '../../types/cvDraft';
-import type { CV, Quota, Suggestion } from '../../types';
+import type { Balance, CV, Suggestion } from '../../types';
 
 const JOB = 'Did sales things for many clients';
 const BETTER = '• Grew sales across 40 client accounts';
@@ -24,7 +24,9 @@ const cv: CV = {
   parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' }, json_resume: {},
   content, applied_parts: [], content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
 };
-const quota = (remaining: number): Quota => ({ plan: 'free', limit: 1, used: 1 - remaining, remaining, resets_at: '2026-11-01T00:00:00Z' });
+const balance = (free: number): Balance => ({
+  suggestion_credits: 0, free_suggestion_left: free, resets_at: '2026-11-01T00:00:00Z', export_tokens: 0, alignment_tokens: 0, details_unlocked: false,
+});
 const suggestion = (over: Partial<Suggestion> = {}): Suggestion => ({
   id: 's1', field: 'experience', entry_id: 'e1', original: JOB, suggested: BETTER, changed: true,
   status: 'pending', created_at: '2026-10-14T00:00:00Z', ...over,
@@ -33,13 +35,12 @@ const suggestion = (over: Partial<Suggestion> = {}): Suggestion => ({
 function setup(onPost: Handler, left = 1) {
   let remaining = left;
   const calls = mockHttp((req) => {
-    if (req.url === '/api/suggestions/quota') return { status: 200, data: quota(remaining) };
-    if (req.method === 'post' && req.url === '/api/suggestions') {
-      const reply = onPost(req);
-      if (reply.status === 201 && (reply.data as Suggestion).changed) remaining = 0;
-      return reply;
+    if (req.url === '/api/billing/balance') return { status: 200, data: balance(remaining) };
+    if (req.method === 'post' && req.url === '/api/suggestions') return onPost(req);
+    if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) {
+      if ((req.data as { status: string }).status === 'accepted') remaining = 0; // accepting takes the free one
+      return { status: 200, data: suggestion() };
     }
-    if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: suggestion() };
     return { status: 200, data: cv };
   });
   render(
@@ -65,9 +66,9 @@ afterEach(() => {
 });
 
 describe('💡 field suggestions', () => {
-  it('shows the quota and disables Improve on an empty field', async () => {
+  it('shows the free suggestion and disables Improve on an empty field', async () => {
     setup(() => ({ status: 201, data: suggestion() }));
-    expect(await screen.findByText(/1 free suggestion left this month/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 free suggestion left this month\. It is used when you accept/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Improve Professional Summary' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Improve Experience 1 Description' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Improve Project 1 Description' })).toBeDisabled();
@@ -86,10 +87,10 @@ describe('💡 field suggestions', () => {
     });
 
     await user.click(within(dialog).getByRole('button', { name: 'Use suggestion' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()); // after the credit is taken
     expect(experienceBox()).toHaveValue(BETTER);
     expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
-    expect(await screen.findByText(/0 free suggestions left this month/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your free suggestion this month is used/)).toBeInTheDocument();
 
     await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS));
     const save = calls.filter((c) => c.method === 'patch' && c.url === '/api/cv').pop()?.data as {
@@ -127,20 +128,46 @@ describe('💡 field suggestions', () => {
     expect(await screen.findByRole('button', { name: 'Use suggestion' })).toBeInTheDocument();
   });
 
-  it('offers Pro when the free suggestion is used, with a link to the plans', async () => {
-    const message =
-      "You've used your free suggestion for this month. Upgrade to Pro for 50 suggestions a month ($9.99/month).";
-    setup(() => apiError(402, 'QUOTA_EXCEEDED', message), 0);
+  it('offers credits when the free suggestion is used, with a link to the prices', async () => {
+    const message = "You've used your free suggestion for this month. Buy 20 credits to keep improving your CV.";
+    setup(() => apiError(402, 'PAYMENT_REQUIRED', message), 0);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(await screen.findByRole('button', { name: 'Improve Professional Summary' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Upgrade to Pro' });
+    const dialog = await screen.findByRole('dialog', { name: 'Get more to continue' });
     expect(dialog).toHaveTextContent(message);
     await user.click(within(dialog).getByRole('button', { name: 'Not now' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Improve Professional Summary' }));
-    await user.click(await screen.findByRole('link', { name: 'See Pro plans' }));
+    await user.click(await screen.findByRole('link', { name: 'See prices' }));
     expect(await screen.findByRole('heading', { name: 'Pricing page' })).toBeInTheDocument();
+  });
+});
+
+describe('💡 accepting takes the credit', () => {
+  it('does not apply the text when accepting is refused for lack of credits', async () => {
+    const calls = mockHttp((req) => {
+      if (req.url === '/api/billing/balance') return { status: 200, data: balance(1) };
+      if (req.method === 'post' && req.url === '/api/suggestions') return { status: 201, data: suggestion() };
+      if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) {
+        return apiError(402, 'PAYMENT_REQUIRED', 'Buy 20 credits to keep improving your CV.');
+      }
+      return { status: 200, data: cv };
+    });
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<CanvasPage />} />
+          <Route path="/pricing" element={<h1>Pricing page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(await screen.findByRole('button', { name: 'Improve Experience 1 Description' }));
+    await user.click(await screen.findByRole('button', { name: 'Use suggestion' }));
+    expect(await screen.findByRole('dialog', { name: 'Get more to continue' })).toHaveTextContent('Buy 20 credits');
+    expect(experienceBox()).toHaveValue(JOB); // unchanged
+    expect(calls.some((c) => c.method === 'patch' && c.url === '/api/cv')).toBe(false);
   });
 });
 
@@ -148,8 +175,8 @@ describe('💡 field suggestions in StrictMode', () => {
   it('sends one request per click', async () => {
     const { StrictMode } = await import('react');
     const calls = mockHttp((req) =>
-      req.url === '/api/suggestions/quota'
-        ? { status: 200, data: quota(1) }
+      req.url === '/api/billing/balance'
+        ? { status: 200, data: balance(1) }
         : req.method === 'post' && req.url === '/api/suggestions'
           ? { status: 201, data: suggestion() }
           : { status: 200, data: cv },
@@ -183,7 +210,7 @@ describe('💡 headline', () => {
     expect(order.slice(0, 2)).toEqual(['patch /api/cv', 'post /api/suggestions']); // saved first, so the AI sees the latest summary
     expect(calls.find((c) => c.method === 'post')?.data).toEqual({ field: 'headline', text: '' });
     await user.click(screen.getByRole('button', { name: 'Use suggestion' }));
-    expect(screen.getByLabelText('Headline')).toHaveValue('Sales Lead · Enterprise Accounts');
+    await waitFor(() => expect(screen.getByLabelText('Headline')).toHaveValue('Sales Lead · Enterprise Accounts'));
     expect(screen.getByRole('button', { name: 'Improve Headline' })).toBeEnabled();
   });
 });
@@ -202,7 +229,7 @@ describe('💡 summary', () => {
     expect(order.slice(0, 2)).toEqual(['patch /api/cv', 'post /api/suggestions']);
     expect(calls.find((c) => c.method === 'post')?.data).toEqual({ field: 'summary', text: '' });
     await user.click(screen.getByRole('button', { name: 'Use suggestion' }));
-    expect(screen.getByLabelText('Professional Summary')).toHaveValue('Sales lead with 8 years in enterprise accounts.');
+    await waitFor(() => expect(screen.getByLabelText('Professional Summary')).toHaveValue('Sales lead with 8 years in enterprise accounts.'));
   });
 });
 

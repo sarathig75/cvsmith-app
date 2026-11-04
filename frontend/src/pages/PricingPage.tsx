@@ -1,63 +1,68 @@
-import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/Common/Button';
-import { getUser } from '../services/authService';
-import { useAuthStore } from '../store/authStore';
+
+const ITEMS = [
+  {
+    id: 'suggestions',
+    name: '20 suggestion credits',
+    price: 'Rs. 149',
+    lines: [
+      'AI suggestions for your summary, headline and job descriptions',
+      'A credit is used only when you accept a suggestion that changes your text',
+      'Credits have no expiry date',
+      'Unlocks the details of your ATS score while you have credits',
+    ],
+  },
+  {
+    id: 'export',
+    name: 'JSON export',
+    price: 'Rs. 199',
+    lines: ['Your CV as JSON Resume', 'One export per purchase'],
+  },
+  {
+    id: 'alignment',
+    name: 'Align your CV to a job',
+    price: 'Rs. 199',
+    lines: ['A job-match score, proposed headline and summary, and a PDF for that job', 'One alignment per purchase'],
+  },
+];
 
 export function PricingPage() {
-  const user = useAuthStore((s) => s.user);
-  const setUser = useAuthStore((s) => s.setUser);
-  // Read the plan fresh, so the "Current plan" label is right after a change.
-  useEffect(() => {
-    getUser().then(setUser, () => undefined);
-  }, [setUser]);
-  const pro = user?.plan === 'pro';
   return (
     <div className="mx-auto max-w-[900px] px-4 py-8 md:px-6">
-      <h1 className="mb-6 text-3xl font-semibold">Upgrade to Pro</h1>
-      <div className="card">
-        <div className="grid gap-6 md:grid-cols-2 md:gap-8">
-          <section aria-labelledby="free-title" className="rounded-md border border-slate-200 p-6">
-            <h2 id="free-title" className="mb-4 text-2xl font-semibold">Free</h2>
-            <div className="text-3xl font-bold">$0</div>
-            <p className="mb-6 mt-1 text-sm text-slate-600">per month</p>
-            <ul className="mb-6 space-y-2 text-slate-600">
-              <li><span aria-hidden="true">✓ </span>1 AI suggestion/month</li>
-              <li><span aria-hidden="true">✓ </span>Live CV editor with preview</li>
-              <li><span aria-hidden="true">✓ </span>PDF download</li>
+      <h1 className="mb-2 text-3xl font-semibold">Prices</h1>
+      <p className="mb-6 text-slate-600">Pay only for what you use. Prices are in Indian rupees and GST is added at checkout.</p>
+      <div className="card mb-6">
+        <section aria-labelledby="free-title" className="rounded-md border border-slate-200 p-6">
+          <h2 id="free-title" className="mb-2 text-2xl font-semibold">Free</h2>
+          <ul className="space-y-2 text-slate-600">
+            <li><span aria-hidden="true">✓ </span>PDF download, unlimited</li>
+            <li><span aria-hidden="true">✓ </span>Live CV editor with preview</li>
+            <li><span aria-hidden="true">✓ </span>Your ATS score and where to improve it</li>
+            <li><span aria-hidden="true">✓ </span>1 AI suggestion every month</li>
+          </ul>
+        </section>
+      </div>
+      <div className="grid gap-6 md:grid-cols-3">
+        {ITEMS.map((item) => (
+          <section key={item.id} aria-labelledby={`${item.id}-title`} className="card flex flex-col rounded-md border-2 border-brand bg-brand-light p-6">
+            <h2 id={`${item.id}-title`} className="mb-2 text-xl font-semibold text-brand-dark">{item.name}</h2>
+            <div className="text-3xl font-bold text-brand-dark">{item.price}</div>
+            <p className="mb-4 mt-1 text-sm text-slate-600">+ GST</p>
+            <ul className="mb-6 space-y-2 text-sm text-slate-800">
+              {item.lines.map((l) => (
+                <li key={l}><span aria-hidden="true">✓ </span>{l}</li>
+              ))}
             </ul>
-            {!pro && <PlanBadge />}
+            <Button fullWidth disabled className="mt-auto" title="Payments are not available yet">
+              Buy (coming soon)
+            </Button>
           </section>
-          <section aria-labelledby="pro-title" className="rounded-md border-2 border-brand bg-brand-light p-6">
-            <h2 id="pro-title" className="mb-4 text-2xl font-semibold text-brand-dark">Pro</h2>
-            <div className="text-3xl font-bold text-brand-dark">$9.99</div>
-            <p className="mb-6 mt-1 text-sm text-slate-600">per month</p>
-            <ul className="mb-6 space-y-2 text-slate-800">
-              <li><span aria-hidden="true">✓ </span>50 AI suggestions/month</li>
-              <li><span aria-hidden="true">✓ </span>Export your CV as JSON Resume</li>
-              <li><span aria-hidden="true">✓ </span>Everything in Free</li>
-            </ul>
-            {pro ? (
-              <PlanBadge />
-            ) : (
-              <Button fullWidth disabled title="Payments are not available yet">
-                Upgrade Now (coming soon)
-              </Button>
-            )}
-          </section>
-        </div>
+        ))}
       </div>
       <Link to="/canvas" className="mt-6 inline-flex min-h-[44px] items-center rounded-sm border border-slate-200 bg-slate-100 px-6 py-3 font-medium hover:bg-slate-200">
         Back to your CV
       </Link>
     </div>
-  );
-}
-
-function PlanBadge() {
-  return (
-    <p className="flex min-h-[44px] w-full items-center justify-center rounded-sm border border-slate-200 bg-slate-100 px-6 py-3 font-medium">
-      Your current plan
-    </p>
   );
 }

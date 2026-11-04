@@ -60,7 +60,7 @@ describe('dashboard', () => {
 
   it('offers Align to a job as a small card that opens its own screen', async () => {
     setup(() => ({ status: 200, data: ready }));
-    const card = await screen.findByRole('link', { name: /Align to a job.*Pro/s });
+    const card = await screen.findByRole('link', { name: /Align to a job.*Rs\. 199/s });
     expect(card).toHaveAttribute('href', '/align');
     expect(screen.queryByPlaceholderText(/Paste the job description/)).not.toBeInTheDocument(); // the paste box is on its own screen
   });
@@ -131,12 +131,12 @@ describe('dashboard', () => {
     expect(calls.some((c) => c.method === 'post' && c.url === '/api/next/viewed')).toBe(true);
   });
 
-  it('offers Pro when a free user exports JSON', async () => {
-    setup((req) => (req.url === '/api/cv/export' ? apiError(402, 'PRO_REQUIRED', 'JSON export is part of Pro.') : { status: 200, data: ready }));
+  it('offers a purchase when the user has no export left', async () => {
+    setup((req) => (req.url === '/api/cv/export' ? apiError(402, 'PAYMENT_REQUIRED', 'JSON export needs a purchase.') : { status: 200, data: ready }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Export JSON/ }));
-    expect(await screen.findByText('JSON export is part of Pro.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See Pro plans' })).toBeInTheDocument();
+    expect(await screen.findByText('JSON export needs a purchase.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See prices' })).toBeInTheDocument();
   });
 });
 

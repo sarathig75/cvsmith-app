@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parseApiError } from '../../services/api';
 import { createAlignment } from '../../services/alignmentService';
-import { getQuota } from '../../services/suggestionService';
-import type { Quota } from '../../types';
+import { getBalance } from '../../services/billingService';
+import type { Balance } from '../../types';
 import { Button } from '../Common/Button';
-import { UpgradeModal } from '../Common/UpgradeModal';
+import { PaymentModal } from '../Common/PaymentModal';
 import { HowItWorks } from './HowItWorks';
 
 /** "Align to job": paste a job spec; the result opens on /align/{id}. */
@@ -14,10 +14,10 @@ export function AlignStartPage() {
   const [spec, setSpec] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [upgrade, setUpgrade] = useState<string | null>(null);
-  const [quota, setQuota] = useState<Quota | null>(null);
+  const [payment, setPayment] = useState<string | null>(null);
+  const [balance, setBalance] = useState<Balance | null>(null);
   useEffect(() => {
-    getQuota().then(setQuota, () => undefined);
+    getBalance().then(setBalance, () => undefined);
   }, []);
 
   const submit = async () => {
@@ -28,7 +28,7 @@ export function AlignStartPage() {
       navigate(`/align/${run.id}`);
     } catch (err) {
       const e = parseApiError(err);
-      if (e.code === 'PRO_REQUIRED') setUpgrade(e.message);
+      if (e.code === 'PAYMENT_REQUIRED') setPayment(e.message);
       else setError(e.message);
       setBusy(false);
     }
@@ -45,7 +45,7 @@ export function AlignStartPage() {
             <h1 id="align-title" className="text-base font-semibold">
               Align to a job
             </h1>
-            <span className="rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold text-brand-dark">Pro</span>
+            <span className="rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold text-brand-dark">Rs. 199 + GST</span>
           </div>
           <p className="text-sm text-slate-600">
             Paste a job spec. We suggest how to position this CV for it, which gaps to close and what to consider adding.
@@ -66,7 +66,7 @@ export function AlignStartPage() {
               {busy ? 'Reading the job…' : 'Align CV to this job'}
             </Button>
             <span className="text-xs text-slate-500">
-              Uses 1 suggestion{quota ? ` (${quota.remaining} of ${quota.limit} left this month)` : ''}. Your job spec is deleted
+              Uses 1 job alignment{balance ? ` (you have ${balance.alignment_tokens})` : ''}. Your job spec is deleted
               after the result.
             </span>
           </div>
@@ -80,7 +80,7 @@ export function AlignStartPage() {
           <HowItWorks title="How it works" />
         </div>
       </div>
-      {upgrade && <UpgradeModal message={upgrade} onClose={() => setUpgrade(null)} />}
+      {payment && <PaymentModal message={payment} onClose={() => setPayment(null)} />}
     </div>
   );
 }

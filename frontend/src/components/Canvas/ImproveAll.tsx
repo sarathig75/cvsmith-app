@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseApiError } from '../../services/api';
 import { decideSuggestion, requestSuggestion } from '../../services/suggestionService';
-import type { Quota, SuggestionRequest } from '../../types';
+import { suggestionsLeft } from '../../services/billingService';
+import type { Balance, SuggestionRequest } from '../../types';
 import type { CvDraft } from '../../types/cvDraft';
 import { improveTargets } from '../../utils/improveTargets';
 import type { ImproveTarget } from '../../utils/improveTargets';
@@ -20,14 +21,14 @@ type Phase = 'closed' | 'confirm' | 'running' | 'done' | 'undone';
 
 type Props = {
   draft: CvDraft;
-  quota: Quota | null;
+  balance: Balance | null;
   /** Saves the canvas now, so the summary and headline are written from the improved descriptions. */
   flush: () => Promise<boolean>;
   /** Puts a suggestion's text into the canvas (as when the user accepts it). */
   apply: (request: SuggestionRequest, text: string, suggestionId: string) => void;
   /** Puts the earlier text back. */
   restore: (request: SuggestionRequest, oldText: string, suggestionId: string) => void;
-  /** Called after each request, so the quota shown on the canvas is refreshed. */
+  /** Called after each request, so the balance shown on the canvas is refreshed. */
   onUsed: () => void;
   disabled?: boolean;
   /** Goes up each time something else (a fix button) asks to open it. */
@@ -35,10 +36,11 @@ type Props = {
 };
 
 /**
- * Pro: "Improve all" asks a suggestion for every field that has text, applies each one that changes it, and
- * lists what happened, with "Undo all". The user confirms first, with the number of suggestions it may use.
+ * "Improve all" asks a suggestion for every field that has text, applies each one that changes it (accepting it
+ * takes one credit) and lists what happened, with "Undo all". The user confirms first, with the number of
+ * suggestions it may use.
  */
-export function ImproveAll({ draft, quota, flush, apply, restore, onUsed, disabled, openSignal = 0 }: Props) {
+export function ImproveAll({ draft, balance, flush, apply, restore, onUsed, disabled, openSignal = 0 }: Props) {
   const [phase, setPhase] = useState<Phase>('closed');
   const [targets, setTargets] = useState<ImproveTarget[]>([]);
   const [current, setCurrent] = useState(0);
@@ -78,14 +80,15 @@ export function ImproveAll({ draft, quota, flush, apply, restore, onUsed, disabl
           // Names the CV does not contain are not applied automatically: the user can review it one at a time.
           done.push({ target, kind: 'needs_detail', names: s.missing_details });
         } else {
+          // Accepting takes the credit: with none left the text is not applied.
+          await decideSuggestion(s.id, 'accepted');
           apply(target.request, s.suggested, s.id);
-          decideSuggestion(s.id, 'accepted').catch(() => undefined);
           done.push({ target, kind: 'applied', id: s.id, oldText: target.request.text });
         }
       } catch (err) {
         const e = parseApiError(err);
-        if (e.code === 'QUOTA_EXCEEDED') {
-          // Out of suggestions: this and every later field is not done.
+        if (e.code === 'PAYMENT_REQUIRED') {
+          // Out of credits: this and every later field is not done.
           done.push({ target, kind: 'skipped', message: e.message });
           for (const rest of targets.slice(i + 1)) done.push({ target: rest, kind: 'skipped', message: e.message });
           onUsed();
@@ -110,7 +113,7 @@ export function ImproveAll({ draft, quota, flush, apply, restore, onUsed, disabl
 
   const applied = outcomes.filter((o) => o.kind === 'applied');
   const count = (kind: Outcome['kind']) => outcomes.filter((o) => o.kind === kind).length;
-  const remaining = quota?.remaining;
+  const remaining = suggestionsLeft(balance);
   const tooMany = remaining !== undefined && targets.length > remaining;
 
   return (
@@ -121,10 +124,9 @@ export function ImproveAll({ draft, quota, flush, apply, restore, onUsed, disabl
         disabled={disabled}
         fullWidth
         className="!bg-blue-50 !text-brand-dark"
-        title="Ask for a suggestion for every field and apply them (Pro)"
+        title="Ask for a suggestion for every field and apply them"
       >
         <span aria-hidden="true">✦</span> Improve all
-        <span className="rounded-full bg-brand-light px-1.5 text-[10px] font-semibold uppercase">Pro</span>
       </Button>
       {phase !== 'closed' && (
         <Modal
@@ -145,19 +147,19 @@ export function ImproveAll({ draft, quota, flush, apply, restore, onUsed, disabl
                     {remaining !== undefined && (
                       <>
                         {' '}
-                        You have <strong>{remaining}</strong> of {quota?.limit} left this month. Only suggestions that change your text
-                        count.
+                        You can accept <strong>{remaining}</strong> more (your free suggestion this month and your credits). Each
+                        improvement that is applied takes one; a suggestion that changes nothing takes none.
                       </>
                     )}
                   </p>
                   {tooMany && (
                     <p role="note" className="rounded-sm bg-warning-bg p-3 text-warning-text">
-                      You may run out part-way. It stops when your suggestions run out and tells you what was not done.
+                      You may run out part-way. It stops when your credits run out and tells you what was not done.
                     </p>
                   )}
                   <p>
                     Each improvement is applied to your CV straight away, so you can see them on the Canvas. You can undo them all
-                    afterwards. A suggestion that mentions something not in your CV is not applied; you can review it on its own.
+                    afterwards (credits already used are not given back). A suggestion that mentions something not in your CV is not applied; you can review it on its own.
                   </p>
                   <p className="text-slate-600">It takes about 10 to 20 seconds per field.</p>
                 </>

@@ -105,8 +105,15 @@ export type SuggestionRequest = {
   context?: { title?: string; company?: string };
 };
 
-/** Suggestions per calendar month (UTC): free 1, pro 50. */
-export type Quota = { plan: 'free' | 'pro'; limit: number; used: number; remaining: number; resets_at: string };
+/** What the user can spend (docs/API_CONTRACT.md, "Pricing and payments"). */
+export type Balance = {
+  suggestion_credits: number; // bought, no expiry date
+  free_suggestion_left: number; // 0 or 1 this calendar month (UTC)
+  resets_at: string;
+  export_tokens: number;
+  alignment_tokens: number;
+  details_unlocked: boolean; // suggestion_credits > 0
+};
 
 /** ATS format score (docs/ATS_FRAMEWORK.md). A check that does not apply is left out. */
 export type AtsCheck = {
@@ -187,9 +194,8 @@ export type ApiErrorCode =
   | 'FILE_TOO_LARGE'
   | 'NOT_FOUND'
   | 'GOOGLE_AUTH_FAILED'
-  | 'QUOTA_EXCEEDED'
+  | 'PAYMENT_REQUIRED'
   | 'SUGGESTION_FAILED'
-  | 'PRO_REQUIRED'
   | 'PDF_FAILED'
   | 'ALIGNMENT_FAILED'
   | 'INVALID_CODE'

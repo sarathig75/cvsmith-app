@@ -5,15 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SettingsPage } from './SettingsPage';
 import { PricingPage } from '../../pages/PricingPage';
 import { ProtectedRoute } from '../Common/ProtectedRoute';
-import { mockHttp, sampleUser } from '../../test/mockHttp';
+import { mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 
-const proUser = { ...sampleUser, plan: 'pro' as const };
-const proQuota = { plan: 'pro', limit: 50, used: 3, remaining: 47, resets_at: '2026-11-01T00:00:00+00:00' };
-
-function at(path: string) {
+function at(path: string, balance = sampleBalance) {
   const calls = mockHttp((req) =>
-    req.url === '/api/user' ? { status: 200, data: proUser } : req.url === '/api/suggestions/quota' ? { status: 200, data: proQuota } : { status: 204 },
+    req.url === '/api/user' ? { status: 200, data: sampleUser } : req.url === '/api/billing/balance' ? { status: 200, data: balance } : { status: 204 },
   );
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -30,27 +27,37 @@ function at(path: string) {
 }
 
 beforeEach(() => {
-  // The stored user still says "free": the pages must read the plan from the server.
   useAuthStore.setState({ user: sampleUser, token: 't', sessionExpired: false } as never);
 });
 
-describe('plan shown from the server', () => {
-  it('Settings shows Pro and the suggestions left after a plan change', async () => {
+describe('credits shown from the server', () => {
+  it('Settings shows the credits, the free suggestion and the bought exports and alignments', async () => {
     at('/settings');
-    expect(await screen.findByText('Current plan: Pro')).toBeInTheDocument();
-    expect(screen.getByText(/47 of 50 AI suggestions left this month \(renews (1 November|November 1)\)/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Upgrade to Pro/ })).not.toBeInTheDocument();
+    const box = await screen.findByTestId('balance-summary');
+    expect(await within(box).findByText(/20 suggestion credits \(no expiry date\)/)).toBeInTheDocument();
+    expect(within(box).getByText(/1 free suggestion left this month \(renews (1 November|November 1)\)/)).toBeInTheDocument();
+    expect(within(box).getByText(/1 JSON export · 5 job alignments/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See prices' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to your CV' })).toBeInTheDocument();
   });
 
-  it('Pricing marks Pro as the current plan and lists the real Pro features', async () => {
+  it('Settings says when the free suggestion is used', async () => {
+    at('/settings', { ...sampleBalance, free_suggestion_left: 0, suggestion_credits: 0 });
+    expect(await screen.findByText(/Your free suggestion this month is used/)).toBeInTheDocument();
+    expect(screen.getByText(/0 suggestion credits/)).toBeInTheDocument();
+  });
+
+  it('Pricing lists what is free and the three prices, with GST added at checkout', async () => {
     at('/pricing');
-    const proCard = screen.getByRole('region', { name: 'Pro' });
-    expect(await within(proCard).findByText('Your current plan')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Free' })).queryByText('Your current plan')).not.toBeInTheDocument();
-    expect(screen.getByText('Export your CV as JSON Resume')).toBeInTheDocument();
-    expect(screen.queryByText('Priority support')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Upgrade Now/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/GST is added at checkout/)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Free' })).getByText('PDF download, unlimited')).toBeInTheDocument();
+    const credits = screen.getByRole('region', { name: '20 suggestion credits' });
+    expect(within(credits).getByText('Rs. 149')).toBeInTheDocument();
+    expect(within(credits).getByText('Credits have no expiry date')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'JSON export' })).getByText('Rs. 199')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Align your CV to a job' })).getByText('Rs. 199')).toBeInTheDocument();
+    // Payments are not built yet: the buy buttons are disabled.
+    for (const b of screen.getAllByRole('button', { name: 'Buy (coming soon)' })) expect(b).toBeDisabled();
   });
 
   it('logs out from the header', async () => {

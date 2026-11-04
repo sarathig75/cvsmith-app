@@ -75,7 +75,7 @@ export async function download(
 /** The saved CV as a PDF in the Classic template (free for everyone). */
 export const downloadPdf = () => download('/api/cv/download', 'CV.pdf', 60000);
 
-/** The saved CV as JSON Resume (Pro only: fails with PRO_REQUIRED otherwise). */
+/** The saved CV as JSON Resume (uses one bought export: fails with PAYMENT_REQUIRED when there is none). */
 export const exportJson = () => download('/api/cv/export', 'CV.json', 30000);
 
 /** Deletes the CV (canvas, parsed data and uploaded file); the account stays. */

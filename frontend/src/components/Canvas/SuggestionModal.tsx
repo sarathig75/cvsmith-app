@@ -4,17 +4,17 @@ import { decideSuggestion, requestSuggestion } from '../../services/suggestionSe
 import type { Suggestion, SuggestionRequest } from '../../types';
 import { Button } from '../Common/Button';
 import { Modal } from '../Common/Modal';
-import { UpgradeModal } from '../Common/UpgradeModal';
+import { PaymentModal } from '../Common/PaymentModal';
 import { Spinner } from '../Common/Spinner';
 
-export const UPGRADE_MESSAGE =
-  "You've used your free suggestion for this month. Upgrade to Pro for 50 suggestions a month ($9.99/month).";
+export const PAYMENT_MESSAGE =
+  "You've used your free suggestion for this month. Buy 20 credits to keep improving your CV.";
 
 type State =
   | { kind: 'loading' }
   | { kind: 'result'; suggestion: Suggestion }
   | { kind: 'error'; message: string }
-  | { kind: 'upgrade'; message: string };
+  | { kind: 'payment'; message: string };
 
 type Props = {
   request: SuggestionRequest;
@@ -22,7 +22,7 @@ type Props = {
   label: string;
   /** Replaces the field's text in the canvas (then auto-save saves it). */
   onAccept: (text: string, suggestionId: string) => void;
-  /** Called after every finished request, so the quota shown on the canvas is refreshed. */
+  /** Called after every finished request, so the balance shown on the canvas is refreshed. */
   onUsed: () => void;
   onClose: () => void;
 };
@@ -38,8 +38,7 @@ export function SuggestionModal({ request, label, onAccept, onUsed, onClose }: P
       setState({ kind: 'result', suggestion });
     } catch (err) {
       const e = parseApiError(err);
-      // The server's wording for the free plan; Pro users who run out see the same prompt.
-      if (e.code === 'QUOTA_EXCEEDED') setState({ kind: 'upgrade', message: e.message || UPGRADE_MESSAGE });
+      if (e.code === 'PAYMENT_REQUIRED') setState({ kind: 'payment', message: e.message || PAYMENT_MESSAGE });
       else setState({ kind: 'error', message: e.message });
     } finally {
       onUsed();
@@ -57,19 +56,28 @@ export function SuggestionModal({ request, label, onAccept, onUsed, onClose }: P
     void run();
   }, [run]);
 
-  // Recording the decision is for metrics only: a failure must not block the user.
-  const decide = (s: Suggestion, status: 'accepted' | 'declined') => decideSuggestion(s.id, status).catch(() => undefined);
-  const accept = (s: Suggestion) => {
+  // Accepting takes the credit: if there is none the text is not applied and the user is asked to buy more.
+  // Any other failure must not block the user (the decision is also recorded for metrics).
+  const accept = async (s: Suggestion) => {
+    try {
+      await decideSuggestion(s.id, 'accepted');
+    } catch (err) {
+      const e = parseApiError(err);
+      if (e.code === 'PAYMENT_REQUIRED') {
+        setState({ kind: 'payment', message: e.message || PAYMENT_MESSAGE });
+        return;
+      }
+    }
     onAccept(s.suggested, s.id);
-    void decide(s, 'accepted');
+    onUsed(); // the credit was just taken: refresh the balance shown on the canvas
     onClose();
   };
   const keep = (s: Suggestion) => {
-    void decide(s, 'declined');
+    decideSuggestion(s.id, 'declined').catch(() => undefined);
     onClose();
   };
 
-  if (state.kind === 'upgrade') return <UpgradeModal message={state.message} onClose={onClose} />;
+  if (state.kind === 'payment') return <PaymentModal message={state.message} onClose={onClose} />;
 
   return (
     <Modal title={`Improve: ${label}`} size="lg" onClose={onClose}>
@@ -92,7 +100,7 @@ export function SuggestionModal({ request, label, onAccept, onUsed, onClose }: P
       {state.kind === 'result' && !state.suggestion.changed && (
         <div className="mt-4">
           <p className="mb-6 text-slate-700">
-            Already in good shape — nothing to change. This did not use one of your suggestions.
+            Already in good shape — nothing to change. You were not charged.
           </p>
           <Button onClick={onClose}>OK</Button>
         </div>
@@ -110,7 +118,7 @@ export function SuggestionModal({ request, label, onAccept, onUsed, onClose }: P
             </p>
           )}
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={() => accept(state.suggestion)}>Use suggestion</Button>
+            <Button onClick={() => void accept(state.suggestion)}>Use suggestion</Button>
             <Button variant="secondary" onClick={() => keep(state.suggestion)}>
               Keep mine
             </Button>
