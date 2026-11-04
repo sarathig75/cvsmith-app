@@ -13,6 +13,8 @@ import { Spinner } from '../Common/Spinner';
 import { PaymentModal } from '../Common/PaymentModal';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 
+/** The small tag next to a button label: "Free" and the price look exactly alike. */
+const tagClass = 'whitespace-nowrap rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold leading-normal text-brand-dark';
 const cardClass = 'flex flex-col gap-2 rounded-md border border-slate-200 bg-white p-5';
 const linkCard = `${cardClass} hover:border-brand hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand`;
 
@@ -187,10 +189,10 @@ export function DashboardPage() {
             <p className="text-sm text-slate-800">Your CV as a PDF, or as JSON Resume data for other tools.</p>
             <div className="mt-auto flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')} aria-label="Download PDF (free)">
-                Download PDF <span className="text-xs text-brand">Free</span>
+                Download PDF <span className={tagClass}>Free</span>
               </Button>
               <Button size="sm" variant="secondary" loading={busy === 'json'} disabled={busy !== null} onClick={() => download('json')}>
-                Export JSON <span className="text-xs text-brand">Rs. 199</span>
+                Export JSON <span className={tagClass}>Rs. 199</span>
               </Button>
             </div>
             {actionError && (
