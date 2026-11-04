@@ -29,6 +29,8 @@ class Suggestion(Base):
     # False: the text already followed the house style. Only changed suggestions count.
     changed: Mapped[bool] = mapped_column(Boolean, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    # How an accepted suggestion was paid for: "free" (the month's free one) or "credit". None until accepted.
+    charged: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # First time the user changed the text of an accepted suggestion. Counted only; no text kept.

@@ -3,7 +3,7 @@
     python -m app.cli invites add a@example.com b@example.com --note "pilot"
     python -m app.cli invites remove a@example.com
     python -m app.cli invites list
-    python -m app.cli users set-plan a@example.com pro      (free|pro; until billing exists, for testing)
+    python -m app.cli users grant-credits a@example.com --suggestions 20 --exports 1 --alignments 1
     python -m app.cli suggestions report [--weeks 4]
     python -m app.cli unmatched report [--min-count 5]
     python -m app.cli unmatched ignore <kind> "<term>"
@@ -19,7 +19,7 @@ from app.database import SessionLocal
 from sqlalchemy import select
 
 from app.models.user import User
-from app.services import invite_service, learning_service
+from app.services import credits_service, invite_service, learning_service
 from app.models.unmatched import UNMATCHED_KINDS
 
 
@@ -49,15 +49,16 @@ def _unmatched(args) -> int:
     return 0
 
 
-def _set_plan(email: str, plan: str) -> int:
+def _grant_credits(email: str, suggestions: int, exports: int, alignments: int) -> int:
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == email.strip().lower()))
         if user is None:
             print(f"not found: {email}")
             return 1
-        user.plan = plan
-        db.commit()
-        print(f"{user.email}: plan is now {plan}")
+        for kind, count in (("suggestion", suggestions), ("export", exports), ("alignment", alignments)):
+            credits_service.grant(db, user, kind, count, "admin_grant")
+        print(f"{user.email}: {user.suggestion_credits} suggestion credits, {user.export_tokens} exports, "
+              f"{user.alignment_tokens} alignments")
     return 0
 
 
@@ -75,9 +76,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     users = sub.add_parser("users", help="account settings for testing")
     users_actions = users.add_subparsers(dest="action", required=True)
-    set_plan = users_actions.add_parser("set-plan")
-    set_plan.add_argument("email")
-    set_plan.add_argument("plan", choices=["free", "pro"])
+    grant = users_actions.add_parser("grant-credits", help="add credits or tokens (testing, until payments exist)")
+    grant.add_argument("email")
+    grant.add_argument("--suggestions", type=int, default=0)
+    grant.add_argument("--exports", type=int, default=0)
+    grant.add_argument("--alignments", type=int, default=0)
 
     suggestions = sub.add_parser("suggestions", help="counts of what users did with suggestions")
     suggestions.add_argument("action", choices=["report"])
@@ -94,7 +97,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     if args.group == "users":
-        return _set_plan(args.email, args.plan)
+        return _grant_credits(args.email, args.suggestions, args.exports, args.alignments)
     if args.group == "suggestions":
         return _suggestions_report(args.weeks)
     if args.group == "unmatched":

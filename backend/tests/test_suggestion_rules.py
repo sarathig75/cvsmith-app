@@ -63,7 +63,7 @@ def events(client):
         return [e.event_metadata for e in db.query(Event).filter_by(event_type="suggestion_requested")]
 
 
-def test_rule_fix_skips_the_ai_and_counts_against_the_quota(client, auth, rules_first):
+def test_rule_fix_needs_to_know_the_role(client, auth, rules_first):
     w = FakeWriter()
     client.app.dependency_overrides[get_writer] = lambda: w
     r = ask(client, auth[0], field="experience", text=f"Responsible for managing {TAIL}")
@@ -71,7 +71,7 @@ def test_rule_fix_skips_the_ai_and_counts_against_the_quota(client, auth, rules_
     assert r.status_code == 201 and len(w.calls) == 1 and events(client)[-1]["source"] == "ai"
 
 
-def test_rule_fix_with_a_saved_current_role(client, auth, rules_first):
+def test_a_rule_result_is_paid_for_on_accept_like_any_suggestion(client, auth, rules_first):
     w = FakeWriter()
     client.app.dependency_overrides[get_writer] = lambda: w
     from app.services import suggestion_service as ss
@@ -80,5 +80,7 @@ def test_rule_fix_with_a_saved_current_role(client, auth, rules_first):
         content = {"experience": [{"id": "e1", "current": "false"}]}
         row = ss.suggest(db, user, w, "experience", "e1", f"Responsible for managing {TAIL}", {}, None, content)
     assert w.calls == [] and row.changed and row.suggested_text == f"Managed {TAIL}" and row.source == "rules"
-    with client.session_factory() as db:
-        assert ss.quota(db, db.query(ss.User).one())["used"] == 1
+    assert row.status == "pending"  # nothing is charged until the user accepts it
+    from tests.test_suggestions import accept
+    assert accept(client, auth[0], str(row.id)).status_code == 200
+    assert client.get("/api/billing/balance", headers=auth[0]).json()["free_suggestion_left"] == 0

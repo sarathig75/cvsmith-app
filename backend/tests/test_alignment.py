@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.alignment import AlignmentRun
-from app.models.cv import CV
+from app.models.credit import CreditLedger
 from app.models.unmatched import UnmatchedTerm
 from app.services import alignment_service
 from app.services.alignment_ai import AlignmentAIError, get_alignment_ai
@@ -11,7 +11,7 @@ from app.services.ats.score import Requirements
 from app.services.pdf_service import get_pdf_renderer
 from tests.test_ats import GOOD_PDF, Renderer, cv_content
 from tests.test_save_and_events import events
-from tests.test_suggestions import set_plan
+from tests.conftest import grant
 
 SPEC = ("We are hiring an HR Business Partner to lead people programmes across our retail business. "
         "You will use Kubernetes dashboards daily, own workforce planning, and manage a team of five.")
@@ -56,8 +56,8 @@ def renderer(client):
 
 @pytest.fixture()
 def pro(client, auth, renderer):
-    """A Pro user with a saved CV."""
-    set_plan(client, "pro")
+    """A user with 20 bought alignments and a saved CV."""
+    grant(client, "alignment", 20)
     assert client.patch("/api/cv", headers=auth[0], json={"content": cv_content()}).status_code == 200
     return auth[0]
 
@@ -71,12 +71,16 @@ def test_login_is_required(client):
     assert client.get("/api/alignment/00000000-0000-0000-0000-000000000000").status_code == 401
 
 
-def test_free_users_are_asked_to_upgrade_and_nothing_is_counted(client, auth, ai, renderer):
+def balance(client, headers):
+    return client.get("/api/billing/balance", headers=headers).json()
+
+
+def test_without_a_bought_alignment_a_run_is_refused_before_any_ai_call(client, auth, ai, renderer):
     client.patch("/api/cv", headers=auth[0], json={"content": cv_content()})
     r = align(client, auth[0])
-    assert r.status_code == 402 and r.json()["error"]["code"] == "PRO_REQUIRED"
-    assert ai.specs == []
-    assert client.get("/api/suggestions/quota", headers=auth[0]).json()["used"] == 0
+    assert r.status_code == 402 and r.json()["error"]["code"] == "PAYMENT_REQUIRED"
+    assert ai.specs == [] and balance(client, auth[0])["alignment_tokens"] == 0
+    assert events(client, "payment_prompt_shown") == [("payment_prompt_shown", {"item": "alignment"})]
 
 
 def test_a_run_returns_score_gaps_positioning_and_ideas(client, pro, ai):
@@ -106,32 +110,30 @@ def test_the_job_spec_text_is_not_stored(client, pro, ai):
     assert ai.specs == [SPEC]
 
 
-def test_each_run_counts_as_one_suggestion(client, pro, ai):
-    before = client.get("/api/suggestions/quota", headers=pro).json()
-    assert (before["plan"], before["limit"], before["used"]) == ("pro", 50, 0)
+def test_each_run_uses_one_bought_alignment(client, pro, ai):
+    assert balance(client, pro)["alignment_tokens"] == 20
     align(client, pro)
-    assert client.get("/api/suggestions/quota", headers=pro).json()["used"] == 1
+    assert balance(client, pro)["alignment_tokens"] == 19
 
 
-def test_a_failed_ai_step_is_not_counted_or_stored(client, pro, ai):
+def test_a_failed_run_gives_the_alignment_back_and_stores_nothing(client, pro, ai):
     for step in ("spec", "positioning"):
         ai.fail = step
         r = align(client, pro)
         assert r.status_code == 503 and r.json()["error"]["code"] == "ALIGNMENT_FAILED"
-    assert client.get("/api/suggestions/quota", headers=pro).json()["used"] == 0
+    assert balance(client, pro)["alignment_tokens"] == 20
     with client.session_factory() as db:
         assert db.scalar(select(AlignmentRun)) is None
+        reasons = [(e.delta, e.reason) for e in db.query(CreditLedger).order_by(CreditLedger.created_at)]
+    assert reasons == [(20, "grant"), (-1, "run"), (1, "given_back"), (-1, "run"), (1, "given_back")]
 
 
-def test_the_monthly_limit_stops_a_run_before_any_ai_call(client, pro, ai):
-    with client.session_factory() as db:
-        cv = db.scalar(select(CV))
-        for _ in range(50):
-            db.add(AlignmentRun(user_id=cv.user_id, cv_id=cv.id, requirements={}, result={}))
-        db.commit()
-    r = align(client, pro)
-    assert r.status_code == 402 and r.json()["error"]["code"] == "QUOTA_EXCEEDED"
-    assert "50" in r.json()["error"]["message"] and ai.specs == []
+def test_the_last_alignment_cannot_be_used_twice(client, auth, renderer, ai):
+    grant(client, "alignment", 1)
+    client.patch("/api/cv", headers=auth[0], json={"content": cv_content()})
+    assert align(client, auth[0]).status_code == 201
+    r = align(client, auth[0])
+    assert r.status_code == 402 and len(ai.specs) == 1
 
 
 def test_a_job_spec_that_is_too_short_or_too_long_is_refused(client, pro, ai):
@@ -141,7 +143,7 @@ def test_a_job_spec_that_is_too_short_or_too_long_is_refused(client, pro, ai):
 
 
 def test_a_user_without_a_saved_cv_is_told_to_open_the_canvas(client, auth, ai, renderer):
-    set_plan(client, "pro")
+    grant(client, "alignment", 20)
     r = align(client, auth[0])
     assert r.status_code == 404 and "Canvas" in r.json()["error"]["message"]
 
@@ -257,7 +259,7 @@ def test_the_run_is_funnel_tracked_and_deleting_the_cv_keeps_the_count(client, p
     align(client, pro)
     assert events(client, "alignment_run") == [("alignment_run", {})]
     assert client.delete("/api/cv", headers=pro).status_code == 204
-    assert client.get("/api/suggestions/quota", headers=pro).json()["used"] == 1
+    assert balance(client, pro)["alignment_tokens"] == 19  # deleting the CV does not give the alignment back
 
 
 def test_deleting_the_account_deletes_the_runs(client, pro, ai):
@@ -303,7 +305,7 @@ def test_a_number_the_cv_already_has_is_fine_in_the_summary(client, pro, ai):
 
 
 def test_an_empty_summary_can_be_written_from_the_facts(client, auth, renderer, ai):
-    set_plan(client, "pro")
+    grant(client, "alignment", 20)
     client.patch("/api/cv", headers=auth[0], json={"content": cv_content(summary="")})
     body = align(client, auth[0]).json()
     assert body["summary"] == {"current": "", "proposed": ai.summary}

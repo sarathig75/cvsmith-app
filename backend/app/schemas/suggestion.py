@@ -50,15 +50,3 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["accepted", "declined"]
-
-
-class QuotaOut(BaseModel):
-    plan: Literal["free", "pro"]
-    limit: int
-    used: int
-    remaining: int
-    resets_at: datetime
-
-    @field_serializer("resets_at")
-    def _ser_resets(self, v: datetime) -> str:
-        return as_utc(v).isoformat()

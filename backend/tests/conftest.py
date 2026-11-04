@@ -68,6 +68,15 @@ def signup(client, email="user@example.com"):
     return client.post("/api/auth/code/verify", json={"email": email, "code": client.mailbox.codes[email.lower()]})
 
 
+def grant(client, kind, count, email="user@example.com"):
+    """Give a user credits (suggestion) or tokens (export, alignment), as the admin command does."""
+    from sqlalchemy import select
+    from app.models.user import User
+    from app.services import credits_service
+    with client.session_factory() as db:
+        credits_service.grant(db, db.scalar(select(User).where(User.email == email)), kind, count)
+
+
 @pytest.fixture()
 def auth(client):
     """Signed-up user: returns (headers, token_response_json)."""

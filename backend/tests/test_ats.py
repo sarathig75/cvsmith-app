@@ -328,12 +328,14 @@ def test_next_viewed_is_recorded_once_per_visit_without_content(client, auth):
     assert events(client, "next_viewed") == [("next_viewed", {})]
 
 
-def test_cli_sets_a_users_plan_for_testing(client, auth, monkeypatch):
+def test_cli_grants_credits_for_testing(client, auth, monkeypatch):
     from app import cli
     monkeypatch.setattr(cli, "SessionLocal", client.session_factory)
-    assert cli.main(["users", "set-plan", "USER@example.com", "pro"]) == 0
-    assert client.get("/api/dashboard", headers=auth[0]).json()["plan"] == "pro"
-    assert cli.main(["users", "set-plan", "nobody@example.com", "pro"]) == 1
+    assert cli.main(["users", "grant-credits", "USER@example.com", "--suggestions", "20", "--exports", "1"]) == 0
+    b = client.get("/api/billing/balance", headers=auth[0]).json()
+    got = (b["suggestion_credits"], b["export_tokens"], b["alignment_tokens"], b["details_unlocked"])
+    assert got == (20, 1, 0, True)
+    assert cli.main(["users", "grant-credits", "nobody@example.com", "--suggestions", "1"]) == 1
 
 
 def test_a_blank_job_entry_is_ignored():

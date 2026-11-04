@@ -1,14 +1,16 @@
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
+from app.models.credit import CreditLedger
 from app.models.event import Event
 from app.models.suggestion import Suggestion
 from app.models.user import User
 from app.services import suggestion_service
 from app.services.suggestion_service import SuggestionError, get_writer
-from tests.conftest import signup
+from tests.conftest import grant, signup
 
 SUMMARY = "Did lots of stuff with sales teams and things for many years"
 
@@ -39,7 +41,13 @@ def ask(client, headers, **body):
 
 
 def quota(client, headers):
-    return client.get("/api/suggestions/quota", headers=headers).json()
+    """The balance, with `remaining` = the free suggestion plus bought credits."""
+    b = client.get("/api/billing/balance", headers=headers).json()
+    return {**b, "remaining": b["free_suggestion_left"] + b["suggestion_credits"]}
+
+
+def accept(client, headers, sid):
+    return client.patch(f"/api/suggestions/{sid}", headers=headers, json={"status": "accepted"})
 
 
 def event_list(client):
@@ -47,56 +55,84 @@ def event_list(client):
         return [(e.event_type, e.event_metadata) for e in db.query(Event).order_by(Event.created_at)]
 
 
-def set_plan(client, plan):
-    with client.session_factory() as db:
-        db.query(User).update({"plan": plan})
-        db.commit()
-
-
 def test_requires_auth(client):
-    assert client.get("/api/suggestions/quota").status_code == 401
+    assert client.get("/api/billing/balance").status_code == 401
     assert client.post("/api/suggestions", json={"field": "summary", "text": "x"}).status_code == 401
 
 
-def test_free_user_gets_one_suggestion_then_402_before_any_ai_call(client, auth, writer):
-    h = auth[0]
-    q = quota(client, h)
-    assert (q["plan"], q["limit"], q["used"], q["remaining"]) == ("free", 1, 0, 1)
+def test_a_new_user_has_one_free_suggestion_and_no_credits(client, auth):
+    b = quota(client, auth[0])
+    got = (b["free_suggestion_left"], b["suggestion_credits"], b["export_tokens"], b["alignment_tokens"])
+    assert got == (1, 0, 0, 0)
+    assert b["details_unlocked"] is False
 
+
+def test_nothing_is_charged_until_the_suggestion_is_accepted(client, auth, writer):
+    h = auth[0]
     r = ask(client, h, field="experience", entry_id="e1", context={"title": "Sales Lead", "company": "Acme"})
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["original"] == SUMMARY and body["suggested"] == "• Led a sales team of 12"
     assert body["changed"] is True and body["status"] == "pending"
-    assert body["field"] == "experience" and body["entry_id"] == "e1"
     assert writer.calls == [("experience", SUMMARY, {"title": "Sales Lead", "company": "Acme"})]
-    assert quota(client, h)["remaining"] == 0
+    assert quota(client, h)["free_suggestion_left"] == 1  # written, not accepted: still free
+    assert accept(client, h, body["id"]).status_code == 200
+    assert quota(client, h)["free_suggestion_left"] == 0
 
-    r = ask(client, h)
-    assert r.status_code == 402 and r.json()["error"]["code"] == "QUOTA_EXCEEDED"
-    assert "Upgrade to Pro for 50 suggestions a month" in r.json()["error"]["message"]
+
+def test_after_the_free_one_is_accepted_a_new_suggestion_is_refused_before_any_ai_call(client, auth, writer):
+    h = auth[0]
+    assert accept(client, h, ask(client, h).json()["id"]).status_code == 200
+    r = ask(client, h, text=SUMMARY + " and more")
+    assert r.status_code == 402 and r.json()["error"]["code"] == "PAYMENT_REQUIRED"
     assert len(writer.calls) == 1  # the AI was not called for the refused request
 
 
-def test_pro_user_gets_fifty(client, auth, writer):
-    set_plan(client, "pro")
-    for _ in range(3):
-        assert ask(client, auth[0]).status_code == 201
-    q = quota(client, auth[0])
-    assert (q["plan"], q["limit"], q["used"], q["remaining"]) == ("pro", 50, 3, 47)
-
-
-def test_a_pro_user_who_used_all_fifty_is_not_told_to_upgrade(client, auth, writer):
-    set_plan(client, "pro")
+def test_credits_are_used_one_per_accepted_suggestion(client, auth, writer):
+    h = auth[0]
+    grant(client, "suggestion", 20)
+    for n in range(3):
+        sid = ask(client, h, text=f"{SUMMARY} {n}").json()["id"]
+        assert accept(client, h, sid).status_code == 200
+    b = quota(client, h)
+    assert (b["free_suggestion_left"], b["suggestion_credits"], b["details_unlocked"]) == (0, 18, True)
     with client.session_factory() as db:
-        user = db.query(User).one()
-        for _ in range(50):
-            db.add(Suggestion(user_id=user.id, field="summary", original_text="a", suggested_text="b", changed=True))
-        db.commit()
-    r = ask(client, auth[0])
-    assert r.status_code == 402 and r.json()["error"]["code"] == "QUOTA_EXCEEDED"
-    assert "all 50" in r.json()["error"]["message"] and "Upgrade" not in r.json()["error"]["message"]
-    assert writer.calls == []
+        rows = db.query(Suggestion).order_by(Suggestion.created_at).all()
+        assert [r.charged for r in rows] == ["free", "credit", "credit"]
+        assert [e.delta for e in db.query(CreditLedger).order_by(CreditLedger.created_at)] == [20, -1, -1]
+
+
+def test_accepting_twice_charges_once_and_a_declined_suggestion_is_free(client, auth, writer):
+    h = auth[0]
+    grant(client, "suggestion", 5)
+    first = ask(client, h).json()["id"]
+    assert accept(client, h, first).status_code == 200
+    second = ask(client, h, text="Other text for another field of the CV").json()["id"]
+    assert accept(client, h, second).status_code == 200 and accept(client, h, second).status_code == 200
+    third = ask(client, h, text="Yet another text to improve").json()["id"]
+    client.patch(f"/api/suggestions/{third}", headers=h, json={"status": "declined"})
+    assert quota(client, h)["suggestion_credits"] == 4
+
+
+def test_a_suggestion_written_while_credits_lasted_cannot_be_accepted_without_one(client, auth, writer):
+    h = auth[0]
+    a = ask(client, h).json()["id"]
+    b = ask(client, h, text="Different text, written while the free one was still unused").json()["id"]
+    assert accept(client, h, a).status_code == 200      # takes the free one
+    r = accept(client, h, b)                              # nothing left to pay with
+    assert r.status_code == 402 and r.json()["error"]["code"] == "PAYMENT_REQUIRED"
+    assert client.get("/api/billing/balance", headers=h).json()["suggestion_credits"] == 0
+    with client.session_factory() as db:
+        assert db.get(Suggestion, uuid.UUID(b)).status == "pending"
+
+
+def test_the_same_text_is_written_once_while_it_is_undecided(client, auth, writer):
+    h = auth[0]
+    first = ask(client, h).json()
+    second = ask(client, h).json()
+    assert first["id"] == second["id"] and len(writer.calls) == 1
+    client.patch(f"/api/suggestions/{first['id']}", headers=h, json={"status": "declined"})
+    assert ask(client, h).json()["id"] != first["id"] and len(writer.calls) == 2
 
 
 def test_no_change_needed_is_not_counted(client, auth, writer):
@@ -160,31 +196,32 @@ def test_suggestions_are_linked_to_the_users_cv(client, auth, writer):
 
 
 def test_events_hold_no_cv_text(client, auth, writer):
-    ask(client, auth[0])
+    assert accept(client, auth[0], ask(client, auth[0]).json()["id"]).status_code == 200
     ask(client, auth[0], field="projects")
     events = event_list(client)
     assert events[2:] == [  # after signup and email_verified
         ("suggestion_requested", {"field": "summary", "changed": True, "source": "ai"}),
-        ("upgrade_prompt_shown", {"field": "projects"}),
+        ("payment_prompt_shown", {"item": "suggestion", "field": "projects"}),
     ]
     for text in (SUMMARY, "sales", "Led"):
         assert text not in repr(events)
 
 
-def test_quota_resets_on_the_first_of_the_month_utc(client, auth):
+def test_the_free_suggestion_comes_back_on_the_first_of_the_month_utc(client, auth):
+    from app.services import credits_service
     with client.session_factory() as db:
         user = db.query(User).one()
-        edges = (datetime(2026, 9, 30, 23, 59, tzinfo=timezone.utc), datetime(2026, 10, 1, tzinfo=timezone.utc))
-        for ts in edges:
+        for ts in (datetime(2026, 9, 30, 23, 59, tzinfo=timezone.utc), datetime(2026, 10, 1, tzinfo=timezone.utc)):
             db.add(Suggestion(user_id=user.id, field="summary", original_text="a", suggested_text="b",
-                              changed=True, created_at=ts))
+                              changed=True, status="accepted", charged="free", decided_at=ts))
         db.commit()
-        september = suggestion_service.quota(db, user, now=datetime(2026, 9, 15, tzinfo=timezone.utc))
-        october = suggestion_service.quota(db, user, now=datetime(2026, 10, 31, 23, 0, tzinfo=timezone.utc))
-        december = suggestion_service.quota(db, user, now=datetime(2026, 12, 31, tzinfo=timezone.utc))
-    assert september["used"] == 1 and september["resets_at"] == datetime(2026, 10, 1, tzinfo=timezone.utc)
-    assert october["used"] == 1 and october["resets_at"] == datetime(2026, 11, 1, tzinfo=timezone.utc)
-    assert december["used"] == 0 and december["resets_at"] == datetime(2027, 1, 1, tzinfo=timezone.utc)
+        september = credits_service.balance(db, user, now=datetime(2026, 9, 15, tzinfo=timezone.utc))
+        october = credits_service.balance(db, user, now=datetime(2026, 10, 31, 23, 0, tzinfo=timezone.utc))
+        december = credits_service.balance(db, user, now=datetime(2026, 12, 31, tzinfo=timezone.utc))
+    assert september["free_suggestion_left"] == 0
+    assert september["resets_at"] == datetime(2026, 10, 1, tzinfo=timezone.utc)
+    assert october["free_suggestion_left"] == 0 and october["resets_at"] == datetime(2026, 11, 1, tzinfo=timezone.utc)
+    assert december["free_suggestion_left"] == 1 and december["resets_at"] == datetime(2027, 1, 1, tzinfo=timezone.utc)
 
 
 def test_house_style_prompt_matches_the_skill():
@@ -286,7 +323,7 @@ def test_empty_summary_is_written_from_roles_and_descriptions(client, auth, writ
     assert "Project (Fraud model): Cut chargebacks by 30%" in facts
     assert "Skills: Payments" in facts
     assert "Summary:" not in facts
-    assert quota(client, auth[0])["remaining"] == 0
+    assert quota(client, auth[0])["remaining"] == 1  # nothing is charged until it is accepted
 
 
 def test_empty_summary_needs_experience_and_no_ai_call(client, auth, writer):
@@ -338,9 +375,8 @@ def test_a_name_missing_from_the_cv_is_flagged_but_not_rejected(client, auth, wr
             context={"title": "Senior Product Manager", "company": "Acme Pay"})
     assert r.status_code == 201, r.text
     body = r.json()
-    assert body["status"] == "pending" and body["changed"] is True  # not rejected, still counts
+    assert body["status"] == "pending" and body["changed"] is True  # not rejected
     assert body["missing_details"] == ["Contoso", "Ltd"]
-    assert quota(client, auth[0])["remaining"] == 0
 
 
 def test_names_in_the_cv_are_not_flagged(client, auth, writer):

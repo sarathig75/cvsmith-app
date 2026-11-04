@@ -22,8 +22,12 @@ class User(Base):
     email_verified_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # "free" or "pro" (suggestion quota). Payments are not built yet, so everyone is "free".
+    # Retired with the Pro plan (docs/API_CONTRACT.md, "Pricing and payments"); kept, unused.
     plan: Mapped[str] = mapped_column(String(20), nullable=False, default="free")
+    # Bought items still to spend (never negative: spent only by an atomic UPDATE ... WHERE > 0).
+    suggestion_credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    export_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    alignment_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # Carried in every access token; bumping it ends all of the user's sessions.
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     google_id: Mapped[Optional[str]] = mapped_column(
