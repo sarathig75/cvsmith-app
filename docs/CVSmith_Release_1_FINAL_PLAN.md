@@ -72,7 +72,7 @@ FIELD-LEVEL SUGGESTIONS (Smart Monetization)
 ├─ Show current → Suggested with reasoning
 ├─ Accept/Decline → Applies to canvas
 ├─ After free suggestion used → Show upgrade prompt
-└─ Buy 20 credits (Rs. 149 + GST); credits never expire
+└─ Buy 20 credits (Rs. 149 + GST); credits have no expiry date
 
 CV PREVIEW
 └─ Updates in real-time as user edits

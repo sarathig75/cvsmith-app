@@ -22,7 +22,7 @@ becomes. The Pro plan ($9.99/month) is retired for the India launch (the `users.
 | Item | Price | What one purchase gives |
 |---|---|---|
 | PDF download | free | Unlimited |
-| Suggestions | Rs. 149 | 20 credits, never expire. A credit is used by a *changed* suggestion only; "Improve all" uses one per field it changes. Everyone also gets **1 free suggestion per calendar month (UTC)**, used before any credit. |
+| Suggestions | Rs. 149 | 20 credits with no expiry date. A credit is used by a *changed* suggestion only; "Improve all" uses one per field it changes. Everyone also gets **1 free suggestion per calendar month (UTC)**, used before any credit. |
 | JSON export | Rs. 199 | 1 export |
 | Align CV to job | Rs. 199 | 1 alignment run |
 | ATS score: ring, score, group bars | free | Always |
@@ -35,7 +35,7 @@ becomes. The Pro plan ($9.99/month) is retired for the India launch (the `users.
 ### Balance
 
 ```ts
-Balance = { suggestion_credits: number,        // bought, never expire
+Balance = { suggestion_credits: number,        // bought, no expiry date
             free_suggestion_left: number,      // 0 or 1 this month
             resets_at: string,                 // start of next calendar month, UTC (free suggestion)
             export_tokens: number,             // bought JSON exports not yet used
@@ -82,12 +82,29 @@ law requires (**open**: anonymised retention vs deletion).
 The score and the group bars stay free for everyone. The server (not only the screen) withholds the rest while
 `details_unlocked` is false:
 
-- `AtsScore.checks`, `first_fix` and the per-check `fix` texts are returned empty, with `details_locked: true`.
-- Free teaser (mock: https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27, wording not final): the group bars already show `issues` per group; add "N issues found, up to
-  +X points available" (numbers only, no check names) and a button "Get 20 credits to see what to fix".
-- **Free sample fix (agreed 2026-11-04):** the automatic date fix ("Show years only on every date", with Undo) and
-  "Fix all" for it stay free, shown as "Free fix". Every other fix button is part of the details and is hidden while
-  locked.
+- `AtsScore.checks` and the per-check `fix` texts are returned empty, with `details_locked: true`. The server sends
+  only what the teaser shows (below); the masked words are never in the response.
+- **Teaser** (mock approved in comments 2026-11-04: https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27):
+  - the group bars as usual, each with its issue count;
+  - "N issues found. Fixing them can add up to +X points." (numbers only);
+  - the biggest fix: its group, its points and **the first few words** of its text ("Start 3 of your bullets with a
+    strong"), then a masked remainder. The response carries `teaser: { issues, points, group, fix_points,
+    fix_preview }`; `fix_preview` is the first words only (about 7), and the mask is drawn by the screen with
+    placeholder text, so reading the page source shows nothing more;
+  - a line saying the rest of this fix and the other issues are shown while the user has credits;
+  - the button "Get 20 credits · Rs. 149 + GST", and under it: "Use the credits for AI suggestions to improve your
+    CV. Credits have no expiry date.";
+  - the free sample fix (next point).
+- **Free sample fix (agreed 2026-11-04):** the automatic date fix, shown as "Free fix" with this wording: "Your CV
+  mixes date formats, for example 'Mar 2021' in one job and '2019' in another. Using the same format everywhere
+  raises your score. This fix shows the year only on every date." Button "Show years only on every date", with
+  Undo. "Fix all" for it stays free. Every other fix button is part of the details and is hidden while locked.
+- **With credits** (balance above 0): the full list as in "ATS score panel" below, expanded for the weakest group,
+  with no line explaining the unlock rule. Every check ends in an action:
+  - A6 (verbs) and A8 (filler) show "Accept N suggested improvements" (N = bullets with a suggestion ready) instead
+    of "Improve all" when not every issue can be fixed automatically;
+  - A7 (numbers) shows "Go to experience", because only the user knows the number;
+  - the filler text reads: "2 bullets start with 'Responsible for'. Saying what you did instead reads stronger."
 - Alignment results are always shown in full: the user bought that run.
 
 ### Errors and events
@@ -118,7 +135,7 @@ outside India. How a user is known to be outside India is **open** (see below).
 
 ### Open
 
-1. **Teaser:** the mock is for approval; wording is not final.
+1. **Accept N suggested improvements:** are the suggestions written (and the credits spent) when the panel opens, or when the user clicks Accept, as "Improve all" does today? Should one Accept cover a bullet that has both the verb and the filler problem? Should the button show its cost? (Asked in the mock's comments; no answer yet.)
 2. **Telling who is outside India:** by the country of the request (IP address; wrong behind a VPN), or the user
    says so (asked once, at the first purchase prompt)? Suggested: the request's country, with a "Not in India?"
    link that switches the user to the preview by hand.
@@ -346,7 +363,7 @@ points, what to change and, where there is one, a button chosen by `fix_kind`:
 | fix_kind | Button on the Canvas |
 |---|---|
 | `dates_format` | "Show years only on every date": every date becomes the year only (a month cannot be added where it was never given). Automatic, with Undo |
-| `improve_wording` | Pro: opens "Improve all". (A6 uses `go_experience` instead when only weak openers such as Supported or Helped remain: the suggestions leave those alone because they cannot tell what the person did.) Free: jumps to the job descriptions, where each has a 💡 |
+| `improve_wording` | With credits: "Accept N suggested improvements" (replaces "Improve all" in the panel, see "ATS score for users without credits"). (A6 uses `go_experience` instead when only weak openers such as Supported or Helped remain: the suggestions leave those alone because they cannot tell what the person did.) Free: jumps to the job descriptions, where each has a 💡 |
 | `go_contact`, `go_experience`, `go_sections` | Jumps to that part of the Canvas with the field focused; only the user knows the answer (phone, location, numbers, a job title) |
 | none | No button (layout of the file, length) |
 
