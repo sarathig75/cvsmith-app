@@ -1,7 +1,8 @@
 # CVSmith handoff
 
 Updated: 2026-11-04 · Last commit on main: f1765e6 Merge pull request #5 (credits, ATS lock and teaser).
-Open branch: `claude/credits-visible` (credits chip in the header, buy-the-missing-item prompt, router flags, this note).
+Open: PR #6 `claude/credits-visible` (dark navy look, credits chip, buy prompt, Dashboard/Prices changes, router flags, this note) and
+branch `claude/parse-project-sections` (parsing fix, no PR yet).
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -14,6 +15,10 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - **A suggestion's credit is taken when the user accepts it** (free one first). Export and alignment tokens are taken
   before the work and given back if it fails. Money refunds are automatic when a paid item cannot be granted; unused items
   are refunded on request within 7 days.
+- **Look: dark navy, always on** (approved mock https://claude.ai/artifact/RWqyTLqT9GiUYWsffFBxKc; values in `frontend/tailwind.config.js`,
+  table in `docs/CVSmith_UI_Design_System.md`). CV preview, PDF and the landing CV samples stay white. Score colours (option B):
+  neutral ring, bars by level (green 80+, amber 50-79, orange under 50), never blue; each bar shows its percentage.
+  CV strength and ATS cards share one layout (ring + bars for areas to improve). "Free" and the price are the same pill.
 - **ATS score details need credits** (balance above 0): the server withholds the checks and fix texts and sends a teaser
   (counts, first 7 words of the biggest fix, free date fix). The date fix stays free. Approved mock:
   https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27. With credits the verb and filler checks show "Accept N suggested
@@ -29,10 +34,11 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   `parsing_finished`, `alignment_run`; `source` is `ai`, `rules` or `cached`.
 
 ## Current state
-- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 175/175, build OK
-  (2026-11-04, on the open branch). CI was green on #5. Not run against the real Claude API or in a browser since the credits change.
-- Open branches / PRs: `claude/credits-visible` → header chip (credits, exports, alignments), "Buy …" button in the
-  payment prompt that opens Prices with that card selected, React Router v7 flags in `main.tsx`; no PR opened yet.
+- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 177/177 on
+  `claude/credits-visible` (172 on the parsing branch, which is cut from main), build OK (2026-11-04). CI was green on #5.
+  Logged-in pages of the dark look were checked by the user on the laptop only in part; not in a browser by me.
+- Open: PR #6 `claude/credits-visible` (see above). Branch `claude/parse-project-sections` (`13ae778`): parser fix, tested on one
+  real CV with the real Claude API; needs a PR and the user's re-upload of the CV to see it.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
 - Credits only come from `python -m app.cli users grant-credits <email> --suggestions 20 --exports 1 --alignments 1`.
 
@@ -41,19 +47,30 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - #4 (47fce78): pricing contract and Week 10 plan for Razorpay (docs only).
 - #5 (f1765e6): credits and tokens (migration 0012, ledger, `GET /api/billing/balance`, `PAYMENT_REQUIRED`), charge on accept,
   ATS lock and teaser, Prices page, frontend switched from Pro to credits; fixed a timing race in the ATS score tests.
-- Open branch: credits chip, buy button in the prompt, router flags, setup guide and this note.
+- PR #6 (open): dark navy look (option B score colours), header chip with credits, exports and alignments, "Buy …" button in the
+  payment prompt that opens Prices with that card selected, Prices cards that highlight on hover, Dashboard cards (ring + bars,
+  "Update CV" / "New CV"), "Free" tag, a fix so a locked ATS score never says "Every check passes", router v7 flags, setup guide.
+- Parsing fix (branch, no PR): found with the user's own two-column CV. "Key project experience" and "Service delivery leadership"
+  all went into a 4,924-character summary, so Projects was empty and the ATS checks saw no bullets. Now: one project per item
+  (name from the item's own words, text as written), career-wide sections as `customSections` (shown under Others with their
+  own heading), summary = profile only, project text never dropped. Result on that CV: summary 671 characters, 8 projects, strength
+  100%, ATS 85 (content checks). Contract note added. Not compared on other CVs yet.
 
 ## Next steps
-1. Open and merge the PR for `claude/credits-visible` (user to confirm).
+1. Merge PR #6 (CI first); open the PR for `claude/parse-project-sections`; both touch different files.
+   Then test the parsing fix on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section.
 2. User tests on the laptop: `git checkout main && git pull`, `docker compose restart`, grant credits, check the ATS panel in
    both states (no credits / credits), accept suggestions, the header chip, the Align prompt.
 3. Razorpay (needs the user's account): orders, verify, webhook, `purchases`, receipt email, automatic refund; then the prompt
    button opens checkout directly. Needs GST decisions below.
-4. Compare rule-based and AI suggestions (`python -m evals.run_suggestions --repeats 2`) before turning the rules on.
-5. Use the token events to cost a suggestion, a parse and an alignment; check the prices against it.
-6. Terms, refund policy, final privacy notice, grievance contact; Razorpay business verification; domain; pilot go-live.
-7. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
-8. Update `cv-house-style.zip` on claude.ai if the rules change (it is untracked in the repo folder: do not commit).
+4. If two-column CVs keep parsing badly, build a column-aware text extraction (or send the PDF itself to Claude); pypdf mixes
+   the column order, which is why the parser rules needed extra wording. Remaining content issues on that CV (contact location,
+   filler phrases, bullet length) are the user's to fix.
+5. Compare rule-based and AI suggestions (`python -m evals.run_suggestions --repeats 2`) before turning the rules on.
+6. Use the token events to cost a suggestion, a parse and an alignment; check the prices against it.
+7. Terms, refund policy, final privacy notice, grievance contact; Razorpay business verification; domain; pilot go-live.
+8. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
+9. Update `cv-house-style.zip` on claude.ai if the rules change (it is untracked in the repo folder: do not commit).
 
 ## Open questions for the user
 - GST (accountant): registration, GSTIN, invoice format, foreign buyers. Which domain? Operator name, contact email, law for the privacy notice.
