@@ -1,5 +1,4 @@
-/** Design tokens from docs/CVSmith_UI_Design_System.md.
- *  Note: text-on-white variants (placeholder, error, success) are darkened to meet WCAG AA 4.5:1. */
+/** Design tokens from docs/CVSmith_UI_Design_System.md (dark navy look, 2026-11-04). */
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -7,20 +6,25 @@ export default {
     screens: { md: '768px', lg: '1024px' },
     extend: {
       colors: {
-        brand: { DEFAULT: '#2563EB', dark: '#1E40AF', light: '#DBEAFE' },
-        success: { DEFAULT: '#10B981', text: '#047857', bg: '#ECFDF5' },
-        warning: { DEFAULT: '#F59E0B', text: '#B45309', bg: '#FFFBEB' },
-        error: { DEFAULT: '#EF4444', text: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
+        // The dark navy look (docs/CVSmith_UI_Design_System.md, "Dark navy look"). One look, always on. The names are
+        // the old ones, so every page follows: slate-50 is the page, white is a card, slate-900 is the main text.
+        white: '#111A2E',
+        paper: '#FFFFFF', // a real white sheet (a CV sample), never a card
+        brand: { DEFAULT: '#60A5FA', dark: '#93C5FD', light: '#1B2E57' },
+        success: { DEFAULT: '#34D399', text: '#34D399', bg: '#0F2E26' },
+        warning: { DEFAULT: '#FBBF24', text: '#FBBF24', bg: '#3A2E10' },
+        error: { DEFAULT: '#F87171', text: '#FCA5A5', bg: '#3B1D22', border: '#7F2D35' },
         slate: {
-          50: '#F8FAFC',
-          100: '#F1F5F9',
-          200: '#E2E8F0',
-          300: '#CBD5E1',
-          400: '#94A3B8',
-          500: '#64748B',
-          600: '#475569',
-          800: '#1E293B',
-          900: '#0F172A',
+          50: '#0B1220',
+          100: '#17223A',
+          200: '#25324D',
+          300: '#31405F',
+          400: '#6B7A95',
+          500: '#8D9BB5',
+          600: '#A9B6CC',
+          700: '#C5D0E2',
+          800: '#E2E8F0',
+          900: '#F1F5F9',
         },
       },
       fontFamily: {

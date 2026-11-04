@@ -8,7 +8,7 @@ import { useAuthStore } from '../../store/authStore';
 import type { Dashboard } from '../../types';
 import { Button } from '../Common/Button';
 import { ScoreGroups } from '../Common/ScoreGroups';
-import { ScoreRing } from '../Common/ScoreRing';
+import { ScoreRing, bandColor } from '../Common/ScoreRing';
 import { Spinner } from '../Common/Spinner';
 import { PaymentModal } from '../Common/PaymentModal';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
@@ -136,7 +136,7 @@ export function DashboardPage() {
                 aria-valuemax={100}
                 className="h-2 overflow-hidden rounded-full bg-slate-200"
               >
-                <div className="h-2 bg-brand" style={{ width: `${data.cv_strength.percent}%` }} />
+                <div className="h-2" style={{ width: `${data.cv_strength.percent}%`, background: bandColor(data.cv_strength.percent) }} />
               </div>
               {data.cv_strength.next_step && (
                 <p className="text-sm text-slate-800">Next step: {data.cv_strength.next_step.text}</p>
@@ -186,8 +186,8 @@ export function DashboardPage() {
             <div className="text-sm text-slate-600">Download PDF and JSON</div>
             <p className="text-sm text-slate-800">Your CV as a PDF, or as JSON Resume data for other tools.</p>
             <div className="mt-auto flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')}>
-                Download PDF
+              <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')} aria-label="Download PDF (free)">
+                Download PDF <span className="text-xs text-brand">Free</span>
               </Button>
               <Button size="sm" variant="secondary" loading={busy === 'json'} disabled={busy !== null} onClick={() => download('json')}>
                 Export JSON <span className="text-xs text-brand">Rs. 199</span>

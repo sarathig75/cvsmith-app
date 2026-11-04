@@ -125,7 +125,7 @@ describe('dashboard', () => {
       req.url === '/api/cv/download' ? { status: 200, data: new Blob(['%PDF']) } : { status: req.url === '/api/next/viewed' ? 204 : 200, data: ready },
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Download PDF' }));
+    await user.click(await screen.findByRole('button', { name: 'Download PDF (free)' }));
     expect(await screen.findByRole('heading', { name: /Your CV is downloaded/ })).toBeInTheDocument();
     expect(calls.some((c) => c.url === '/api/cv/download')).toBe(true);
     expect(calls.some((c) => c.method === 'post' && c.url === '/api/next/viewed')).toBe(true);
