@@ -422,6 +422,10 @@ Release 2). Funnel events `pdf_downloaded`, `json_exported`.
 ### Week 10: Pricing & Payments (Razorpay, India) — DRAFT, replaces "Billing & Pro Tier"
 Spec: "Pricing and payments, India launch" in `docs/API_CONTRACT.md` (agreed 2026-11-04, not built).
 - [ ] Open a Razorpay account and complete business verification (the user does this; blocks everything below)
+- [ ] Write the pages Razorpay and the law need: terms of use, refund and cancellation policy, final privacy notice, grievance contact (check Razorpay's list)
+- [ ] Ask Razorpay support to enable international cards (if foreign users are in scope) and confirm settlement and fees
+- [ ] Decide GST invoice format with the accountant; automatic money refund when a paid item cannot be granted
+- [ ] Retention: keep `purchases` for the tax period without the user link after account deletion; add the line to the privacy notice
 - [ ] Migration: `purchases`, `credit_ledger`, balance counters on the user; Pro plan retired
 - [ ] POST /api/billing/orders, POST /api/billing/verify, POST /api/billing/webhook (signature-verified, idempotent)
 - [ ] GET /api/billing/balance, GET /api/billing/purchases

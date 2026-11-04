@@ -94,16 +94,45 @@ The score and the group bars stay free for everyone. The server (not only the sc
 - Admin command `python -m app.cli users grant-credits <email> --suggestions N --exports N --alignments N`
   replaces `users set-plan` for testing.
 
+### Money refunds (agreed 2026-11-04: automatic)
+
+If Razorpay has captured a payment but CVSmith cannot grant the item (webhook handled but the grant fails, the
+purchase was already granted by a duplicate payment, or the order no longer exists), the server refunds that
+payment through Razorpay's refund API with no human step, marks the purchase `refunded` and records
+`purchase_refunded`. A refund Razorpay reports for any other reason (webhook) reverses unused credits or tokens;
+credits already spent are not clawed back. Whether a user may ask for their money back after using the product
+(a change-of-mind policy) is **open**; it must be written in the refund policy page below.
+
 ### Open
 
 1. Should "Fix all" (dates, no AI) be part of the locked details, as written here? Cheap to change.
-2. Money refunds (payment taken, user asks): by hand in the Razorpay dashboard in Release 1, reversing unused
-   credits? Or automatic?
-3. What non-India users see (free features only, a waiting list, or the same prices in INR).
-4. The teaser wording and layout (needs a mock).
-5. GST: rate, GSTIN and invoice format; Razorpay account and business verification (the user will create the
-   account when ready); terms, refund policy and privacy pages that Razorpay may require (to check).
-6. The release metric "Pro conversion >10%" in the plan needs a new definition: share of users who buy anything.
+2. **Outside India:** Razorpay can take foreign cards, but the feature has to be switched on for the account
+   through Razorpay support, and (per Chargebee's notes) settlement stays in INR. Foreign prices (INR or another
+   currency), and whether GST applies to them, are for the accountant. Until enabled, outside India sees free
+   features only.
+3. **Retention (not legal advice; confirm with a lawyer or the accountant):** GST law (CGST Act section 36)
+   makes a registered business keep its accounts and records for 72 months from the due date of the annual
+   return for the year, longer during disputes. The DPDP Rules 2025 (notified 2025-11-13; the retention and
+   erasure rules apply from about 2027-05-13) require personal data and logs to be kept at least one year and
+   then erased unless another law needs them longer. Proposed: keep `purchases` rows (amount, GST, dates,
+   Razorpay ids) for the tax period even after an account is deleted, with the user link removed; delete
+   everything else as today. Needs a retention line in the privacy notice.
+4. **GST portal API** (`developer.gst.gov.in`, data pull): not checked, see "GST invoices" below.
+5. Teaser wording and layout (needs a mock).
+6. The release metric "Pro conversion >10%" is now "users who buy anything".
+
+### GST invoices (to decide with the accountant)
+
+Whether a GST invoice must be issued per payment, its format and the GSTIN to use are not decided. The GST
+portal's data-pull APIs, as far as could be found, read taxpayer data (returns) through GST Suvidha Providers;
+they were not seen to issue invoices, and the page itself could not be read from the cloud container. So an
+integration is **not** planned for Release 1: the receipt email and the `purchases` list carry the invoice
+details, and the accountant files GST by hand or with his own tool.
+
+### Pages and accounts needed before launch (added to Week 10)
+
+Terms of use, refund and cancellation policy, privacy notice (final), contact/grievance details, and the Razorpay
+business verification. Razorpay's own requirements for these pages have not been checked.
 
 ## Types
 ```ts
