@@ -183,31 +183,32 @@ If the backend isn't up yet, wait 20 seconds and reload; to see why, run `docker
 - [ ] On the Canvas, the **ATS format score** card shows Before (the file you uploaded) and After
       (your saved CV); "Check again" saves your edits first, then scores again (takes a few seconds).
 - [ ] Download PDF works and then opens the **What next** page (CV strength and ATS cards, Dashboard).
-- [ ] Export JSON (Pro only; see 3.3).
+- [ ] Export JSON uses one bought export (give yourself one in 3.3); with none left a prompt offers to buy one.
 - [ ] ATS score panel on the Canvas (right column): ring with the score, bars for Searchability and Writing;
       "N issues to fix" opens only that group's issues with a fix or "Go to" button; "Fix all" shows every date
       as the year only (Undo); the score updates by itself a moment after your edits are saved.
-- [ ] Pro only: "💡 Improve all" asks first (how many suggestions, how many left), then applies every
-      changed suggestion; "Undo all" puts the earlier text back. Free users do not see the button.
-- [ ] **Job alignment** (Pro, see 3.3): Dashboard → "Align to a job" card → paste a job description →
+- [ ] Without credits the panel shows a teaser instead of the issue list (issue count, points, the first words of
+      the biggest fix, "Get 20 credits") and keeps the date fix free. With credits (3.3) the list appears and the
+      verb and filler checks offer "Accept N suggested improvements"; accepting takes one credit per job or
+      project; "Undo" puts the earlier text back (credits used are not given back).
+- [ ] **Job alignment** (uses one bought alignment, see 3.3): Dashboard → "Align to a job" card → paste a job description →
       "Align CV to this job" (about 10-20 seconds). The tab "Align to job" appears only on these screens.
       Result: score now vs after (updates as you tick), headline, gaps (tick "I have this" or Dismiss),
       ideas. "Update my CV" opens the Canvas with the changes; "Download PDF for this job" leaves your CV
-      as it is. Each run uses one of your suggestions.
-- [ ] Settings: plan and usage show; log out and log back in with a new code.
+      as it is. Each run uses one of your alignments.
+- [ ] Settings: your credits show; log out and log back in with a new code.
 - [ ] "Upload new CV" warns before replacing the current one.
 
-### 3.3 Make your test account Pro (more suggestions, JSON export)
-Replace the email with the one you logged in with:
+### 3.3 Give your test account credits (suggestions, JSON export, job alignment)
+There is no Pro plan any more. Suggestions, JSON exports and job alignments are bought; until payment exists you add
+them by hand. Replace the email with the one you logged in with:
 
 ```powershell
-docker compose exec postgres psql -U cvsmith_user -d cvsmith_db -c "update users set plan='pro' where lower(email)=lower('you@example.com')"
+docker compose exec backend python -m app.cli users grant-credits you@example.com --suggestions 20 --exports 1 --alignments 1
 ```
 
-It should reply `UPDATE 1`. Reload the browser.
-
-Or, shorter: `docker compose exec backend python -m app.cli users set-plan you@example.com pro`
-(`free` puts it back).
+It prints what the account now has. Reload the browser: the header shows your credits, exports and alignments. Without
+credits you see the free parts only (the ATS score teaser, 1 free suggestion a month, PDF download).
 
 ---
 

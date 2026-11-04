@@ -17,10 +17,10 @@ function show(balance: typeof sampleBalance) {
 }
 
 describe('credits in the header', () => {
-  it('shows the credits and lists the rest on hover', async () => {
+  it('shows credits, exports and alignments, and lists the free suggestion on hover', async () => {
     show(sampleBalance);
     const chip = await screen.findByTestId('credits-chip');
-    expect(chip).toHaveTextContent('20 credits');
+    expect(chip).toHaveTextContent('20 credits · 1 export · 5 alignments');
     expect(chip).toHaveAttribute('href', '/settings');
     expect(chip.getAttribute('title')).toBe(
       '20 suggestion credits · 1 free suggestion left this month · 1 JSON export · 5 job alignments',
@@ -29,7 +29,7 @@ describe('credits in the header', () => {
 
   it('shows 0 credits, not nothing, when there are none', async () => {
     show(emptyBalance);
-    expect(await screen.findByTestId('credits-chip')).toHaveTextContent('0 credits');
+    expect(await screen.findByTestId('credits-chip')).toHaveTextContent('0 credits · 0 exports · 0 alignments');
   });
 
   it('is not shown on the public pages', () => {

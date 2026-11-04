@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useBalanceStore } from '../../store/balanceStore';
 
-/** Your credits, always in view in the header; a click opens Settings, where the rest is listed. */
+/** Your credits, exports and job alignments, always in view in the header; a click opens Settings. */
 export function CreditsChip() {
   const balance = useBalanceStore((s) => s.balance);
   const refresh = useBalanceStore((s) => s.refresh);
@@ -28,6 +28,11 @@ export function CreditsChip() {
       className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-medium text-slate-800 hover:border-brand"
     >
       <span className="font-mono">{n}</span> <span>credit{n === 1 ? '' : 's'}</span>
+      {/* The exports and alignments are on the wider screens; the hover text lists everything on any screen. */}
+      <span className="hidden md:inline text-slate-600">
+        {' '}· <span className="font-mono">{balance.export_tokens}</span> export{balance.export_tokens === 1 ? '' : 's'} ·{' '}
+        <span className="font-mono">{balance.alignment_tokens}</span> alignment{balance.alignment_tokens === 1 ? '' : 's'}
+      </span>
     </Link>
   );
 }
