@@ -54,6 +54,8 @@ reason, purchase_id, created_at), so every change can be explained.
   overspend by one (accepted, as today).
 - **Alignment and JSON export:** one token is taken atomically (`UPDATE ... WHERE tokens > 0`) before the work and
   **given back if it fails** (503 `ALIGNMENT_FAILED`, `PDF_FAILED`, a server error). So a failed run is never paid for.
+- **Improve all** offers only as many fields as the balance covers (free suggestion first, then credits) and says so
+  in its confirm step, so a batch never stops halfway for lack of credits.
 - A purchase is granted only after the payment is confirmed by Razorpay's webhook, never by the browser.
 
 ### Razorpay flow (one-time payments; no subscriptions)
@@ -81,9 +83,11 @@ The score and the group bars stay free for everyone. The server (not only the sc
 `details_unlocked` is false:
 
 - `AtsScore.checks`, `first_fix` and the per-check `fix` texts are returned empty, with `details_locked: true`.
-- Free teaser (proposed, mock needed): the group bars already show `issues` per group; add "N issues found, up to
+- Free teaser (mock: https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27, wording not final): the group bars already show `issues` per group; add "N issues found, up to
   +X points available" (numbers only, no check names) and a button "Get 20 credits to see what to fix".
-- The "Fix all" button and the fix buttons are part of the details: hidden while locked.
+- **Free sample fix (agreed 2026-11-04):** the automatic date fix ("Show years only on every date", with Undo) and
+  "Fix all" for it stay free, shown as "Free fix". Every other fix button is part of the details and is hidden while
+  locked.
 - Alignment results are always shown in full: the user bought that run.
 
 ### Errors and events
@@ -94,32 +98,38 @@ The score and the group bars stay free for everyone. The server (not only the sc
 - Admin command `python -m app.cli users grant-credits <email> --suggestions N --exports N --alignments N`
   replaces `users set-plan` for testing.
 
-### Money refunds (agreed 2026-11-04: automatic)
+### Money refunds (agreed 2026-11-04)
 
-If Razorpay has captured a payment but CVSmith cannot grant the item (webhook handled but the grant fails, the
-purchase was already granted by a duplicate payment, or the order no longer exists), the server refunds that
-payment through Razorpay's refund API with no human step, marks the purchase `refunded` and records
-`purchase_refunded`. A refund Razorpay reports for any other reason (webhook) reverses unused credits or tokens;
-credits already spent are not clawed back. Whether a user may ask for their money back after using the product
-(a change-of-mind policy) is **open**; it must be written in the refund policy page below.
+- **Automatic:** if Razorpay has captured a payment but CVSmith cannot grant the item (the grant fails, a duplicate
+  payment, the order no longer exists), the server refunds that payment through Razorpay's refund API with no human
+  step, marks the purchase `refunded` and records `purchase_refunded`.
+- **On request:** unused credits, an unused export or an unused alignment run are refunded on request within 7
+  days of purchase (the 7 days is a business choice, not a legal requirement). Nothing spent is refunded. A refund
+  reported by Razorpay for any reason reverses the unused items; items already spent are not clawed back.
+- The refund policy page states this.
+
+### Outside India (agreed 2026-11-04: preview and ask for interest)
+
+Razorpay needs international cards switched on through its support, so until then users outside India see the
+paid features as a **preview** (what it does, with an example) and a "Tell me when it is available" button.
+`POST /api/interest` `{ item }` stores `{user_id, item, created_at}` in table `interest` (the account email is
+the contact; the button text says so) and records the event `interest_registered` `{item}`. This measures demand
+outside India. How a user is known to be outside India is **open** (see below).
 
 ### Open
 
-1. Should "Fix all" (dates, no AI) be part of the locked details, as written here? Cheap to change.
-2. **Outside India:** Razorpay can take foreign cards, but the feature has to be switched on for the account
-   through Razorpay support, and (per Chargebee's notes) settlement stays in INR. Foreign prices (INR or another
-   currency), and whether GST applies to them, are for the accountant. Until enabled, outside India sees free
-   features only.
-3. **Retention (not legal advice; confirm with a lawyer or the accountant):** GST law (CGST Act section 36)
-   makes a registered business keep its accounts and records for 72 months from the due date of the annual
-   return for the year, longer during disputes. The DPDP Rules 2025 (notified 2025-11-13; the retention and
-   erasure rules apply from about 2027-05-13) require personal data and logs to be kept at least one year and
-   then erased unless another law needs them longer. Proposed: keep `purchases` rows (amount, GST, dates,
-   Razorpay ids) for the tax period even after an account is deleted, with the user link removed; delete
-   everything else as today. Needs a retention line in the privacy notice.
-4. **GST portal API** (`developer.gst.gov.in`, data pull): not checked, see "GST invoices" below.
-5. Teaser wording and layout (needs a mock).
-6. The release metric "Pro conversion >10%" is now "users who buy anything".
+1. **Teaser:** the mock is for approval; wording is not final.
+2. **Telling who is outside India:** by the country of the request (IP address; wrong behind a VPN), or the user
+   says so (asked once, at the first purchase prompt)? Suggested: the request's country, with a "Not in India?"
+   link that switches the user to the preview by hand.
+3. **GST** (accountant): registration, rate, GSTIN, invoice format, and what applies to a foreign buyer.
+4. **Retention:** keep `purchases` rows (amount, GST, dates, Razorpay ids) for the tax period after an account is
+   deleted, with the user link removed; delete everything else. GST law (CGST Act section 36) asks for 72 months
+   from the annual return due date; the DPDP Rules 2025 (retention and erasure parts apply from about 2027-05-13)
+   ask for personal data and logs to be kept at least one year, then erased unless another law needs them longer.
+   Not legal advice; add the line to the privacy notice. What a `purchases` row holds is being confirmed.
+5. **Razorpay account** (the user creates it when ready) and the launch pages below.
+6. The release metric "Pro conversion >10%" is now "users who buy anything", threshold kept at 10% (agreed).
 
 ### GST invoices (to decide with the accountant)
 

@@ -431,6 +431,7 @@ Spec: "Pricing and payments, India launch" in `docs/API_CONTRACT.md` (agreed 202
 - [ ] GET /api/billing/balance, GET /api/billing/purchases
 - [ ] Spending rules: 1 free suggestion a month, then credits; alignment and export tokens taken atomically and given back on failure
 - [ ] Server-side lock of ATS score details when the credit balance is 0 (`details_locked`), plus the teaser (mock first)
+- [ ] Outside India: preview of paid features and "Tell me when it is available" (`POST /api/interest`, table `interest`)
 - [ ] Frontend: Pricing page with "+ GST", Checkout, balance in the header and Settings, "buy credits" prompts replacing the Pro prompts
 - [ ] Email receipt after a purchase
 - [ ] Funnel events and `users grant-credits` admin command
