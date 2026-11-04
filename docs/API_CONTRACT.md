@@ -11,6 +11,100 @@ Codes: `VALIDATION_ERROR` (422), `EMAIL_EXISTS` (409), `INVALID_CREDENTIALS` (40
 `INVALID_TOKEN` (400), `INVALID_CODE` (400), `RATE_LIMITED` (429), `EMAIL_FAILED` (503), `NOT_INVITED` (403), `UNSUPPORTED_FILE_TYPE` (415), `FILE_TOO_LARGE` (413), `NOT_FOUND` (404),
 `GOOGLE_AUTH_FAILED` (401), `QUOTA_EXCEEDED` (402), `PRO_REQUIRED` (402), `SUGGESTION_FAILED` (503), `PDF_FAILED` (503), `SERVER_ERROR` (500).
 
+## Pricing and payments, India launch (DRAFT 2026-11-04, replaces every "Pro" rule below)
+
+Status: agreed with the user on 2026-11-04; **not built yet**. Until the code is migrated, the "Pro", `plan`,
+`PRO_REQUIRED` and monthly-quota text elsewhere in this file describes what runs today; this section is what it
+becomes. The Pro plan ($9.99/month) is retired for the India launch (the `users.plan` column stays, unused).
+
+### What is sold (INR, prices exclude GST)
+
+| Item | Price | What one purchase gives |
+|---|---|---|
+| PDF download | free | Unlimited |
+| Suggestions | Rs. 149 | 20 credits, never expire. A credit is used by a *changed* suggestion only; "Improve all" uses one per field it changes. Everyone also gets **1 free suggestion per calendar month (UTC)**, used before any credit. |
+| JSON export | Rs. 199 | 1 export |
+| Align CV to job | Rs. 199 | 1 alignment run |
+| ATS score: ring, score, group bars | free | Always |
+| ATS score: details (see below) | with credits | Visible while the suggestion-credit balance is above 0; nothing is spent by looking |
+
+- GST is added on top at checkout (the rate is a setting, `GST_RATE_PERCENT`; the value, and whether a GST invoice
+  is needed, are to be confirmed with the accountant). The price shown first says "+ GST".
+- India only for now: amounts are in paise (INR). What users outside India see is **open** (see below).
+
+### Balance
+
+```ts
+Balance = { suggestion_credits: number,        // bought, never expire
+            free_suggestion_left: number,      // 0 or 1 this month
+            resets_at: string,                 // start of next calendar month, UTC (free suggestion)
+            export_tokens: number,             // bought JSON exports not yet used
+            alignment_tokens: number,          // bought alignment runs not yet used
+            details_unlocked: boolean }        // suggestion_credits > 0
+```
+
+Replaces `Quota`. Stored as counters on the user plus an append-only `credit_ledger` (user_id, kind, delta,
+reason, purchase_id, created_at), so every change can be explained.
+
+### Spending rules
+
+- **Suggestion:** checked before the AI call (402 `PAYMENT_REQUIRED` with `item: "suggestion"` when the free one
+  and the credits are all gone). Charged after the result, only when `changed` is true: the monthly free one
+  first, then one credit. A failed AI call or "no change needed" costs nothing. Two simultaneous requests can
+  overspend by one (accepted, as today).
+- **Alignment and JSON export:** one token is taken atomically (`UPDATE ... WHERE tokens > 0`) before the work and
+  **given back if it fails** (503 `ALIGNMENT_FAILED`, `PDF_FAILED`, a server error). So a failed run is never paid for.
+- A purchase is granted only after the payment is confirmed by Razorpay's webhook, never by the browser.
+
+### Razorpay flow (one-time payments; no subscriptions)
+
+1. `POST /api/billing/orders` `{ item: "suggestions_20" | "json_export" | "alignment_run" }` creates a Razorpay
+   order for price + GST and a `purchases` row (`created`). Returns `{ order_id, key_id, amount, currency, gst }`
+   for Razorpay Checkout.
+2. The browser opens Checkout (UPI, cards, netbanking) and gets `payment_id` and `signature`.
+3. `POST /api/billing/verify` `{ order_id, payment_id, signature }` checks the signature on the server and returns
+   the new `Balance`. This is for speed only.
+4. `POST /api/billing/webhook` (no login; verified with Razorpay's webhook signature) is the source of truth:
+   on payment captured it marks the purchase `paid` and grants the item **once** (idempotent on `payment_id`,
+   so verify and webhook can both arrive); on payment failed it marks it `failed`. Event names and the
+   signature check are confirmed against Razorpay's documentation when this is built.
+5. `GET /api/billing/balance` → `Balance`. `GET /api/billing/purchases` → the user's purchases (item, amount, GST,
+   status, date) for a receipt list.
+
+Table `purchases` (id, user_id, item, amount_paise, gst_paise, razorpay_order_id, razorpay_payment_id,
+status `created|paid|failed|refunded`, created_at, paid_at); kept when the user is deleted only as far as tax
+law requires (**open**: anonymised retention vs deletion).
+
+### ATS score for users without credits
+
+The score and the group bars stay free for everyone. The server (not only the screen) withholds the rest while
+`details_unlocked` is false:
+
+- `AtsScore.checks`, `first_fix` and the per-check `fix` texts are returned empty, with `details_locked: true`.
+- Free teaser (proposed, mock needed): the group bars already show `issues` per group; add "N issues found, up to
+  +X points available" (numbers only, no check names) and a button "Get 20 credits to see what to fix".
+- The "Fix all" button and the fix buttons are part of the details: hidden while locked.
+- Alignment results are always shown in full: the user bought that run.
+
+### Errors and events
+
+- New code `PAYMENT_REQUIRED` (402) with `{ item }` replaces `QUOTA_EXCEEDED` and `PRO_REQUIRED`.
+- Funnel events (numbers only): `checkout_started` `{item}`, `purchase_completed` `{item}`, `purchase_failed`
+  `{item}`, `purchase_refunded` `{item}`. `upgrade_prompt_shown` becomes `payment_prompt_shown` `{item}`.
+- Admin command `python -m app.cli users grant-credits <email> --suggestions N --exports N --alignments N`
+  replaces `users set-plan` for testing.
+
+### Open
+
+1. Should "Fix all" (dates, no AI) be part of the locked details, as written here? Cheap to change.
+2. Money refunds (payment taken, user asks): by hand in the Razorpay dashboard in Release 1, reversing unused
+   credits? Or automatic?
+3. What non-India users see (free features only, a waiting list, or the same prices in INR).
+4. The teaser wording and layout (needs a mock).
+5. GST: rate, GSTIN and invoice format; Razorpay account and business verification (the user will create the
+   account when ready); terms, refund policy and privacy pages that Razorpay may require (to check).
+6. The release metric "Pro conversion >10%" in the plan needs a new definition: share of users who buy anything.
+
 ## Types
 ```ts
 User   = { id: string, email: string, email_verified: boolean, plan: "free" | "pro", created_at: string }
