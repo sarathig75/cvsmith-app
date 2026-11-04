@@ -50,11 +50,12 @@ beforeEach(() => {
 describe('dashboard', () => {
   it('shows CV strength with its next step and the ATS score with its first fix', async () => {
     setup(() => ({ status: 200, data: ready }));
-    expect(await screen.findByText('64%')).toBeInTheDocument();
+    // both cards: a ring for the overall score, bars for the areas to improve
+    expect(await screen.findByRole('img', { name: 'CV strength 64 out of 100' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'ATS format score 78 out of 100' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'CV strength: Work experience' })).toHaveAttribute('aria-valuenow', '33');
     expect(screen.getByText(/Add a role with its title, employer and dates to reach 84%\./)).toBeInTheDocument();
-    expect(screen.getByText('78')).toBeInTheDocument();
     expect(screen.getByText(/First fix: Add your phone\. \(\+4\)/)).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'CV strength' })).toHaveAttribute('aria-valuenow', '64');
     expect(screen.queryByText(/compliant|compliance/i)).not.toBeInTheDocument();
   });
 
@@ -70,7 +71,7 @@ describe('dashboard', () => {
       req.method === 'post' && req.url === '/api/cv/upload' ? { status: 201, data: {} } : { status: 200, data: ready },
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Upload a new CV' }));
+    await user.click(await screen.findByRole('button', { name: 'New CV' }));
     expect(screen.getByText('What should happen to your current CV?')).toBeInTheDocument();
     await user.upload(
       screen.getByTestId('replace-cv-input'),
@@ -81,6 +82,35 @@ describe('dashboard', () => {
     expect(calls.some((c) => c.method === 'post' && c.url === '/api/cv/upload')).toBe(true);
   });
 
+  it('names the update and new-CV actions plainly', async () => {
+    setup(() => ({ status: 200, data: ready }));
+    expect(await screen.findByText('Update existing CV or start afresh')).toBeInTheDocument();
+    expect(screen.getByText('Make changes to your CV in canvas or start from scratch with a new CV.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Update CV' })).toHaveAttribute('href', '/canvas');
+    expect(screen.getByRole('button', { name: 'New CV' })).toBeInTheDocument();
+  });
+
+  it('says how many issues there are, never "Every check passes", when the details are locked', async () => {
+    setup(() => ({
+      status: 200,
+      data: {
+        ...ready,
+        ats: {
+          score: 62, framework: 'ats-framework-v2', checks: [], first_fix: null, details_locked: true,
+          groups: [
+            { key: 'searchability', label: 'Searchability', points: 20, max: 21, percent: 97, issues: 1 },
+            { key: 'writing', label: 'Writing', points: 0, max: 38, percent: 0, issues: 5 },
+          ],
+          teaser: { issues: 6, points: 38, group: 'Writing', fix_points: 10, fix_preview: 'Start 3 of your', free_fix: null },
+        },
+      },
+    }));
+    expect(await screen.findByText(/6 issues found\. Fixing them can add up to \+38 points\./)).toBeInTheDocument();
+    expect(screen.queryByText('Every check passes.')).not.toBeInTheDocument();
+    // a group at 0% still shows its percentage and a bar
+    expect(screen.getByTestId('pct-writing')).toHaveTextContent('0%');
+  });
+
   it('shows the error and stays on the dashboard when the new CV cannot be uploaded', async () => {
     setup((req) =>
       req.method === 'post' && req.url === '/api/cv/upload'
@@ -88,14 +118,14 @@ describe('dashboard', () => {
         : { status: 200, data: ready },
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Upload a new CV' }));
+    await user.click(await screen.findByRole('button', { name: 'New CV' }));
     await user.upload(
       screen.getByTestId('replace-cv-input'),
       new File(['%PDF-1.4'], 'new.pdf', { type: 'application/pdf' }),
     );
     await user.click(screen.getByRole('button', { name: 'Upload and replace' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Only PDF and DOCX files are supported.');
-    expect(screen.getByText('64%')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'CV strength 64 out of 100' })).toBeInTheDocument();
   });
 
   it('shows the upload prompt, not a 0% score, when there is no CV', async () => {

@@ -33,7 +33,12 @@ export function ScoreGroups({
         return (
           <div key={g.key} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-sm text-slate-900">{g.label}</span>
+              <span className="flex items-baseline gap-2">
+                <span className="text-sm text-slate-900">{g.label}</span>
+                <span className="text-xs" style={{ color: bandColor(g.percent) }} data-testid={`pct-${g.key}`}>
+                  {Math.round(g.percent)}%
+                </span>
+              </span>
               {g.issues === 0 ? (
                 <span className="text-sm text-success-text">All good</span>
               ) : openable ? (
@@ -61,7 +66,8 @@ export function ScoreGroups({
               aria-valuemax={100}
               className="h-2.5 overflow-hidden rounded-full bg-slate-200"
             >
-              <div className="h-2.5" style={{ width: `${g.percent}%`, background: bandColor(g.percent) }} />
+              {/* A group at 0% still shows a sliver in its level colour, with the percentage beside its name. */}
+              <div className="h-2.5" style={{ width: `max(${g.percent}%, 6px)`, background: bandColor(g.percent) }} />
             </div>
             {expanded && (
               <ul id={panelId} className="mt-1 flex flex-col gap-3" aria-label={`${g.label} issues`}>
