@@ -86,7 +86,7 @@ export function AtsScoreCard({
       {after ? (
         <ScoreRing score={after.score} testId="ats-after" label="ATS score" />
       ) : (
-        <div className="py-12 text-center text-slate-500" data-testid="ats-after">
+        <div className="py-12 text-center text-slate-500" data-testid="ats-after-pending">
           {state === 'loading' ? '…' : '–'}
         </div>
       )}
