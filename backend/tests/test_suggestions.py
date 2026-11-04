@@ -164,7 +164,7 @@ def test_events_hold_no_cv_text(client, auth, writer):
     ask(client, auth[0], field="projects")
     events = event_list(client)
     assert events[2:] == [  # after signup and email_verified
-        ("suggestion_requested", {"field": "summary", "changed": True}),
+        ("suggestion_requested", {"field": "summary", "changed": True, "source": "ai"}),
         ("upgrade_prompt_shown", {"field": "projects"}),
     ]
     for text in (SUMMARY, "sales", "Led"):

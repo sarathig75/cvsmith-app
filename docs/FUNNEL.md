@@ -11,7 +11,7 @@ time, the user id and small metadata; never CV content, names, emails or file na
 | `cv_uploaded` | a CV file is uploaded (every upload) | `file_type` |
 | `parsing_finished` | a parse job ends (every parse) | `status`, `failed_parts`, token counts |
 | `first_edit` | the first save that contains a user edit (once per user) | none |
-| `suggestion_requested` | a 💡 suggestion was written (every one, incl. "no change needed") | `field`, `changed`, token counts |
+| `suggestion_requested` | a 💡 suggestion was written (every one, incl. "no change needed") | `field`, `changed`, `source` (`ai` or `rules`), token counts |
 | `upgrade_prompt_shown` | a Pro-only action was refused: suggestion quota used, or JSON export by a free user | `field` (suggestions) or `feature: "json_export"` |
 | `pdf_downloaded` | a PDF was downloaded (every download) | none |
 | `json_exported` | a JSON Resume export was downloaded (Pro) | none |

@@ -39,7 +39,8 @@ def create_suggestion(
             event_service.record(db, user.id, "upgrade_prompt_shown", {"field": body.field})
         raise
     event_service.record(db, user.id, "suggestion_requested",
-                         {"field": body.field, "changed": row.changed, **metadata_of(writer)})
+                         {"field": body.field, "changed": row.changed,
+                          "source": getattr(row, "source", "ai"), **metadata_of(writer)})
     return row
 
 

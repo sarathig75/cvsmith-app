@@ -19,6 +19,7 @@ from app.models.alignment import AlignmentRun
 from app.models.suggestion import Suggestion
 from app.models.user import User, utcnow
 from app.services.cv_parser import NO_KEY_LOG, cache_system, claude_client, missing_credentials
+from app.services import suggestion_rules
 from app.services.suggestion_guard import unlisted_capitalised
 from app.services.token_usage import TokenCounter
 from app.utils import errors
@@ -263,10 +264,17 @@ def suggest(
     text, context = prepare_request(field, text, context, cv_content)
     if quota(db, user)["remaining"] <= 0:
         raise errors.quota_exceeded(user.plan)
-    try:
-        suggested, changed = writer.write(field, text, context)
-    except SuggestionError:
-        raise errors.suggestion_failed()
+    outcome = None
+    if get_settings().SUGGESTION_RULES_FIRST:
+        outcome = suggestion_rules.apply(field, text, _role_is_current(cv_content, entry_id, field))
+    if outcome is not None:
+        suggested, source = outcome.text, "rules"  # no AI call; a changed result counts like any suggestion
+    else:
+        source = "ai"
+        try:
+            suggested, _ = writer.write(field, text, context)
+        except SuggestionError:
+            raise errors.suggestion_failed()
     if field == "headline":
         suggested = " ".join(suggested.split())
     changed = is_change(text, suggested)
@@ -284,7 +292,19 @@ def suggest(
     db.commit()
     # Not stored: the user is asked to add these to the CV first; the suggestion is not rejected.
     row.missing_details = unlisted_capitalised(suggested, text, cv_content) if changed else []
+    row.source = source  # not stored: for the events table
     return row
+
+
+def _role_is_current(content: Optional[dict], entry_id: Optional[str], field: str) -> Optional[bool]:
+    """True for the current job, False for a past one, None when unknown (projects, no id, no match)."""
+    entries = content.get("experience") if isinstance(content, dict) else None
+    if field != "experience" or not entry_id or not isinstance(entries, list):
+        return None
+    for e in entries:
+        if isinstance(e, dict) and e.get("id") == entry_id:
+            return e.get("current") == "true"
+    return None
 
 
 def is_change(original: str, suggested: str) -> bool:

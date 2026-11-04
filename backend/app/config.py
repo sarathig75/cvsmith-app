@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     CLAUDE_MODEL: str = "claude-sonnet-5-5"
     # Model that writes field suggestions (house style). Changeable without code changes.
     SUGGESTION_MODEL: str = "claude-sonnet-5-5"
+    # Try rule-based fixes before the AI for job and project descriptions (app/services/suggestion_rules.py):
+    # saves tokens, off until its results have been compared with the AI's (evals).
+    SUGGESTION_RULES_FIRST: bool = False
     # PDF download: where the backend's Chromium finds the frontend's print.html (defaults to
     # FRONTEND_URL; in Docker the frontend container, e.g. http://frontend:5173).
     PDF_TEMPLATE_URL: str = ""
