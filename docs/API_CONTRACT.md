@@ -101,8 +101,10 @@ The score and the group bars stay free for everyone. The server (not only the sc
   Undo. "Fix all" for it stays free. Every other fix button is part of the details and is hidden while locked.
 - **With credits** (balance above 0): the full list as in "ATS score panel" below, expanded for the weakest group,
   with no line explaining the unlock rule. Every check ends in an action:
-  - A6 (verbs) and A8 (filler) show "Accept N suggested improvements" (N = bullets with a suggestion ready) instead
-    of "Improve all" when not every issue can be fixed automatically;
+  - A6 (verbs) and A8 (filler) show "Accept N suggested improvements" (label under review, see Open) instead of
+    "Improve all" when not every issue can be fixed automatically. **Agreed 2026-11-04:** the suggestions are
+    written, and credits spent, when the user clicks, not when the panel opens; one click covers a bullet that
+    has both problems, so it is asked about once; the button does not show its cost;
   - A7 (numbers) shows "Go to experience", because only the user knows the number;
   - the filler text reads: "2 bullets start with 'Responsible for'. Saying what you did instead reads stronger."
 - Alignment results are always shown in full: the user bought that run.
@@ -135,7 +137,9 @@ outside India. How a user is known to be outside India is **open** (see below).
 
 ### Open
 
-1. **Accept N suggested improvements:** are the suggestions written (and the credits spent) when the panel opens, or when the user clicks Accept, as "Improve all" does today? Should one Accept cover a bullet that has both the verb and the filler problem? Should the button show its cost? (Asked in the mock's comments; no answer yet.)
+1. **Button label:** "Accept N suggested improvements" says the suggestions already exist, but they are written
+   when the user clicks (agreed 2026-11-04), and N can only be the number of flagged bullets, computed by the
+   rules with no AI. Some may come back unchanged and cost nothing. Suggested label: "Improve N bullets".
 2. **Telling who is outside India:** by the country of the request (IP address; wrong behind a VPN), or the user
    says so (asked once, at the first purchase prompt)? Suggested: the request's country, with a "Not in India?"
    link that switches the user to the preview by hand.
