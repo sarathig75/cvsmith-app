@@ -23,6 +23,7 @@ from app.services.ats import text as tx
 from app.services.ats.score import Requirements, ScoreResult, score_mode_b
 from app.services.pdf_service import PdfRenderer
 from app.services.suggestion_guard import unlisted_capitalised
+from app.services.token_usage import metadata_of
 from app.utils import errors
 
 logger = logging.getLogger("cvsmith.alignment")
@@ -172,7 +173,7 @@ def run(
     db.commit()
     for kind, term in base.unmatched:  # for the weekly review of the lists (no user link, no CV text)
         learning_service.record_unmatched(db, kind, term)
-    event_service.record(db, user.id, "alignment_run")
+    event_service.record(db, user.id, "alignment_run", metadata_of(ai))
     return row
 
 

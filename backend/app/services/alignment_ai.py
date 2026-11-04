@@ -15,6 +15,7 @@ from app.services.ats.lists import SECTOR_TERMS
 from app.services.ats.score import Requirements
 from app.services.cv_parser import NO_KEY_LOG, cache_system, claude_client, missing_credentials
 from app.services.suggestion_service import HOUSE_STYLE
+from app.services.token_usage import TokenCounter
 
 logger = logging.getLogger("cvsmith.alignment")
 
@@ -83,6 +84,7 @@ class ClaudeAlignmentAI:
     def __init__(self, client: Optional[anthropic.Anthropic] = None, model: Optional[str] = None):
         self.client = client or claude_client()
         self.model = model or get_settings().SUGGESTION_MODEL
+        self.tokens = TokenCounter()  # for the events table
 
     def _parse(self, system: str, user: str, schema):
         if missing_credentials(self.client):
@@ -104,6 +106,7 @@ class ClaudeAlignmentAI:
         except ValidationError as exc:
             logger.error("Alignment output does not match the schema (%s errors)", exc.error_count())
             raise AlignmentAIError from exc
+        self.tokens.add(getattr(response, "usage", None))
         if response.stop_reason in ("refusal", "max_tokens") or response.parsed_output is None:
             logger.error("Unusable alignment response: stop_reason=%s", response.stop_reason)
             raise AlignmentAIError
