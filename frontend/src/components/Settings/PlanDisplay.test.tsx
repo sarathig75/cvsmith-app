@@ -68,3 +68,13 @@ describe('credits shown from the server', () => {
     expect(calls.some((c) => c.url === '/api/auth/logout')).toBe(true);
   });
 });
+
+describe('Prices page, opened from a payment prompt', () => {
+  it('selects the card of the item that is missing', async () => {
+    at('/pricing?item=alignment');
+    const card = screen.getByRole('region', { name: 'Align your CV to a job' });
+    expect(card).toHaveAttribute('aria-current', 'true');
+    expect(within(card).getByText('Selected for you')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'JSON export' })).not.toHaveAttribute('aria-current');
+  });
+});

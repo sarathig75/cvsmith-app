@@ -9,6 +9,7 @@ import { clearUnsavedDraft, keepUnsavedDraft, takeUnsavedDraft } from '../../uti
 import type { UnsavedDraft } from '../../utils/unsavedDraft';
 import { downloadPdf, exportJson, setPrivacy as savePrivacy } from '../../services/cvService';
 import { getBalance, suggestionsLeft } from '../../services/billingService';
+import { useBalanceStore } from '../../store/balanceStore';
 import { markSuggestionEdited } from '../../services/suggestionService';
 import type { AtsCheck, Balance, CV, ParsePart, SuggestionRequest } from '../../types';
 import { draftFromSaved, emptyDraft } from '../../types/cvDraft';
@@ -34,6 +35,7 @@ import { SuggestButton } from './SuggestButton';
 import { SuggestionModal } from './SuggestionModal';
 import { Spinner } from '../Common/Spinner';
 import { PaymentModal } from '../Common/PaymentModal';
+import type { PayItem } from '../Common/PaymentModal';
 import { useAutosave } from './useAutosave';
 import type { SaveState } from './useAutosave';
 
@@ -63,6 +65,7 @@ export function CanvasPage() {
   const [balance, setBalance] = useState<Balance | null>(null);
   const refreshBalance = () => {
     getBalance().then(setBalance, () => undefined);
+    void useBalanceStore.getState().refresh(); // the chip in the header
   };
   useEffect(refreshBalance, []);
   const [suggesting, setSuggesting] = useState<{ request: SuggestionRequest; label: string } | null>(null);
@@ -189,6 +192,7 @@ export function CanvasPage() {
   const [busy, setBusy] = useState<'pdf' | 'json' | null>(null);
   const [actionError, setActionError] = useState('');
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+  const [paymentItem, setPaymentItem] = useState<PayItem>('export');
   const runDownload = async (kind: 'pdf' | 'json') => {
     setBusy(kind);
     setActionError('');
@@ -203,7 +207,10 @@ export function CanvasPage() {
       navigate('/next');
     } catch (err) {
       const e = parseApiError(err);
-      if (e.code === 'PAYMENT_REQUIRED') setPaymentMessage(e.message);
+      if (e.code === 'PAYMENT_REQUIRED') {
+        setPaymentItem('export');
+        setPaymentMessage(e.message);
+      }
       else setActionError(e.message);
     } finally {
       setBusy(null);
@@ -602,7 +609,7 @@ export function CanvasPage() {
           onClose={() => setUploadOpen(false)}
         />
       )}
-      {paymentMessage && <PaymentModal message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
+      {paymentMessage && <PaymentModal item={paymentItem} message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
     </div>
   );
 }

@@ -222,7 +222,7 @@ export function DashboardPage() {
         </Link>
       )}
       {uploadOpen && <ReplaceCvModal hasCv={data?.state !== 'no_cv'} onUpload={upload} onClose={() => setUploadOpen(false)} />}
-      {paymentMessage && <PaymentModal message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
+      {paymentMessage && <PaymentModal item="export" message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
       {user && <span className="sr-only">Signed in as {user.email}</span>}
     </div>
   );

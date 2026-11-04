@@ -135,7 +135,8 @@ describe('Align to job: start', () => {
     await user.type(screen.getByLabelText('Job description'), 'A job');
     await user.click(screen.getByRole('button', { name: 'Align CV to this job' }));
     expect(await screen.findByText('Aligning to a job needs a purchase.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See prices' })).toBeInTheDocument();
+    // goes straight to the Prices page with the alignment card selected
+    expect(screen.getByRole('link', { name: 'Buy a job alignment · Rs. 199 + GST' })).toHaveAttribute('href', '/pricing?item=alignment');
   });
 
   it('shows the server message when it fails, and keeps the pasted text', async () => {

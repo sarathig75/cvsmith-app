@@ -139,7 +139,7 @@ describe('💡 field suggestions', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Improve Professional Summary' }));
-    await user.click(await screen.findByRole('link', { name: 'See prices' }));
+    await user.click(await screen.findByRole('link', { name: 'Buy 20 suggestion credits · Rs. 149 + GST' }));
     expect(await screen.findByRole('heading', { name: 'Pricing page' })).toBeInTheDocument();
   });
 });

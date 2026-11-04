@@ -136,7 +136,7 @@ describe('dashboard', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Export JSON/ }));
     expect(await screen.findByText('JSON export needs a purchase.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See prices' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Buy a JSON export · Rs. 199 + GST' })).toBeInTheDocument();
   });
 });
 

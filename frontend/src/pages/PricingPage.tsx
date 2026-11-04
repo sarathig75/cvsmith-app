@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/Common/Button';
 
 const ITEMS = [
@@ -28,6 +29,11 @@ const ITEMS = [
 ];
 
 export function PricingPage() {
+  // /pricing?item=alignment selects that card (the payment prompt links here with the item that is missing).
+  const selected = useSearchParams()[0].get('item');
+  useEffect(() => {
+    if (selected) document.getElementById(`${selected}-title`)?.closest('section')?.scrollIntoView?.({ block: 'center' });
+  }, [selected]);
   return (
     <div className="mx-auto max-w-[900px] px-4 py-8 md:px-6">
       <h1 className="mb-2 text-3xl font-semibold">Prices</h1>
@@ -45,7 +51,13 @@ export function PricingPage() {
       </div>
       <div className="grid gap-6 md:grid-cols-3">
         {ITEMS.map((item) => (
-          <section key={item.id} aria-labelledby={`${item.id}-title`} className="card flex flex-col rounded-md border-2 border-brand bg-brand-light p-6">
+          <section
+            key={item.id}
+            aria-labelledby={`${item.id}-title`}
+            aria-current={selected === item.id ? 'true' : undefined}
+            className={`card flex flex-col rounded-md border-2 border-brand bg-brand-light p-6 ${selected === item.id ? 'ring-4 ring-brand/40' : ''}`}
+          >
+            {selected === item.id && <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-dark">Selected for you</p>}
             <h2 id={`${item.id}-title`} className="mb-2 text-xl font-semibold text-brand-dark">{item.name}</h2>
             <div className="text-3xl font-bold text-brand-dark">{item.price}</div>
             <p className="mb-4 mt-1 text-sm text-slate-600">+ GST</p>

@@ -80,7 +80,7 @@ export function AlignStartPage() {
           <HowItWorks title="How it works" />
         </div>
       </div>
-      {payment && <PaymentModal message={payment} onClose={() => setPayment(null)} />}
+      {payment && <PaymentModal item="alignment" message={payment} onClose={() => setPayment(null)} />}
     </div>
   );
 }
