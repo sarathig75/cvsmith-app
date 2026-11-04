@@ -108,6 +108,13 @@ class Project(BaseModel):
     highlights: List[str] = []
 
 
+class CustomSection(BaseModel):
+    """A section with its own heading that fits no other part, e.g. "Service delivery leadership"."""
+
+    title: str = Field(description="The heading as written in the CV")
+    text: str = Field("", description="The section's content as written; one '• ' line per bullet")
+
+
 class Interest(BaseModel):
     name: str
     keywords: List[str] = []
@@ -134,6 +141,8 @@ class ExtraSections(BaseModel):
     volunteer: List[Volunteer] = Field([], description="Volunteering, positions of responsibility, extracurriculars")
     projects: List[Project] = Field([], description="Standalone projects, not ones described under a job")
     interests: List[Interest] = []
+    # Extension to JSON Resume: sections of the CV's own that describe the career as a whole.
+    customSections: List[CustomSection] = []
 
 
 class ParsedResume(ExtraSections):
@@ -169,8 +178,14 @@ current to true. Otherwise current is false, including when no end date is given
 employer gives several titles over time, use one entry per title with its own dates.
 - Create a work entry only for a role the CV names. Do not attach achievements to an employer \
 unless the CV places them under that employer.
-- Do not drop content. Profile or experience text that belongs to no single role goes into \
-the summary, in the candidate's wording."""
+- The summary is the profile paragraph(s) only ("Profile", "Summary", "About me"). A section with \
+its own heading that lists projects ("Key project experience", "Projects") or describes the \
+whole career ("Service delivery leadership", "Specialities") is extracted by the other request: \
+do not copy it into the summary. Text that says what was delivered for which client or platform \
+is project text, not profile text, even when the extracted text places it before or after the \
+profile (some PDFs mix the order of their columns).
+- Do not drop content. Profile text that belongs to no single role and has no heading of its own \
+goes into the summary, in the candidate's wording."""
 
 EXTRA_TASK = """This request fills skills, certificates, languages, awards, volunteer, projects \
 and interests only. Contact details, the summary, work and education are extracted by \
@@ -184,9 +199,20 @@ heading that groups skills (e.g. "Core Competencies") is not a skill.
 - Put prizes, scholarships and recognitions (e.g. "employee of the month") in awards.
 - Put volunteering, positions of responsibility (e.g. class representative, event organiser) \
 and extracurricular activities in volunteer.
-- Put a project in projects only when the CV lists it on its own (e.g. a "Projects" or \
-"Selected projects" section, or academic and personal projects), not when it is described \
-under a job.
+- Put a project in projects only when the CV lists it outside any job: a section such as \
+"Projects", "Selected projects" or "Key project experience", or academic and personal \
+projects. Make one project per item of such a section. Its name is a short label made only of \
+words from the item (the client, product or programme it names); never invent a name. Its \
+description is the item's text exactly as written, including the sub-items that describe it. \
+Some PDFs mix the order of their columns, so such sub-items can appear away from their item \
+(for example before the profile): when a bulleted text says what was delivered for a client or \
+platform and no item contains it, add it to the description of the item that names the same \
+platform or client; if none does, make it a project of its own. Never leave project text out. \
+Do not do this for what is described under a job.
+- Put a section with its own heading that describes the career as a whole and is none of the \
+above (e.g. "Service delivery leadership", "Specialities") in customSections: the heading as \
+written, and the content as written with one "• " line per bullet. Do not use it for \
+skills, certificates, awards, volunteering, interests or projects.
 - Put hobbies and personal interests in interests."""
 
 

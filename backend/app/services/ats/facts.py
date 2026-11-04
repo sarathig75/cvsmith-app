@@ -177,5 +177,6 @@ def content_from_resume(resume: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                       for e in _list(r.get("education"))],
         "skills": skills,
         "certifications": [{"name": _s(c.get("name"))} for c in _list(r.get("certificates"))],
-        "others": [{"kind": "x"} for k in ("languages", "awards", "volunteer", "interests") for _ in _list(r.get(k))],
+        "others": [{"kind": "x"} for k in ("languages", "awards", "volunteer", "interests", "customSections")
+                   for _ in _list(r.get(k))],
     }

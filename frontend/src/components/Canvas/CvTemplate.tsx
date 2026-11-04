@@ -57,10 +57,12 @@ function Section({ title, target, children }: { title: string; target: PreviewTa
 function EntryRow({ title, sub, dates, body }: { title: string; sub?: string; dates?: string; body?: string }) {
   return (
     <div className="cvt-entry">
-      <div className="cvt-entry-head">
-        <span className="cvt-entry-title">{title}</span>
-        {dates && <span className="cvt-entry-dates">{dates}</span>}
-      </div>
+      {(title || dates) && (
+        <div className="cvt-entry-head">
+          <span className="cvt-entry-title">{title}</span>
+          {dates && <span className="cvt-entry-dates">{dates}</span>}
+        </div>
+      )}
       {sub && <div className="cvt-entry-sub">{sub}</div>}
       <Body text={body} />
     </div>
@@ -141,7 +143,7 @@ export function CvTemplate({ draft }: { draft: CvDraft }) {
             </p>
           ) : (
             g.items.map((e) => (
-              <EntryRow key={e.id} title={e.title || 'Item'} sub={e.detail} dates={range(e)} body={e.description} />
+              <EntryRow key={e.id} title={e.title || (g.kind === 'custom' ? '' : 'Item')} sub={e.detail} dates={range(e)} body={e.description} />
             ))
           )}
         </Section>

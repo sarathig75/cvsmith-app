@@ -95,6 +95,8 @@ export function resumeToDraft(resume: JsonResume): CvDraft {
         }),
       ),
       ...(resume.interests ?? []).map((i) => other('interest', { title: i.name ?? '', detail: join(i.keywords ?? [], ', ') })),
+      // A section of the CV's own: its heading becomes the section title on the Canvas and in the preview.
+      ...(resume.customSections ?? []).map((c) => other('custom', { section: c.title ?? '', description: c.text ?? '' })),
     ],
   };
 }
