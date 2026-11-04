@@ -38,24 +38,25 @@ export function PricingPage() {
     <div className="mx-auto max-w-[900px] px-4 py-8 md:px-6">
       <h1 className="mb-2 text-3xl font-semibold">Prices</h1>
       <p className="mb-6 text-slate-600">Pay only for what you use. Prices are in Indian rupees and GST is added at checkout.</p>
-      <div className="card mb-6">
-        <section aria-labelledby="free-title" className="rounded-md border border-slate-200 p-6">
-          <h2 id="free-title" className="mb-2 text-2xl font-semibold">Free</h2>
-          <ul className="space-y-2 text-slate-600">
-            <li><span aria-hidden="true">✓ </span>PDF download, unlimited</li>
-            <li><span aria-hidden="true">✓ </span>Live CV editor with preview</li>
-            <li><span aria-hidden="true">✓ </span>Your ATS score and where to improve it</li>
-            <li><span aria-hidden="true">✓ </span>1 AI suggestion every month</li>
-          </ul>
-        </section>
-      </div>
+      <section aria-labelledby="free-title" className="card mb-6">
+        <h2 id="free-title" className="mb-2 text-2xl font-semibold">Free</h2>
+        <ul className="space-y-2 text-slate-600">
+          <li><span aria-hidden="true">✓ </span>PDF download, unlimited</li>
+          <li><span aria-hidden="true">✓ </span>Live CV editor with preview</li>
+          <li><span aria-hidden="true">✓ </span>Your ATS score and where to improve it</li>
+          <li><span aria-hidden="true">✓ </span>1 AI suggestion every month</li>
+        </ul>
+      </section>
       <div className="grid gap-6 md:grid-cols-3">
         {ITEMS.map((item) => (
           <section
             key={item.id}
             aria-labelledby={`${item.id}-title`}
             aria-current={selected === item.id ? 'true' : undefined}
-            className={`card flex flex-col rounded-md border-2 border-brand bg-brand-light p-6 ${selected === item.id ? 'ring-4 ring-brand/40' : ''}`}
+            // A plain card until it is pointed at (or reached by keyboard) or selected from a payment prompt.
+            className={`card flex flex-col rounded-md border-2 p-6 transition-colors hover:border-brand hover:bg-brand-light hover:ring-4 hover:ring-brand/30 focus-within:border-brand focus-within:bg-brand-light focus-within:ring-4 focus-within:ring-brand/30 ${
+              selected === item.id ? 'border-brand bg-brand-light ring-4 ring-brand/40' : 'border-slate-200'
+            }`}
           >
             {selected === item.id && <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-dark">Selected for you</p>}
             <h2 id={`${item.id}-title`} className="mb-2 text-xl font-semibold text-brand-dark">{item.name}</h2>
