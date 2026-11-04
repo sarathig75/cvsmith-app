@@ -10,7 +10,7 @@ import { Button } from '../Common/Button';
 import { ScoreGroups } from '../Common/ScoreGroups';
 import { ScoreRing } from '../Common/ScoreRing';
 import { Spinner } from '../Common/Spinner';
-import { UpgradeModal } from '../Common/UpgradeModal';
+import { PaymentModal } from '../Common/PaymentModal';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 
 const cardClass = 'flex flex-col gap-2 rounded-md border border-slate-200 bg-white p-5';
@@ -60,7 +60,7 @@ export function DashboardPage() {
 
   const [busy, setBusy] = useState<'pdf' | 'json' | null>(null);
   const [actionError, setActionError] = useState('');
-  const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const download = async (kind: 'pdf' | 'json') => {
     setBusy(kind);
     setActionError('');
@@ -69,7 +69,7 @@ export function DashboardPage() {
       navigate('/next');
     } catch (err) {
       const e = parseApiError(err);
-      if (e.code === 'PRO_REQUIRED') setUpgradeMessage(e.message);
+      if (e.code === 'PAYMENT_REQUIRED') setPaymentMessage(e.message);
       else setActionError(e.message);
     } finally {
       setBusy(null);
@@ -190,7 +190,7 @@ export function DashboardPage() {
                 Download PDF
               </Button>
               <Button size="sm" variant="secondary" loading={busy === 'json'} disabled={busy !== null} onClick={() => download('json')}>
-                Export JSON{data.plan === 'free' && <span className="text-xs text-brand">Pro</span>}
+                Export JSON <span className="text-xs text-brand">Rs. 199</span>
               </Button>
             </div>
             {actionError && (
@@ -209,7 +209,7 @@ export function DashboardPage() {
           <span className="flex grow flex-col gap-1.5">
             <span className="flex items-center gap-2.5">
               <span className="text-base font-semibold">Align to a job</span>
-              <span className="rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold text-brand-dark">Pro</span>
+              <span className="rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold text-brand-dark">Rs. 199 + GST</span>
             </span>
             <span className="text-sm text-slate-600">
               Paste a job spec. We suggest how to position your CV for it, which gaps to close and what to consider adding.
@@ -222,7 +222,7 @@ export function DashboardPage() {
         </Link>
       )}
       {uploadOpen && <ReplaceCvModal hasCv={data?.state !== 'no_cv'} onUpload={upload} onClose={() => setUploadOpen(false)} />}
-      {upgradeMessage && <UpgradeModal message={upgradeMessage} onClose={() => setUpgradeMessage(null)} />}
+      {paymentMessage && <PaymentModal message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
       {user && <span className="sr-only">Signed in as {user.email}</span>}
     </div>
   );

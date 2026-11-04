@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AlignResultPage } from './AlignResultPage';
 import { AlignStartPage } from './AlignStartPage';
 import { ProtectedRoute } from '../Common/ProtectedRoute';
-import { apiError, mockHttp, sampleUser } from '../../test/mockHttp';
+import { apiError, mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
 import type { Handler } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 import type { Alignment, AtsScore } from '../../types';
@@ -52,12 +52,12 @@ const run: Alignment = {
   score: score(71),
 };
 
-const quota = { plan: 'pro', limit: 50, used: 1, remaining: 49, resets_at: '' };
+const balance = { ...sampleBalance, alignment_tokens: 4 };
 
 function setup(handler: Handler, path = '/align/run1') {
   useAuthStore.getState().setAuth('t', sampleUser);
   const calls = mockHttp((req) => {
-    if (req.url === '/api/suggestions/quota') return { status: 200, data: quota };
+    if (req.url === '/api/billing/balance') return { status: 200, data: balance };
     return handler(req);
   });
   render(
@@ -123,19 +123,19 @@ describe('Align to job: start', () => {
     });
   });
 
-  it('explains how the base CV and the job version differ, and the quota', async () => {
+  it('explains how the base CV and the job version differ, and the alignments left', async () => {
     setup(resultHandler, '/align');
     expect(screen.getByText(/your permanent baseline/)).toBeInTheDocument();
-    expect(await screen.findByText(/49 of 50 left this month/)).toBeInTheDocument();
+    expect(await screen.findByText(/Uses 1 job alignment \(you have 4\)/)).toBeInTheDocument();
   });
 
-  it('offers Pro to a Free user', async () => {
-    setup((req) => (req.url === '/api/alignment' ? apiError(402, 'PRO_REQUIRED', 'Align to a job is part of Pro.') : resultHandler(req)), '/align');
+  it('offers a purchase when the user has no alignment left', async () => {
+    setup((req) => (req.url === '/api/alignment' ? apiError(402, 'PAYMENT_REQUIRED', 'Aligning to a job needs a purchase.') : resultHandler(req)), '/align');
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Job description'), 'A job');
     await user.click(screen.getByRole('button', { name: 'Align CV to this job' }));
-    expect(await screen.findByText('Align to a job is part of Pro.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See Pro plans' })).toBeInTheDocument();
+    expect(await screen.findByText('Aligning to a job needs a purchase.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See prices' })).toBeInTheDocument();
   });
 
   it('shows the server message when it fails, and keeps the pasted text', async () => {
@@ -265,10 +265,10 @@ describe('Align to job: result', () => {
     expect(screen.queryByRole('checkbox', { name: /People leader for scaling/ })).not.toBeInTheDocument();
   });
 
-  it('shows the three-line explanation and the quota used', async () => {
+  it('shows the three-line explanation and the alignments left', async () => {
     setup(resultHandler);
     expect(await screen.findByText(/update your base CV only when you want the changes everywhere/)).toBeInTheDocument();
-    expect(await screen.findByText(/This used 1 suggestion \(49 of 50 left this month\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/This used 1 job alignment \(you have 4 left\)/)).toBeInTheDocument();
   });
 
   it('shows the error when the alignment cannot be loaded', async () => {

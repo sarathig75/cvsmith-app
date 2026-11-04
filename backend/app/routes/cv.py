@@ -14,7 +14,7 @@ from app.models.cv import PARSING_PARTS
 from app.models.user import User
 from app.routes.deps import get_current_user
 from app.schemas.cv import CVOut, CVSave, PrivacyIn
-from app.services import account_service, cv_service, event_service, export_service
+from app.services import account_service, credits_service, cv_service, event_service, export_service
 from app.services.parse_queue import ParseQueue, get_parse_queue
 from app.services.pdf_service import PdfError, PdfRenderer, get_pdf_renderer
 from app.services.storage_service import StorageService, get_storage
@@ -107,14 +107,19 @@ def download_pdf(
 
 @router.get("/export")
 def export_json(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """The saved canvas as JSON Resume. Pro only."""
-    if user.plan != "pro":
-        event_service.record(db, user.id, "upgrade_prompt_shown", {"feature": "json_export"})
-        raise errors.pro_required()
+    """The saved canvas as JSON Resume. One bought export per download; given back if it fails."""
     cv = _saved_cv(db, user)
-    resume = export_service.to_json_resume(cv.content, cv)
+    if not credits_service.spend(db, user, "export", "export"):
+        event_service.record(db, user.id, "payment_prompt_shown", {"item": "export"})
+        raise errors.payment_required("export")
+    try:
+        resume = export_service.to_json_resume(cv.content, cv)
+        body = json.dumps(resume, indent=2, ensure_ascii=False)
+    except Exception:
+        credits_service.give_back(db, user, "export")
+        raise
     event_service.record(db, user.id, "json_exported")
-    return Response(json.dumps(resume, indent=2, ensure_ascii=False), media_type="application/json", headers={
+    return Response(body, media_type="application/json", headers={
         "Content-Disposition": _attachment(export_service.download_name(cv.content, "json")),
         "Cache-Control": "no-store",
     })

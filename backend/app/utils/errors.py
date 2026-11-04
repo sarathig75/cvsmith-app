@@ -46,14 +46,16 @@ def not_found(message: str = "Resource not found.") -> AppError:
     return AppError("NOT_FOUND", message, 404)
 
 
-def quota_exceeded(plan: str = "free") -> AppError:
-    if plan == "pro":
-        return alignment_quota_exceeded()  # same wording: all 50 used, resets next month
-    return AppError(
-        "QUOTA_EXCEEDED",
-        "You've used your free suggestion for this month. Upgrade to Pro for 50 suggestions a month ($9.99/month).",
-        402,
-    )
+PAYMENT_MESSAGES = {
+    "suggestion": "You've used your free suggestion for this month. Buy 20 credits to keep improving your CV.",
+    "export": "JSON export needs a purchase. Buy an export to download your CV as JSON.",
+    "alignment": "Aligning to a job needs a purchase. Buy a job alignment to continue.",
+}
+
+
+def payment_required(item: str) -> AppError:
+    """402: the free allowance and the bought items for this feature are used up."""
+    return AppError("PAYMENT_REQUIRED", PAYMENT_MESSAGES[item], 402)
 
 
 def suggestion_failed() -> AppError:
@@ -80,14 +82,6 @@ def password_login_disabled() -> AppError:
     return AppError("NOT_FOUND", "Password sign-in is not available. Please log in with an email code.", 404)
 
 
-def pro_required() -> AppError:
-    return AppError(
-        "PRO_REQUIRED",
-        "JSON export is part of Pro. Upgrade to Pro for JSON export and 50 suggestions a month ($9.99/month).",
-        402,
-    )
-
-
 def pdf_failed() -> AppError:
     return AppError("PDF_FAILED", "We couldn't create your PDF right now. Please try again in a moment.", 503)
 
@@ -96,28 +90,10 @@ def google_auth_failed() -> AppError:
     return AppError("GOOGLE_AUTH_FAILED", "Google authentication failed.", 401)
 
 
-def alignment_pro_required() -> AppError:
-    return AppError(
-        "PRO_REQUIRED",
-        "Align to a job is part of Pro. Upgrade to Pro to align your CV to a job and download a version for it "
-        "($9.99/month).",
-        402,
-    )
-
-
-def alignment_quota_exceeded() -> AppError:
-    return AppError(
-        "QUOTA_EXCEEDED",
-        "You've used all 50 suggestions for this month. Aligning to a job counts as one. They reset at the start "
-        "of next month.",
-        402,
-    )
-
-
 def alignment_failed() -> AppError:
     return AppError(
         "ALIGNMENT_FAILED",
         "We couldn't align your CV to this job right now. Please try again in a moment. "
-        "This did not use one of your suggestions.",
+        "You were not charged.",
         503,
     )

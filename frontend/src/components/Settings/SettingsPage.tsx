@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { deleteAccount, getUser } from '../../services/authService';
-import { getQuota } from '../../services/suggestionService';
-import type { Quota } from '../../types';
+import { getBalance } from '../../services/billingService';
+import type { Balance } from '../../types';
 import { logOut } from '../../utils/logOut';
 import { deleteCv } from '../../services/cvService';
 import { clearUnsavedDraft } from '../../utils/unsavedDraft';
@@ -50,10 +50,10 @@ export function SettingsPage() {
     navigate('/', { replace: true });
   }
 
-  // The plan and this month's suggestions, read fresh from the server.
-  const [quota, setQuota] = useState<Quota | null>(null);
+  // Credits and bought items, read fresh from the server.
+  const [balance, setBalance] = useState<Balance | null>(null);
   useEffect(() => {
-    getQuota().then(setQuota, () => undefined);
+    getBalance().then(setBalance, () => undefined);
   }, []);
 
   if (!user) return null;
@@ -86,12 +86,10 @@ export function SettingsPage() {
         <h2 id="billing-title" className="mb-4 text-2xl font-semibold">
           Billing
         </h2>
-        <PlanSummary quota={quota} plan={quota?.plan ?? user.plan} />
-        {(quota?.plan ?? user.plan) !== 'pro' && (
-          <Link to="/pricing" className="inline-flex min-h-[44px] items-center rounded-sm bg-brand px-6 py-3 font-medium text-white hover:bg-brand-dark">
-            Upgrade to Pro - $9.99/mo
-          </Link>
-        )}
+        <BalanceSummary balance={balance} />
+        <Link to="/pricing" className="inline-flex min-h-[44px] items-center rounded-sm bg-brand px-6 py-3 font-medium text-white hover:bg-brand-dark">
+          See prices
+        </Link>
       </section>
 
       <section className="card mb-6 border border-error-border" aria-labelledby="danger-title">
@@ -145,22 +143,31 @@ export function SettingsPage() {
   );
 }
 
-function PlanSummary({ quota, plan }: { quota: Quota | null; plan: 'free' | 'pro' }) {
-  const resets = quota?.resets_at
-    ? new Date(quota.resets_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' })
+function BalanceSummary({ balance }: { balance: Balance | null }) {
+  const resets = balance?.resets_at
+    ? new Date(balance.resets_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' })
     : null;
   return (
-    <div className="mb-4">
-      <p className="font-semibold" data-testid="current-plan">
-        Current plan: {plan === 'pro' ? 'Pro' : 'Free'}
-      </p>
-      <p className="mt-1 text-sm text-slate-600">
-        {quota
-          ? `${quota.remaining} of ${quota.limit} AI suggestion${quota.limit === 1 ? '' : 's'} left this month${resets ? ` (renews ${resets})` : ''}.`
-          : plan === 'pro'
-            ? '50 AI suggestions per month, JSON export.'
-            : '1 AI suggestion per month.'}
-      </p>
+    <div className="mb-4" data-testid="balance-summary">
+      <p className="font-semibold">Your credits</p>
+      {balance ? (
+        <ul className="mt-1 space-y-1 text-sm text-slate-600">
+          <li>
+            {balance.suggestion_credits} suggestion credit{balance.suggestion_credits === 1 ? '' : 's'} (no expiry date)
+          </li>
+          <li>
+            {balance.free_suggestion_left > 0
+              ? `1 free suggestion left this month${resets ? ` (renews ${resets})` : ''}`
+              : `Your free suggestion this month is used${resets ? ` (renews ${resets})` : ''}`}
+          </li>
+          <li>
+            {balance.export_tokens} JSON export{balance.export_tokens === 1 ? '' : 's'} · {balance.alignment_tokens} job alignment
+            {balance.alignment_tokens === 1 ? '' : 's'}
+          </li>
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-slate-600">1 free AI suggestion per month. PDF download is free.</p>
+      )}
     </div>
   );
 }

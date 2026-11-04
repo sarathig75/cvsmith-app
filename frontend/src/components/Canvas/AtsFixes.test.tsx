@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CanvasPage } from './CanvasPage';
-import { mockHttp, sampleUser } from '../../test/mockHttp';
+import { mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 import { emptyDraft } from '../../types/cvDraft';
 import type { AtsCheck, AtsScore, CV } from '../../types';
@@ -42,13 +42,19 @@ const ats: AtsScore = {
   ],
 };
 
-function open(plan: 'free' | 'pro' = 'free') {
+function open() {
   useAuthStore.getState().setAuth('t', sampleUser);
   const calls = mockHttp((req) => {
-    if (req.url === '/api/suggestions/quota') {
-      return { status: 200, data: { plan, limit: plan === 'pro' ? 50 : 1, used: 0, remaining: 1, resets_at: '' } };
-    }
+    if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: ats } };
+    if (req.method === 'post' && req.url === '/api/suggestions') {
+      const body = req.data as { field: string; entry_id: string; text: string };
+      return {
+        status: 201,
+        data: { id: `s-${body.entry_id}`, field: body.field, entry_id: body.entry_id, original: body.text, suggested: `${body.text} (better)`, changed: true, status: 'pending', created_at: '' },
+      };
+    }
+    if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: {} };
     return { status: 200, data: cv };
   });
   render(
@@ -111,21 +117,18 @@ describe('Fixes offered by the ATS score panel', () => {
     expect(saved(calls)).toHaveLength(0);
   });
 
-  it('a Free user is sent to the job descriptions to use 💡 for wording issues; there is no Improve all', async () => {
-    open('free');
+  it('the wording issue offers the suggestions already written; accepting one per job takes a credit each', async () => {
+    const calls = open();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: '2 issues to fix in Writing' }, { timeout: 4000 }));
-    expect(screen.getByRole('button', { name: /Go to the job descriptions/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Improve all/ })).not.toBeInTheDocument();
-  });
-
-  it('a Pro user gets Improve all in the panel, and the wording issue opens its confirm step', async () => {
-    open('pro');
-    const user = userEvent.setup();
-    await screen.findByRole('button', { name: /Improve all/ });
-    await user.click(screen.getByRole('button', { name: '2 issues to fix in Writing' }));
-    const fixButton = screen.getAllByRole('button', { name: /Improve all/ }).find((b) => b.textContent === 'Improve all');
-    await user.click(fixButton!);
-    expect(await screen.findByText(/This asks for up to/)).toBeInTheDocument();
+    const accept = await screen.findByRole('button', { name: 'Accept 2 suggested improvements' }, { timeout: 4000 });
+    // written when the panel opened, nothing charged yet
+    expect(calls.filter((c) => c.method === 'post' && c.url === '/api/suggestions')).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toHaveLength(0);
+    await user.click(accept);
+    expect(await screen.findByText(/2 improvements applied/)).toBeInTheDocument();
+    const decisions = calls.filter((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'));
+    expect(decisions.map((c) => (c.data as { status: string }).status)).toEqual(['accepted', 'accepted']);
+    expect(screen.getByRole('button', { name: /Undo/ })).toBeInTheDocument();
   });
 });

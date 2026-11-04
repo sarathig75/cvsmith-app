@@ -13,7 +13,7 @@ from app.models.user import utcnow
 EVENT_TYPES = (
     "signup", "email_verified", "cv_uploaded", "parsing_finished", "first_edit",
     "suggestion_requested", "upgrade_prompt_shown", "pdf_downloaded", "json_exported",
-    "cv_deleted", "account_deleted", "next_viewed", "alignment_run",
+    "cv_deleted", "account_deleted", "next_viewed", "alignment_run", "payment_prompt_shown",
 )
 # Steps recorded at most once per user.
 ONCE_PER_USER = ("email_verified", "first_edit")

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.models.alignment import AlignmentRun
 from app.models.cv import CV
 from app.models.user import User, utcnow
-from app.services import cv_service, event_service, learning_service, suggestion_service
+from app.services import credits_service, cv_service, event_service, learning_service, suggestion_service
 from app.services.alignment_ai import AlignmentAI, AlignmentAIError
 from app.services.ats import facts as facts_mod
 from app.services.ats import service as ats_service
@@ -129,9 +129,6 @@ def _summary_proposal(current: str, proposed: str, content: Dict[str, Any],
 def run(
     db: Session, user: User, cv: Optional[CV], ai: AlignmentAI, renderer: PdfRenderer, job_spec: str
 ) -> AlignmentRun:
-    if user.plan != "pro":
-        event_service.record(db, user.id, "upgrade_prompt_shown", {"feature": "alignment"})
-        raise errors.alignment_pro_required()
     spec = job_spec.strip()
     if len(spec) < MIN_SPEC_CHARS:
         raise errors.validation_error("Paste the full job description (at least a few sentences).")
@@ -139,8 +136,25 @@ def run(
         raise errors.validation_error(f"This job description is too long (over {MAX_SPEC_CHARS} characters).")
     if cv is None or not cv.content:
         raise errors.not_found("Open your CV on the Canvas first, so it is saved. Then align it to a job.")
-    if suggestion_service.quota(db, user)["remaining"] <= 0:
-        raise errors.alignment_quota_exceeded()
+    # One alignment is bought at a time: the token is taken now and given back if the run fails.
+    if not credits_service.spend(db, user, "alignment", "run"):
+        event_service.record(db, user.id, "payment_prompt_shown", {"item": "alignment"})
+        raise errors.payment_required("alignment")
+    try:
+        return _run_paid(db, user, cv, ai, renderer, spec)
+    except errors.AppError:
+        db.rollback()
+        credits_service.give_back(db, user, "alignment")  # a failed run is never paid for
+        raise
+    except Exception:
+        db.rollback()
+        credits_service.give_back(db, user, "alignment")
+        raise
+
+
+def _run_paid(
+    db: Session, user: User, cv: CV, ai: AlignmentAI, renderer: PdfRenderer, spec: str
+) -> AlignmentRun:
     try:
         req = ai.read_spec(spec)
         content = cv.content

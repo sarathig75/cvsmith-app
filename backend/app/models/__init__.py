@@ -1,4 +1,5 @@
 from app.models.alignment import AlignmentRun
+from app.models.credit import CreditLedger  # noqa: F401
 from app.models.cv import CV
 from app.models.event import Event
 from app.models.invite import Invite

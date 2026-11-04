@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CanvasPage } from './CanvasPage';
-import { apiError, mockHttp, sampleUser } from '../../test/mockHttp';
+import { apiError, emptyBalance, mockHttp, sampleUser } from '../../test/mockHttp';
 import type { Handler } from '../../test/mockHttp';
 import { fileNameFrom } from '../../services/cvService';
 import { useAuthStore } from '../../store/authStore';
@@ -21,7 +21,7 @@ const cv: CV = {
 function setup(handler: Handler) {
   const calls = mockHttp((req) => {
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: null } };
-    if (req.url === '/api/suggestions/quota') return { status: 200, data: { plan: 'free', limit: 1, used: 0, remaining: 1, resets_at: '' } };
+    if (req.url === '/api/billing/balance') return { status: 200, data: emptyBalance };
     const reply = handler(req);
     return reply.status ? reply : { status: 200, data: cv };
   });
@@ -80,14 +80,14 @@ describe('Download PDF, Export JSON and visibility', () => {
     expect(saved).toHaveLength(0);
   });
 
-  it('offers Pro when a free user exports JSON', async () => {
-    const message = 'JSON export is part of Pro. Upgrade to Pro for JSON export and 50 suggestions a month ($9.99/month).';
-    setup((req) => (req.url === '/api/cv/export' ? apiError(402, 'PRO_REQUIRED', message) : pass));
+  it('offers a purchase when the user has no export left', async () => {
+    const message = 'JSON export needs a purchase. Buy an export to download your CV as JSON.';
+    setup((req) => (req.url === '/api/cv/export' ? apiError(402, 'PAYMENT_REQUIRED', message) : pass));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Export JSON' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Upgrade to Pro' });
+    const dialog = await screen.findByRole('dialog', { name: 'Get more to continue' });
     expect(dialog).toHaveTextContent(message);
-    await user.click(within(dialog).getByRole('link', { name: 'See Pro plans' }));
+    await user.click(within(dialog).getByRole('link', { name: 'See prices' }));
     expect(await screen.findByRole('heading', { name: 'Pricing page' })).toBeInTheDocument();
   });
 

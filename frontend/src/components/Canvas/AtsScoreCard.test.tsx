@@ -145,7 +145,7 @@ describe('ATS score panel on the Canvas', () => {
     mockHttp(() => apiError(500, 'SERVER_ERROR'));
     render(<AtsScoreCard ready />);
     expect(await screen.findByText(/couldn't work out your score/)).toBeInTheDocument();
-    expect(screen.getByTestId('ats-after')).toHaveTextContent('–');
+    expect(screen.getByTestId('ats-after-pending')).toHaveTextContent('–');
   });
 
   it('works the score out again after the canvas has been saved', async () => {

@@ -2,11 +2,10 @@ import json
 
 import pytest
 
-from app.models.user import User
 from app.services import export_service, suggestion_service
 from app.services.pdf_service import ChromiumPdfRenderer, PdfError, get_pdf_renderer
 from app.services.suggestion_service import get_writer
-from tests.conftest import signup
+from tests.conftest import grant, signup
 from tests.test_save_and_events import events
 from tests.test_suggestions import FakeWriter
 
@@ -56,12 +55,6 @@ def renderer(client):
 
 def save(client, headers, content=CONTENT):
     assert client.patch("/api/cv", headers=headers, json={"content": content}).status_code == 200
-
-
-def set_plan(client, plan):
-    with client.session_factory() as db:
-        db.query(User).update({"plan": plan})
-        db.commit()
 
 
 # --- privacy ---------------------------------------------------------------------
@@ -121,16 +114,24 @@ def test_renderer_only_loads_the_template_origin(monkeypatch):
 
 # --- JSON export -----------------------------------------------------------------
 
-def test_export_is_pro_only(client, auth):
+def test_export_needs_a_bought_export(client, auth):
     save(client, auth[0])
     r = client.get("/api/cv/export", headers=auth[0])
-    assert r.status_code == 402 and r.json()["error"]["code"] == "PRO_REQUIRED"
-    assert "Upgrade to Pro" in r.json()["error"]["message"]
-    assert events(client, "upgrade_prompt_shown") == [("upgrade_prompt_shown", {"feature": "json_export"})]
+    assert r.status_code == 402 and r.json()["error"]["code"] == "PAYMENT_REQUIRED"
+    assert events(client, "payment_prompt_shown") == [("payment_prompt_shown", {"item": "export"})]
 
 
-def test_pro_export_is_json_resume_with_privacy(client, auth):
-    set_plan(client, "pro")
+def test_each_export_uses_one_bought_export(client, auth):
+    grant(client, "export", 2)
+    save(client, auth[0])
+    assert client.get("/api/cv/export", headers=auth[0]).status_code == 200
+    assert client.get("/api/billing/balance", headers=auth[0]).json()["export_tokens"] == 1
+    assert client.get("/api/cv/export", headers=auth[0]).status_code == 200
+    assert client.get("/api/cv/export", headers=auth[0]).status_code == 402
+
+
+def test_export_is_json_resume_with_privacy(client, auth):
+    grant(client, "export", 1)
     save(client, auth[0])
     client.patch("/api/cv/privacy", headers=auth[0], json={"privacy": "private"})
     r = client.get("/api/cv/export", headers=auth[0])

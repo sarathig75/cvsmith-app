@@ -1,32 +1,29 @@
-"""Field suggestions: one AI rewrite of one CV field in the house style, within a monthly quota.
+"""Field suggestions: one AI rewrite of one CV field in the house style. Paid for when the user accepts it.
 
 The rules come from the cv-house-style skill (app/prompts/cv_house_style.md is a copy of
 .claude/skills/cv-house-style/SKILL.md, kept in sync by a test).
 """
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Optional, Protocol, Tuple
 
 import anthropic
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models.alignment import AlignmentRun
 from app.models.suggestion import Suggestion
 from app.models.user import User, utcnow
 from app.services.cv_parser import NO_KEY_LOG, cache_system, claude_client, missing_credentials
-from app.services import suggestion_rules
+from app.services import credits_service, suggestion_rules
 from app.services.suggestion_guard import unlisted_capitalised
 from app.services.token_usage import TokenCounter
 from app.utils import errors
 
 logger = logging.getLogger("cvsmith.suggestions")
 
-PLAN_LIMITS = {"free": 1, "pro": 50}
 MAX_TEXT_CHARS = 5000
 
 HOUSE_STYLE = (Path(__file__).resolve().parent.parent / "prompts" / "cv_house_style.md").read_text()
@@ -191,34 +188,6 @@ def get_writer() -> SuggestionWriter:
     return ClaudeSuggestionWriter()
 
 
-def _month(now: datetime) -> Tuple[datetime, datetime]:
-    start = now.astimezone(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return start, (start + timedelta(days=32)).replace(day=1)
-
-
-def quota(db: Session, user: User, now: Optional[datetime] = None) -> dict:
-    """Suggestions left this calendar month (UTC). Only changed suggestions count, and each job alignment."""
-    start, next_start = _month(now or utcnow())
-    used = db.scalar(
-        select(func.count()).select_from(Suggestion).where(
-            Suggestion.user_id == user.id,
-            Suggestion.changed.is_(True),
-            Suggestion.created_at >= start,
-            Suggestion.created_at < next_start,
-        )
-    ) or 0
-    # A job alignment counts as one suggestion (docs/API_CONTRACT.md, "Job alignment").
-    used += db.scalar(
-        select(func.count()).select_from(AlignmentRun).where(
-            AlignmentRun.user_id == user.id,
-            AlignmentRun.created_at >= start,
-            AlignmentRun.created_at < next_start,
-        )
-    ) or 0
-    limit = PLAN_LIMITS.get(user.plan, PLAN_LIMITS["free"])
-    return {"plan": user.plan, "limit": limit, "used": used, "remaining": max(limit - used, 0), "resets_at": next_start}
-
-
 def prepare_request(
     field: str, text: str, context: Dict[str, str], cv_content: Optional[dict] = None
 ) -> Tuple[str, Dict[str, str]]:
@@ -256,14 +225,25 @@ def suggest(
     cv_id: Optional[uuid.UUID] = None,
     cv_content: Optional[dict] = None,
 ) -> Suggestion:
-    """Write one suggestion. Raises QUOTA_EXCEEDED before any AI call when none are left.
+    """Write one suggestion. Raises PAYMENT_REQUIRED before any AI call when the free one and the credits are gone.
 
-    Two clicks at the same moment can both pass the quota check (a free user could get a
-    second suggestion); accepted for Release 1 rather than locking.
+    Nothing is charged here: the credit is taken when the user accepts (`decide`). A suggestion already written for
+    the same field text and not yet decided is returned as it is, so reopening the panel never writes it twice.
     """
     text, context = prepare_request(field, text, context, cv_content)
-    if quota(db, user)["remaining"] <= 0:
-        raise errors.quota_exceeded(user.plan)
+    if not credits_service.can_write_suggestion(db, user):
+        raise errors.payment_required("suggestion")
+    earlier = db.scalar(
+        select(Suggestion).where(
+            Suggestion.user_id == user.id, Suggestion.field == field, Suggestion.entry_id == entry_id,
+            Suggestion.original_text == text, Suggestion.status.in_(("pending", "unchanged")),
+        ).order_by(Suggestion.created_at.desc()).limit(1)
+    )
+    if earlier is not None:
+        earlier.source = "cached"
+        earlier.missing_details = (
+            unlisted_capitalised(earlier.suggested_text, text, cv_content) if earlier.changed else [])
+        return earlier
     outcome = None
     if get_settings().SUGGESTION_RULES_FIRST:
         outcome = suggestion_rules.apply(field, text, _role_is_current(cv_content, entry_id, field))
@@ -320,7 +300,12 @@ def decide(db: Session, user: User, suggestion_id: uuid.UUID, status: str) -> Su
     if row is None or row.user_id != user.id:
         raise errors.not_found("Suggestion not found.")
     if row.status != "unchanged":
+        accepting = status == "accepted" and row.status != "accepted"
+        if accepting and not credits_service.charge_accepted_suggestion(db, user, row):
+            db.rollback()
+            raise errors.payment_required("suggestion")
         row.status = status
-        row.decided_at = utcnow()
+        if not row.charged or row.decided_at is None:
+            row.decided_at = utcnow()
         db.commit()
     return row

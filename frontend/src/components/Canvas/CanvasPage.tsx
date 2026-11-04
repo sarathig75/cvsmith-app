@@ -8,8 +8,9 @@ import { onSessionEnd, parseApiError } from '../../services/api';
 import { clearUnsavedDraft, keepUnsavedDraft, takeUnsavedDraft } from '../../utils/unsavedDraft';
 import type { UnsavedDraft } from '../../utils/unsavedDraft';
 import { downloadPdf, exportJson, setPrivacy as savePrivacy } from '../../services/cvService';
-import { getQuota, markSuggestionEdited } from '../../services/suggestionService';
-import type { AtsCheck, CV, ParsePart, Quota, SuggestionRequest } from '../../types';
+import { getBalance, suggestionsLeft } from '../../services/billingService';
+import { markSuggestionEdited } from '../../services/suggestionService';
+import type { AtsCheck, Balance, CV, ParsePart, SuggestionRequest } from '../../types';
 import { draftFromSaved, emptyDraft } from '../../types/cvDraft';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { mergeParsedIntoDraft, PART_SECTIONS, resumeToDraft } from '../../utils/resumeToDraft';
@@ -19,7 +20,7 @@ import type { DateUndo } from '../../utils/dateFix';
 import { unlistedNames } from '../../utils/unlistedNames';
 import { AtsScoreCard } from './AtsScoreCard';
 import { CanvasGroup } from './CanvasGroup';
-import { ImproveAll } from './ImproveAll';
+import { AcceptImprovements, useSuggestedImprovements } from './useSuggestedImprovements';
 import type { PreviewTarget } from './CanvasGroup';
 import { CvStatus } from './CvStatus';
 import { EntryListSection } from './EntryListSection';
@@ -32,7 +33,7 @@ import { SkillsSection } from './SkillsSection';
 import { SuggestButton } from './SuggestButton';
 import { SuggestionModal } from './SuggestionModal';
 import { Spinner } from '../Common/Spinner';
-import { UpgradeModal } from '../Common/UpgradeModal';
+import { PaymentModal } from '../Common/PaymentModal';
 import { useAutosave } from './useAutosave';
 import type { SaveState } from './useAutosave';
 
@@ -57,13 +58,13 @@ export function CanvasPage() {
     setDraft((d) => ({ ...d, ...p }));
   };
 
-  // 💡 suggestions: one field at a time. The quota is shown on the canvas and refreshed after
-  // each request; the server enforces it, so a failed quota load only hides the hint.
-  const [quota, setQuota] = useState<Quota | null>(null);
-  const refreshQuota = () => {
-    getQuota().then(setQuota, () => undefined);
+  // 💡 suggestions: one field at a time. The balance is shown on the canvas and refreshed after
+  // each request; the server enforces it, so a failed load only hides the hint.
+  const [balance, setBalance] = useState<Balance | null>(null);
+  const refreshBalance = () => {
+    getBalance().then(setBalance, () => undefined);
   };
-  useEffect(refreshQuota, []);
+  useEffect(refreshBalance, []);
   const [suggesting, setSuggesting] = useState<{ request: SuggestionRequest; label: string } | null>(null);
   // Names in the summary that the rest of the CV does not contain: shown when the user leaves the field.
   const [summaryNames, setSummaryNames] = useState<string[]>([]);
@@ -184,10 +185,10 @@ export function CanvasPage() {
   };
 
 
-  // Download PDF (everyone) and Export JSON (Pro): both use the saved CV, so save first.
+  // Download PDF (free) and Export JSON (one bought export each): both use the saved CV, so save first.
   const [busy, setBusy] = useState<'pdf' | 'json' | null>(null);
   const [actionError, setActionError] = useState('');
-  const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const runDownload = async (kind: 'pdf' | 'json') => {
     setBusy(kind);
     setActionError('');
@@ -197,11 +198,12 @@ export function CanvasPage() {
         return;
       }
       await (kind === 'pdf' ? downloadPdf() : exportJson());
+      if (kind === 'json') refreshBalance();
       // After every download the user sees what they can do next (the download is never blocked).
       navigate('/next');
     } catch (err) {
       const e = parseApiError(err);
-      if (e.code === 'PRO_REQUIRED') setUpgradeMessage(e.message);
+      if (e.code === 'PAYMENT_REQUIRED') setPaymentMessage(e.message);
       else setActionError(e.message);
     } finally {
       setBusy(null);
@@ -252,8 +254,15 @@ export function CanvasPage() {
 
 
   // --- Fixes offered by the ATS score panel (docs/API_CONTRACT.md, "ATS score panel") -------------------------
-  const [improveSignal, setImproveSignal] = useState(0);
   const [fixNotice, setFixNotice] = useState<ReactNode>(null);
+  // "Accept N suggested improvements": written once when the panel opens, for users with credits; charged on accept.
+  const improvements = useSuggestedImprovements({
+    draft,
+    enabled: load === 'ok' && !!balance?.details_unlocked,
+    apply: acceptSuggestion,
+    restore: restoreSuggestion,
+    onUsed: refreshBalance,
+  });
   const dateUndo = useRef<DateUndo>([]);
   /** Scrolls to a part of the Canvas and focuses the first empty field there (else the first field). */
   const focusSection = (target: PreviewTarget) => {
@@ -311,13 +320,7 @@ export function CanvasPage() {
           </Button>
         );
       case 'improve_wording':
-        return quota?.plan === 'pro' ? (
-          <Button size="sm" variant="secondary" onClick={() => setImproveSignal((n) => n + 1)}>
-            Improve all
-          </Button>
-        ) : (
-          go('Go to the job descriptions (use 💡)', 'experience')
-        );
+        return <AcceptImprovements imp={improvements} />;
       case 'go_contact':
         return go('Go to contact details', 'personal');
       case 'go_experience':
@@ -367,7 +370,7 @@ export function CanvasPage() {
             onClick={() => runDownload('json')}
             loading={busy === 'json'}
             disabled={load !== 'ok' || busy !== null}
-            title="Your CV as JSON Resume (Pro)"
+            title="Your CV as JSON Resume (uses one bought export)"
           >
             Export JSON
           </Button>
@@ -456,7 +459,7 @@ export function CanvasPage() {
           </CanvasGroup>
 
           <CanvasGroup title="Professional details" target="summary" note={groupNote('experience', 'extras')}>
-            <QuotaHint quota={quota} />
+            <BalanceHint balance={balance} />
             <div className="mb-6" data-preview-target="summary">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <label htmlFor="summary" className="block text-base font-semibold">
@@ -576,20 +579,6 @@ export function CanvasPage() {
             ready={load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress'}
             flush={flush}
             savedCount={savedCount}
-            improveSlot={
-              quota?.plan === 'pro' ? (
-                <ImproveAll
-                  draft={draft}
-                  quota={quota}
-                  flush={flush}
-                  apply={acceptSuggestion}
-                  restore={restoreSuggestion}
-                  onUsed={refreshQuota}
-                  disabled={load !== 'ok' || busy !== null}
-                  openSignal={improveSignal}
-                />
-              ) : undefined
-            }
             renderFix={renderFix}
             onFixAll={fixAll}
             notice={fixNotice}
@@ -602,7 +591,7 @@ export function CanvasPage() {
           request={suggesting.request}
           label={suggesting.label}
           onAccept={(text, id) => acceptSuggestion(suggesting.request, text, id)}
-          onUsed={refreshQuota}
+          onUsed={refreshBalance}
           onClose={() => setSuggesting(null)}
         />
       )}
@@ -613,22 +602,27 @@ export function CanvasPage() {
           onClose={() => setUploadOpen(false)}
         />
       )}
-      {upgradeMessage && <UpgradeModal message={upgradeMessage} onClose={() => setUpgradeMessage(null)} />}
+      {paymentMessage && <PaymentModal message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
     </div>
   );
 }
 
-/** One line under "Professional details": what 💡 does and how many suggestions are left. */
-function QuotaHint({ quota }: { quota: Quota | null }) {
-  const known = typeof quota?.remaining === 'number';
-  const left = known
-    ? quota!.plan === 'free'
-      ? `${quota!.remaining} free suggestion${quota!.remaining === 1 ? '' : 's'} left this month.`
-      : `${quota!.remaining} of ${quota!.limit} suggestions left this month.`
-    : '';
+/** One line under "Professional details": what 💡 does and how many suggestions can still be accepted. */
+function BalanceHint({ balance }: { balance: Balance | null }) {
+  const left = suggestionsLeft(balance);
+  const text =
+    left === undefined
+      ? ''
+      : balance!.suggestion_credits > 0
+        ? `${balance!.suggestion_credits} credit${balance!.suggestion_credits === 1 ? '' : 's'} left${
+            balance!.free_suggestion_left > 0 ? ', plus your free suggestion this month' : ''
+          }. A credit is used when you accept a suggestion.`
+        : balance!.free_suggestion_left > 0
+          ? '1 free suggestion left this month. It is used when you accept a suggestion.'
+          : 'Your free suggestion this month is used. Buy credits to keep improving.';
   return (
     <p data-testid="quota-hint" className="mb-4 text-sm text-slate-600">
-      <span aria-hidden="true">💡</span> Improve rewrites a field in a clear, professional CV style. {left}
+      <span aria-hidden="true">💡</span> Improve rewrites a field in a clear, professional CV style. {text}
     </p>
   );
 }

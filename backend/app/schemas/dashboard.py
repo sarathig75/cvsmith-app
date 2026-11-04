@@ -50,12 +50,24 @@ class FirstFixOut(BaseModel):
     points: int
 
 
+class TeaserOut(BaseModel):
+    """What a user without credits sees instead of the details. The fix text beyond its first words is never sent."""
+    issues: int
+    points: int                          # up to this many points can be gained
+    group: Optional[str] = None          # label of the biggest fix's group
+    fix_points: int = 0
+    fix_preview: Optional[str] = None    # first few words of the biggest fix
+    free_fix: Optional[str] = None       # "dates_format" when the free sample fix applies
+
+
 class AtsScoreOut(BaseModel):
     score: int
     checks: List[AtsCheckOut]
     first_fix: Optional[FirstFixOut] = None
     framework: str
     groups: List[GroupOut] = []
+    details_locked: bool = False
+    teaser: Optional[TeaserOut] = None
 
 
 class DashboardOut(BaseModel):
