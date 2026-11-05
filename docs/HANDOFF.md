@@ -1,7 +1,8 @@
 # CVSmith handoff
 
 Updated: 2026-11-05 · Last commit on main: b2d9496 Merge pull request #11 (Canvas panel, CV strength issue lists).
-Open branches / PRs: none (#3 to #11 are merged; delete the merged `claude/*` branches when convenient).
+Open: PR #12 `claude/verb-check-labels` (verb check reads the verb after a label; suggestions never lose details; `setup` and
+`progressed` added), set to merge when CI is green. #3 to #11 are merged; delete the merged `claude/*` branches when convenient.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -31,6 +32,13 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27. With credits the verb and filler checks show "Accept N suggested
   improvements" (suggestions written when the panel opens, charged on accept). Summary and headline keep the 💡.
 - Outside-India preview and interest button: PARKED. Release metric "Pro conversion" is now "users who buy anything" (>10%).
+- **ATS verb check (A6, A10):** a bullet that opens with a short label ("Nissan Dealer Portal: Delivered ...") is judged by the verb
+  after the label (`opening_word` in `ats/text.py`). Verbs `setup` (also "Set up" as two words) and `progressed` were added by the user
+  on 2026-11-05; the list is in `ats/lists.py`, `docs/ATS_RULES.md` and house-style rule 15 (skill and backend copy, test-synced).
+- **A suggestion never loses details** (`drops_details` in `suggestion_guard.py`): half or more of the numbers, a third or more of the
+  names, or under 60% of a job/project description's length are refused; the AI is asked once more for the complete text; if it still
+  loses details nothing is offered (unchanged, not charged). Born from a suggestion that kept only the first line of four bullets
+  (not reproducible with the same text, so the cause is unknown).
 - Parsing keeps the candidate's wording (`claude-sonnet-5-5`). Rules in `backend/app/services/cv_parser.py`: the summary is the
   profile paragraph only; a section of project items ("Key project experience", "Projects") becomes one project per item (name
   from the item's own words, text as written, nothing dropped); a career-wide section ("Service delivery leadership",
@@ -47,7 +55,7 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Current state
 - Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 185/185, build OK, all
-  re-run on `main` at b2d9496 (2026-11-05). CI was green on every merged PR (on the combined code where `main` had moved).
+  re-run on `main` at b2d9496 (2026-11-05); backend re-run on the PR #12 branch (the frontend is untouched there). CI was green on every merged PR (on the combined code where `main` had moved).
   Not checked in a browser by me; the user has seen most screens on the laptop.
 - Parsing rules were checked against the real Claude API on two real CVs (two-column layouts); other layouts are untested.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
@@ -69,6 +77,8 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - #10 (ef7af63): Dashboard ATS card lists the failing checks (with credits); "Recommended first fix".
 - #11 (b2d9496): Canvas ATS panel starts closed (one line); points as "+N"; CV strength lists every issue with Go to buttons;
   Dashboard ATS list gets Go to buttons; `/canvas?go=<section>` deep link; cards are no longer one big link.
+- #12 (open, merging when green): the label-aware verb check, `setup` / `progressed`, and the suggestion guard above. Found with the user's
+  own CV (all bullets written "Project (client): Led ..."): 13 of 15 bullets counted before the new verbs, all 15 after.
 
 ## Next steps
 1. Test the parsing rules on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section, and say if a
@@ -85,7 +95,7 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 6. Use the token events to cost a suggestion, a parse and an alignment; check the prices against it.
 7. Terms, refund policy, final privacy notice, grievance contact; Razorpay business verification; domain; pilot go-live.
 8. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
-9. Update `cv-house-style.zip` on claude.ai if the rules change (it is untracked in the repo folder: do not commit).
+9. Re-upload `cv-house-style.zip` to claude.ai: rule 15 now lists Progressed and Setup (the zip is untracked in the repo folder: do not commit).
 
 ## Open questions for the user
 - GST (accountant): registration, GSTIN, invoice format, foreign buyers. Which domain? Operator name, contact email, law for the privacy notice.
