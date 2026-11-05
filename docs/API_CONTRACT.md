@@ -613,6 +613,9 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   (`SUGGESTION_EFFORT`, default `medium`; empty = the model's own, slower default) and the Canvas asks for up to three
   descriptions at once. On the Thirumalairam CV: 130 s to about 20 s; the score after suggestions stayed at 81 to 97 (default
   effort: 90 to 97).
+- The Canvas panel's "Before your edits" is the uploaded file's score until suggestions are accepted. From then on it reads
+  "Before the suggestions" and is the score just before the latest accept (kept in the page; a reload goes back to the
+  upload's score).
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)

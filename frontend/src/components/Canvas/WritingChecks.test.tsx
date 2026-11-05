@@ -23,7 +23,7 @@ const item = (check: AtsCheck, opts?: { fix?: boolean; below?: React.ReactNode; 
   </li>
 );
 const imp = (over: Partial<Improvements>): Improvements => ({
-  phase: 'done', count: 2, applied: 0, accept: vi.fn(), undo: vi.fn(), predicted: null, ...over,
+  phase: 'done', round: 0, count: 2, applied: 0, accept: vi.fn(), undo: vi.fn(), predicted: null, ...over,
 });
 const draft = () => {
   const d = emptyDraft('a@b.c');

@@ -610,6 +610,7 @@ export function CanvasPage() {
             }
             onFixAll={fixAll}
             notice={fixNotice}
+            suggestionsRound={improvements.round}
           />
           <PreviewPanel draft={draft} focusTarget={focusTarget} />
         </div>
