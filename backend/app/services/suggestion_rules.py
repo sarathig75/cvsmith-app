@@ -38,14 +38,15 @@ _BASE = dict(
     migrated="migrate", modernised="modernise", monitored="monitor", negotiated="negotiate",
     onboarded="onboard", optimised="optimise", orchestrated="orchestrate", organised="organise",
     oversaw="oversee", owned="own", partnered="partner", piloted="pilot", planned="plan",
-    prepared="prepare", presented="present", processed="process", produced="produce",
+    prepared="prepare", presented="present", processed="process", produced="produce", progressed="progress",
     reconciled="reconcile", recruited="recruit", redesigned="redesign", reduced="reduce",
     resolved="resolve", restructured="restructure", reviewed="review", saved="save", scaled="scale",
-    secured="secure", simplified="simplify", spearheaded="spearhead", standardised="standardise",
+    secured="secure", setup="setup", simplified="simplify", spearheaded="spearhead", standardised="standardise",
     streamlined="streamline", supervised="supervise", tested="test", trained="train",
     transformed="transform", validated="validate", wrote="write",
 )
-_GERUND_OVERRIDE = {"plan": "planning", "cut": "cutting"}
+# "setup" has no one-word gerund ("setting up"), so it is never converted from "Responsible for setting up ..."
+_GERUND_OVERRIDE = {"plan": "planning", "cut": "cutting", "setup": "setuping"}
 
 
 def _gerund(base: str) -> str:

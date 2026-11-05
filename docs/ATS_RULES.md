@@ -20,8 +20,14 @@ Added 2026-10-31 (approved by the user, because real strong verbs such as Coordi
 counted as not strong): coordinated, conducted, prepared, oversaw, spearheaded, mentored, partnered, executed,
 facilitated, evaluated, presented, reviewed, maintained, monitored, organised, wrote, advised, audited,
 documented, coached, onboarded, collaborated, engineered, produced, processed, tested, deployed, integrated,
-configured, reconciled, assessed, identified, saved. House-style rule 15 lists the same verbs (a test keeps them
+configured, reconciled, assessed, identified, saved.
+
+Added 2026-11-05 (approved by the user: "Set up the factory model ..." and "Progressed from ..." were counted as weak): progressed, setup. "Set up" written as two words counts as "setup". House-style rule 15 lists the same verbs (a test keeps them
 in sync).
+
+A bullet written as "Project name (client): Led the migration ..." is judged by the verb after the label (the first word
+after a leading "Label:" of at most 12 words), not by the label's first word (added 2026-11-05, found on a real CV
+whose every bullet opened with a project name).
 
 Not on the list (weak or filler): responsible, assisted, helped, supported, worked, involved,
 participated, handled, contributed, familiar, various.

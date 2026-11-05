@@ -366,6 +366,64 @@ def test_case_and_spacing_alone_are_not_a_change(client, auth, writer):
     assert quota(client, auth[0])["remaining"] == 1  # not counted against the quota
 
 
+# --- a suggestion never loses details ----------------------------------------------------------
+
+LONG = (
+    "Led multiple strategic client programs across automotive, infrastructure and global banking.\n"
+    "• Delivered Nissan's enterprise-scale dealer portal on Adobe Experience Manager (AEM) with Adobe Analytics and "
+    "Multi-Site Management for ~150 dealer locations, leveraging responsive design.\n"
+    "• Managed multiple digital transformation programs for Network Rail (UK) on the Digital Delivery Platform.\n"
+    "• Established the SharePoint Office 365 factory delivery model for AkzoNobel, migrating 5,000+ site collections "
+    "and 20,000+ sites, including Nintex workflows and InfoPath forms.\n"
+    "• Directed delivery of the Meritsoft claims platform for Barclays, HSBC, JP Morgan and UBS."
+)
+FIRST_LINE = LONG.splitlines()[0]
+
+
+class DroppingThenCompleteWriter(FakeWriter):
+    """First answer keeps only the first line (what the user saw); the second, asked for the complete text, is full."""
+
+    def write(self, field, text, context):
+        self.calls.append((field, text, context))
+        if context.get("retry_note"):
+            return text.replace("Led multiple", "Led several", 1), True
+        return FIRST_LINE, True
+
+
+def test_a_rewrite_that_drops_bullets_is_asked_again_for_the_complete_text(client, auth):
+    w = DroppingThenCompleteWriter()
+    client.app.dependency_overrides[get_writer] = lambda: w
+    r = ask(client, auth[0], field="experience", text=LONG)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert len(w.calls) == 2 and "COMPLETE text" in w.calls[1][2]["retry_note"]
+    assert body["changed"] is True and "Nissan" in body["suggested"] and "5,000+" in body["suggested"]
+
+
+def test_a_rewrite_that_keeps_dropping_details_is_never_offered(client, auth):
+    w = FakeWriter(suggested=FIRST_LINE, changed=True)  # always the first line only
+    client.app.dependency_overrides[get_writer] = lambda: w
+    r = ask(client, auth[0], field="experience", text=LONG)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["changed"] is False and body["status"] == "unchanged" and body["suggested"] == LONG
+    assert len(w.calls) == 2
+    assert quota(client, auth[0])["free_suggestion_left"] == 1  # nothing was charged
+
+
+def test_the_guard_allows_real_rewording_and_catches_real_losses():
+    from app.services.suggestion_guard import drops_details
+    reworded = LONG.replace("Led multiple", "Led several")
+    reworded = reworded.replace("leveraging responsive design", "using responsive design")
+    reworded = reworded.replace("5,000+", "5000+")  # a figure written another way is still the same figure
+    assert not drops_details(LONG, reworded, "experience")
+    assert drops_details(LONG, FIRST_LINE, "experience")
+    lost = LONG.replace("5,000+", "many").replace("20,000+", "many")
+    assert drops_details(LONG, lost, "experience")  # half the figures are gone
+    summary = "Highly motivated analyst with 5 years in retail data at Acme."
+    assert not drops_details(summary, "Analyst with 5 years in retail data at Acme.", "summary")
+
+
 # --- guard: names not in the CV --------------------------------------------------------
 
 def test_a_name_missing_from_the_cv_is_flagged_but_not_rejected(client, auth, writer):

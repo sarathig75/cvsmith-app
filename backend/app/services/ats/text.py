@@ -10,6 +10,7 @@ _IRREGULAR_FORMS = {
     "drove": ("drive", "drives", "driving"), "grew": ("grow", "grows", "growing"),
     "cut": ("cuts", "cutting"), "forecast": ("forecasts", "forecasting"),
     "oversaw": ("oversee", "oversees", "overseeing"), "wrote": ("write", "writes", "writing"),
+    "setup": ("setups", "setuping"),
 }
 
 
@@ -45,6 +46,25 @@ _MONTHS = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[
 def first_word(bullet: str) -> str:
     m = _WORD.search(bullet)
     return m.group(0).lower() if m else ""
+
+
+# A bullet written as "Project name (client): Led the migration ..." opens with a label, then the verb.
+_LABEL = re.compile(r"^[^:\n]{2,90}?:\s+(?=[A-Za-z])")
+
+
+def opening_word(bullet: str) -> str:
+    """The word that opens what the bullet says: the first word after a leading "Label:" if it has one, else its
+    first word. "Nissan Dealer Portal: Delivered ..." opens with "delivered", not "nissan"."""
+    text = bullet.strip()
+    m = _LABEL.match(text)
+    # A label is short (at most 12 words) and is not itself a sentence that ends the bullet.
+    if m and len(text[: m.end()].split()) <= 12:
+        text = text[m.end():]
+    word = first_word(text)
+    # "Set up the factory model ..." is the verb "setup", written as two words.
+    if word == "set" and re.match(r"(?i)\W*set\s+up\b", text):
+        return "setup"
+    return word
 
 
 def is_strong_verb(word: str) -> bool:
