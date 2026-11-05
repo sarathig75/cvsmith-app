@@ -508,3 +508,26 @@ See the following artifacts for clickable prototypes of:
 
 **Ready for feedback?** Click through the prototypes and let me know what to adjust!
 
+---
+
+## Dark navy look (approved 2026-11-04, replaces the light palette above in the app)
+
+Mock: https://claude.ai/artifact/RWqyTLqT9GiUYWsffFBxKc. One look, always on (no light variant). The Tailwind names stayed, the
+values changed in `frontend/tailwind.config.js`, so every page follows.
+
+| Role | Tailwind name | Value |
+|---|---|---|
+| Page | `slate-50` | #0B1220 |
+| Card, header, modal | `white` | #111A2E |
+| Fields, sunken areas | `slate-100` | #17223A |
+| Borders | `slate-200` | #25324D |
+| Main text | `slate-900` | #F1F5F9 |
+| Secondary text | `slate-600` | #A9B6CC |
+| Accent (buttons, links, active tab) | `brand` | #60A5FA (hover #93C5FD, tint #1B2E57) |
+| Success / warning / error | `success`, `warning`, `error` | #34D399 / #FBBF24 / #F87171 |
+| A real white sheet (CV sample only) | `paper` | #FFFFFF |
+
+- The CV preview and the PDF stay white (`cvt-page`, `print.css`): a CV is a document.
+- Score colours are never blue (option B): the ring is a neutral #CBD5E1; each bar is coloured by its own level: green
+  (#34D399) at 80 and over, amber (#FBBF24) 50 to 79, orange (#FB923C) under 50. Blue is for actions only.
+- "Free" is marked next to free actions (Download PDF) wherever a paid one sits beside it, in the same style as the price tag ("Rs. 199").

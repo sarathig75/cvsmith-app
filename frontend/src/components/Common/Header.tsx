@@ -1,6 +1,7 @@
 import cx from 'classnames';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { logOut } from '../../utils/logOut';
+import { CreditsChip } from './CreditsChip';
 
 const links = [
   { to: '/dashboard', label: 'Dashboard' },
@@ -18,7 +19,7 @@ export function Header({ showNav }: { showNav: boolean }) {
     <header className="fixed inset-x-0 top-0 z-[100] flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 md:h-16 md:px-6 lg:px-8">
       <div className="text-xl font-bold text-brand">CVSmith</div>
       {showNav && (
-        <nav aria-label="Main" className="flex h-full gap-1 md:gap-4">
+        <nav aria-label="Main" className="flex h-full items-center gap-1 md:gap-4">
           {shown.map((l) => (
             <NavLink
               key={l.to}
@@ -33,6 +34,7 @@ export function Header({ showNav }: { showNav: boolean }) {
               {l.label}
             </NavLink>
           ))}
+          <CreditsChip />
           <button
             type="button"
             onClick={async () => {

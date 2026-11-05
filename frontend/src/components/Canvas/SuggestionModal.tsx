@@ -77,7 +77,7 @@ export function SuggestionModal({ request, label, onAccept, onUsed, onClose }: P
     onClose();
   };
 
-  if (state.kind === 'payment') return <PaymentModal message={state.message} onClose={onClose} />;
+  if (state.kind === 'payment') return <PaymentModal item="suggestions" message={state.message} onClose={onClose} />;
 
   return (
     <Modal title={`Improve: ${label}`} size="lg" onClose={onClose}>

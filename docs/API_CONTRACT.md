@@ -372,7 +372,7 @@ employer and dates (10 of 30).
 
 ### ATS score panel (approved 2026-10-31; mock "ATS score visual")
 
-A ring with the score (amber under 50, blue 50-79, green 80 and over; the number is always shown) and one bar
+A ring with the score (a neutral ring; each bar is orange under 50, amber 50-79, green 80 and over, never blue; the number is always shown) and one bar
 per group: Searchability (A1-A5, A11, A12), Writing (A6-A10) and, in job match, Hard skills (B1-B3) and Job
 fit (B4-B7). "N issues to fix" opens only that group's failing checks (collapsed by default), each with its
 points, what to change and, where there is one, a button chosen by `fix_kind`:
