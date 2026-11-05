@@ -245,6 +245,15 @@ def test_the_account_email_stands_in_when_the_cv_has_no_email():
     assert with_account["points"] == 20 and with_account["complete"] and with_account["advice"] is None
 
 
+def test_an_email_in_the_cv_is_never_replaced_by_the_account_email():
+    content = cv_content(personal={"name": "Jane", "email": "jane@cv.co", "headline": "", "phone": "+44 1"})
+    before = repr(content)
+    out = dashboard_service.cv_strength(content, "jane@signup.co")
+    assert repr(content) == before and content["personal"]["email"] == "jane@cv.co"  # the CV is not touched
+    contact = {s["key"]: s for s in out["sections"]}["contact"]
+    assert contact["points"] == 15 and "email" not in contact["advice"]  # only the headline is missing
+
+
 def test_the_next_step_uses_the_specific_advice():
     out = dashboard_service.cv_strength(cv_content(
         experience=[{"title": "T", "company": "C", "start": "", "end": ""}]))
