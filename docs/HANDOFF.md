@@ -1,8 +1,7 @@
 # CVSmith handoff
 
-Updated: 2026-11-04 · Last commit on main: f1765e6 Merge pull request #5 (credits, ATS lock and teaser).
-Open: PR #6 `claude/credits-visible` (dark navy look, credits chip, buy prompt, Dashboard/Prices changes, router flags, this note) and
-branch `claude/parse-project-sections` (parsing fix, no PR yet).
+Updated: 2026-11-05 · Last commit on main: ab785fe Merge pull request #7 (parsing: project sections, custom sections).
+Open branches / PRs: none (#3 to #7 are merged; delete the merged `claude/*` branches when convenient).
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -34,31 +33,30 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   `parsing_finished`, `alignment_run`; `source` is `ai`, `rules` or `cached`.
 
 ## Current state
-- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 177/177 on
-  `claude/credits-visible` (172 on the parsing branch, which is cut from main), build OK (2026-11-04). CI was green on #5.
+- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 178/178, build OK, all
+  re-run on `main` at ab785fe (2026-11-05). CI was green on #5, #6 and on #7 after `main` was merged into it.
   Logged-in pages of the dark look were checked by the user on the laptop only in part; not in a browser by me.
-- Open: PR #6 `claude/credits-visible` (see above). Branch `claude/parse-project-sections` (`13ae778`): parser fix, tested on one
-  real CV with the real Claude API; needs a PR and the user's re-upload of the CV to see it.
+- The parsing fix was tested on one real CV with the real Claude API (the user's); the user still has to upload it again to see it.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
 - Credits only come from `python -m app.cli users grant-credits <email> --suggestions 20 --exports 1 --alignments 1`.
 
-## Done this session (2026-11-04)
+## Done this session (2026-11-04 to 11-05)
 - #3 (304db79): token counts in events; rule-based suggestions behind a setting.
 - #4 (47fce78): pricing contract and Week 10 plan for Razorpay (docs only).
 - #5 (f1765e6): credits and tokens (migration 0012, ledger, `GET /api/billing/balance`, `PAYMENT_REQUIRED`), charge on accept,
   ATS lock and teaser, Prices page, frontend switched from Pro to credits; fixed a timing race in the ATS score tests.
-- PR #6 (open): dark navy look (option B score colours), header chip with credits, exports and alignments, "Buy …" button in the
+- #6 (eb7a92a): dark navy look (option B score colours), header chip with credits, exports and alignments, "Buy …" button in the
   payment prompt that opens Prices with that card selected, Prices cards that highlight on hover, Dashboard cards (ring + bars,
   "Update CV" / "New CV"), "Free" tag, a fix so a locked ATS score never says "Every check passes", router v7 flags, setup guide.
-- Parsing fix (branch, no PR): found with the user's own two-column CV. "Key project experience" and "Service delivery leadership"
+- #7 (ab785fe), parsing fix: found with the user's own two-column CV. "Key project experience" and "Service delivery leadership"
   all went into a 4,924-character summary, so Projects was empty and the ATS checks saw no bullets. Now: one project per item
   (name from the item's own words, text as written), career-wide sections as `customSections` (shown under Others with their
   own heading), summary = profile only, project text never dropped. Result on that CV: summary 671 characters, 8 projects, strength
   100%, ATS 85 (content checks). Contract note added. Not compared on other CVs yet.
 
 ## Next steps
-1. Merge PR #6 (CI first); open the PR for `claude/parse-project-sections`; both touch different files.
-   Then test the parsing fix on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section.
+1. Test the parsing fix on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section, and say if a
+   layout still splits badly. The user re-uploads their own CV to check it.
 2. User tests on the laptop: `git checkout main && git pull`, `docker compose restart`, grant credits, check the ATS panel in
    both states (no credits / credits), accept suggestions, the header chip, the Align prompt.
 3. Razorpay (needs the user's account): orders, verify, webhook, `purchases`, receipt email, automatic refund; then the prompt
