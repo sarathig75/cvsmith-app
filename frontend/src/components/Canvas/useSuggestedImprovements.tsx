@@ -38,12 +38,15 @@ export function useSuggestedImprovements({
   apply,
   restore,
   onUsed,
+  resetKey = 0,
 }: {
   draft: CvDraft;
   enabled: boolean;
   apply: (request: SuggestionRequest, text: string, suggestionId: string) => void;
   restore: (request: SuggestionRequest, oldText: string, suggestionId: string) => void;
   onUsed: () => void;
+  /** Changes when the CV is replaced: what was found or applied belonged to the old CV, so start again. */
+  resetKey?: number;
 }): Improvements {
   const [phase, setPhase] = useState<Phase>('idle');
   const [ready, setReady] = useState<Ready[]>([]);
@@ -51,6 +54,15 @@ export function useSuggestedImprovements({
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const started = useRef(false);
+  const lastKey = useRef(resetKey);
+  useEffect(() => {
+    if (lastKey.current === resetKey) return;
+    lastKey.current = resetKey;
+    started.current = false;
+    setPhase('idle');
+    setReady([]);
+    setApplied([]);
+  }, [resetKey]);
 
   const look = useCallback(async () => {
     setPhase('looking');
@@ -75,7 +87,7 @@ export function useSuggestedImprovements({
       started.current = true;
       void look();
     }
-  }, [enabled, look]);
+  }, [enabled, look, resetKey]); // after a reset (declared above) the look starts again
 
   const accept = async () => {
     setPhase('applying');

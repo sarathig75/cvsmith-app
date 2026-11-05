@@ -249,6 +249,7 @@ export function CanvasPage() {
     // Re-load (and save) only once the new CV is in place; if the upload fails, the saved CV
     // is restored again.
     restored.current = false;
+    setCvVersion((n) => n + 1);
     setLoad('loading');
     await uploadPendingFile();
   };
@@ -263,10 +264,14 @@ export function CanvasPage() {
 
   // --- Fixes offered by the ATS score panel (docs/API_CONTRACT.md, "ATS score panel") -------------------------
   const [fixNotice, setFixNotice] = useState<ReactNode>(null);
+  const [cvVersion, setCvVersion] = useState(0); // counts CV replacements, so suggestions found for the old CV go
   // "Accept N suggested improvements": written once when the panel opens, for users with credits; charged on accept.
   const improvements = useSuggestedImprovements({
     draft,
-    enabled: load === 'ok' && !!balance?.details_unlocked,
+    // not while a new CV is still being read: its text is not all there yet
+    enabled:
+      load === 'ok' && !!balance?.details_unlocked && cv?.parsing_status !== 'pending' && cv?.parsing_status !== 'in_progress',
+    resetKey: cvVersion,
     apply: acceptSuggestion,
     restore: restoreSuggestion,
     onUsed: refreshBalance,
