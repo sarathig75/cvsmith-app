@@ -10,6 +10,7 @@ _IRREGULAR_FORMS = {
     "drove": ("drive", "drives", "driving"), "grew": ("grow", "grows", "growing"),
     "cut": ("cuts", "cutting"), "forecast": ("forecasts", "forecasting"),
     "oversaw": ("oversee", "oversees", "overseeing"), "wrote": ("write", "writes", "writing"),
+    "setup": ("setups", "setuping"),
 }
 
 
@@ -58,8 +59,12 @@ def opening_word(bullet: str) -> str:
     m = _LABEL.match(text)
     # A label is short (at most 12 words) and is not itself a sentence that ends the bullet.
     if m and len(text[: m.end()].split()) <= 12:
-        return first_word(text[m.end():])
-    return first_word(text)
+        text = text[m.end():]
+    word = first_word(text)
+    # "Set up the factory model ..." is the verb "setup", written as two words.
+    if word == "set" and re.match(r"(?i)\W*set\s+up\b", text):
+        return "setup"
+    return word
 
 
 def is_strong_verb(word: str) -> bool:

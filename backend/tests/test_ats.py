@@ -202,6 +202,14 @@ def test_a_bullet_that_opens_with_a_label_is_judged_by_the_verb_after_it():
     assert tx.opening_word("") == ""
 
 
+def test_setup_and_progressed_are_action_verbs_and_set_up_counts_as_setup():
+    assert tx.is_strong_verb("setup") and tx.is_strong_verb("progressed") and tx.is_strong_verb("progressing")
+    assert tx.opening_word("Set up and scaled the factory delivery model") == "setup"
+    assert tx.opening_word("SharePoint Factory Model (AkzoNobel): Set up the model for migrations") == "setup"
+    assert tx.opening_word("Set of tools for the team") == "set"  # not the verb
+    assert tx.is_strong_verb(tx.opening_word("Progressed from engineer to program leadership roles"))
+
+
 def test_label_style_bullets_do_not_count_against_the_verb_check():
     desc = "\n".join([
         "• eCommerce Modernization (US): Led a strategic migration for a retailer, cutting cost by 20%.",
