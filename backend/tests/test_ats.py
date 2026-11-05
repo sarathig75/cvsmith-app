@@ -197,7 +197,8 @@ def test_cv_strength_points_and_next_step():
     assert full["percent"] == 100 and full["next_step"] is None
     part = dashboard_service.cv_strength(cv_content())
     assert part["percent"] == 80 and part["next_step"]["section"] in ("projects", "others")
-    assert part["next_step"]["points"] == 10 and part["next_step"]["text"].endswith("to reach 90%.")
+    assert part["next_step"]["points"] == 10
+    assert part["next_step"]["text"] in ("Add a project.", "Add a certification, language or award.")
     assert dashboard_service.cv_strength(None)["percent"] == 0
 
 
@@ -254,11 +255,33 @@ def test_an_email_in_the_cv_is_never_replaced_by_the_account_email():
     assert contact["points"] == 15 and "email" not in contact["advice"]  # only the headline is missing
 
 
+def test_every_missing_contact_part_is_its_own_issue_with_its_points_and_a_canvas_target():
+    out = _strength(personal={"name": "Jane", "email": "", "headline": "", "phone": ""})
+    issues = out["contact"]["issues"]
+    assert [(i["label"], i["points"], i["target"]) for i in issues] == [
+        ("Email", 5, "personal"), ("Phone number", 5, "personal"), ("Headline", 5, "personal")]
+    assert issues[1]["advice"] == "Add your phone number."
+    assert _strength()["contact"]["issues"] == []  # a complete area lists nothing
+
+
+def test_other_areas_list_what_they_would_add_and_where_to_fix_it():
+    out = _strength(skills=["Python", "SQL", "Go"], experience=[{"title": "T", "company": "C", "start": "", "end": ""}])
+    assert out["skills"]["issues"] == [{"label": "At least 5 skills", "points": 4,
+                                        "advice": "Add 2 more skills (at least 5).", "target": "skills"}]
+    assert out["experience"]["issues"] == [{"label": "Role details", "points": 20,
+                                            "advice": "Add the start and end dates to your role as T at C.",
+                                            "target": "experience"}]
+    assert out["projects"]["issues"] == [{"label": "A project", "points": 10, "advice": "Add a project.",
+                                          "target": "projects"}]
+
+
 def test_the_next_step_uses_the_specific_advice():
     out = dashboard_service.cv_strength(cv_content(
         experience=[{"title": "T", "company": "C", "start": "", "end": ""}]))
     assert out["next_step"]["section"] == "experience"
-    assert out["next_step"]["text"] == "Add the start and end dates to your role as T at C to reach 80%."
+    assert out["next_step"]["text"] == "Add the start and end dates to your role as T at C."
+    assert out["next_step"]["points"] == 20 and out["next_step"]["section"] == "experience"
+    assert out["next_step"]["target"] == "experience"
 
 
 # --- API ---------------------------------------------------------------------------------------

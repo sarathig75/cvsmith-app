@@ -7,7 +7,8 @@ import { getDashboard } from '../../services/dashboardService';
 import { useAuthStore } from '../../store/authStore';
 import type { Dashboard } from '../../types';
 import { Button } from '../Common/Button';
-import { AreaBars } from '../Common/AreaBars';
+import { StrengthAreas } from '../Common/StrengthAreas';
+import { GO_LABELS, atsTarget, canvasAt } from '../../utils/goTargets';
 import { ScoreGroups } from '../Common/ScoreGroups';
 import { ScoreRing } from '../Common/ScoreRing';
 import { Spinner } from '../Common/Spinner';
@@ -19,21 +20,28 @@ const tagClass = 'whitespace-nowrap rounded-full bg-brand-light px-2 py-0.5 text
 const cardClass = 'flex flex-col gap-2 rounded-md border border-slate-200 bg-white p-5';
 const linkCard = `${cardClass} hover:border-brand hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand`;
 
-function CardLink({ to, title, children }: { to: string; title: string; children: ReactNode }) {
+/** A card whose title opens the Canvas; the content may hold its own buttons (a link cannot contain them). */
+function CardPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Link to={to} className={linkCard}>
-      <span className="flex justify-between text-sm text-slate-600">
+    <section aria-label={title} className={`${cardClass} hover:border-brand`}>
+      <Link to="/canvas" className="flex justify-between text-sm text-slate-600 hover:text-slate-900">
         {title}
         <span aria-hidden="true">›</span>
-      </span>
+      </Link>
       {children}
-    </Link>
+    </section>
   );
 }
 
 /** Home for logged-in users: CV strength, ATS format score, the Canvas and the downloads. */
 export function DashboardPage() {
   const navigate = useNavigate();
+  /** A button that opens the Canvas at the section where an issue is fixed. */
+  const goButton = (target: string, label?: string) => (
+    <Button size="sm" variant="secondary" onClick={() => navigate(canvasAt(target))}>
+      {label ?? GO_LABELS[target] ?? 'Go to the Canvas'}
+    </Button>
+  );
   const user = useAuthStore((s) => s.user);
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState('');
@@ -129,36 +137,35 @@ export function DashboardPage() {
       {data?.state === 'ready' && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {data.cv_strength && (
-            <CardLink to="/canvas" title="CV strength">
+            <CardPanel title="CV strength">
               <ScoreRing score={data.cv_strength.percent} size={110} label="CV strength" />
               {data.cv_strength.sections.some((x) => !x.complete) ? (
-                <AreaBars
-                  ariaPrefix="CV strength:"
-                  areas={data.cv_strength.sections
-                    .filter((x) => !x.complete)
-                    .map((x) => ({
-                      key: x.key,
-                      label: x.label,
-                      percent: x.max > 0 ? (x.points / x.max) * 100 : 0,
-                      note: `${x.points}/${x.max}`,
-                      hint: x.advice,
-                    }))}
-                />
+                <StrengthAreas sections={data.cv_strength.sections} renderGo={(target) => goButton(target)} />
               ) : (
                 <p className="text-sm text-slate-800">Every section is filled in.</p>
               )}
               {data.cv_strength.next_step && (
-                <p className="text-sm text-slate-800">Next step: {data.cv_strength.next_step.text}</p>
+                <p className="text-sm text-slate-800">
+                  <strong>Recommended next step:</strong> {data.cv_strength.next_step.text} (+{data.cv_strength.next_step.points})
+                </p>
               )}
               <p className="text-xs text-slate-600">Complete CVs are easier for recruiters to read and search.</p>
-            </CardLink>
+            </CardPanel>
           )}
-          <CardLink to="/canvas" title="ATS format score">
+          <CardPanel title="ATS format score">
             {data.ats ? (
               <>
                 <ScoreRing score={data.ats.score} size={110} label="ATS format score" />
                 {/* With credits the checks are sent: list them, since this card cannot open anything. */}
-                <ScoreGroups score={data.ats} interactive={false} expandAll={!data.ats.details_locked} />
+                <ScoreGroups
+                  score={data.ats}
+                  interactive={false}
+                  expandAll={!data.ats.details_locked}
+                  renderFix={(c) => {
+                    const target = atsTarget(c);
+                    return target ? goButton(target, GO_LABELS[target]) : null;
+                  }}
+                />
                 <p className="text-sm text-slate-800">
                   {data.ats.details_locked && data.ats.teaser
                     ? data.ats.teaser.issues > 0
@@ -177,7 +184,7 @@ export function DashboardPage() {
             ) : (
               <p className="text-sm text-slate-700">We couldn't work out your score just now. Please refresh in a moment.</p>
             )}
-          </CardLink>
+          </CardPanel>
           <div className={cardClass}>
             <div className="text-sm text-slate-600">Update existing CV or start afresh</div>
             <p className="text-sm text-slate-800">Make changes to your CV in canvas or start from scratch with a new CV.</p>

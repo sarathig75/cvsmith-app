@@ -154,8 +154,12 @@ export type AtsPair = { before: AtsScore | null; after: AtsScore | null };
 
 export type CvStrength = {
   percent: number;
-  sections: { key: string; label: string; points: number; max: number; complete: boolean; advice?: string | null }[];
-  next_step: { section: string; text: string; points: number } | null;
+  sections: {
+    key: string; label: string; points: number; max: number; complete: boolean; advice?: string | null;
+    /** One entry per thing that still costs points: what it adds, what to change, where it is fixed. */
+    issues?: { label: string; points: number; advice: string; target: string }[];
+  }[];
+  next_step: { section: string; text: string; points: number; target?: string | null } | null;
 };
 export type Dashboard = {
   state: 'no_cv' | 'parsing' | 'ready' | 'needs_details';

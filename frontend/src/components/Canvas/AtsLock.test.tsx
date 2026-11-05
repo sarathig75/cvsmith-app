@@ -49,9 +49,24 @@ function open() {
   return calls;
 }
 
+/** The panel starts closed: one line with the score and the number of issues; one click opens it. */
+const openPanel = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: /^ATS score/ }, { timeout: 4000 }));
+};
+
 describe('ATS score without credits', () => {
+  it('starts closed with the score and the issue count on one line, which a user without credits can see', async () => {
+    open();
+    await screen.findByTestId('ats-after', undefined, { timeout: 4000 }); // the score has loaded
+    const line = screen.getByRole('button', { name: /^ATS score/ });
+    expect(line).toHaveTextContent('ATS score 58/100');
+    expect(line).toHaveTextContent('6 issues to fix');
+    expect(screen.queryByTestId('ats-teaser')).not.toBeInTheDocument();
+  });
+
   it('shows the score and the bars, the teaser, and nothing that names a check', async () => {
     const calls = open();
+    await openPanel();
     const teaser = await screen.findByTestId('ats-teaser', undefined, { timeout: 4000 });
     expect(within(teaser).getByText(/6 issues found\. Fixing them can add up to/)).toHaveTextContent('+14');
     expect(within(teaser).getByText(/Biggest fix · Writing/)).toBeInTheDocument();
@@ -69,6 +84,7 @@ describe('ATS score without credits', () => {
 
   it('links to the prices', async () => {
     open();
+    await openPanel();
     const teaser = await screen.findByTestId('ats-teaser', undefined, { timeout: 4000 });
     await userEvent.setup().click(within(teaser).getByRole('link', { name: 'Get 20 credits · Rs. 149 + GST' }));
     expect(await screen.findByRole('heading', { name: 'Pricing page' })).toBeInTheDocument();
@@ -77,6 +93,7 @@ describe('ATS score without credits', () => {
   it('keeps the date fix free: it changes the dates and offers Undo', async () => {
     open();
     const user = userEvent.setup();
+    await openPanel();
     const teaser = await screen.findByTestId('ats-teaser', undefined, { timeout: 4000 });
     expect(within(teaser).getByText('Free fix')).toBeInTheDocument();
     await user.click(within(teaser).getByRole('button', { name: 'Show years only on every date' }));

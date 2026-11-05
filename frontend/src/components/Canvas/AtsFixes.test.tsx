@@ -67,6 +67,10 @@ function open() {
   return calls;
 }
 
+/** The panel starts closed: one click on its line opens it. */
+const openPanel = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: /^ATS score/ }, { timeout: 4000 }));
+
 const saved = (calls: { method: string; data: unknown }[]) =>
   calls.filter((c) => c.method === 'patch').map((c) => c.data as { content: { experience: { start: string; end: string; yearOnly: string }[] } });
 
@@ -75,9 +79,12 @@ beforeEach(() => {
 });
 
 describe('Fixes offered by the ATS score panel', () => {
+  // (every test waits for the score line before opening the panel)
+
   it('"Fix all" shows every date as the year only, saves it, and can be undone', async () => {
     const calls = open();
     const user = userEvent.setup();
+    await openPanel(user);
     await user.click(await screen.findByRole('button', { name: 'Fix all' }, { timeout: 4000 }));
     expect(await screen.findByText(/Every date now shows the year only\./)).toBeInTheDocument();
     await vi.waitFor(() => expect(saved(calls).at(-1)?.content.experience[0]).toMatchObject({ start: '2019', end: '2021', yearOnly: 'true' }), {
@@ -93,7 +100,7 @@ describe('Fixes offered by the ATS score panel', () => {
   it('the date issue has its own button that does the same', async () => {
     const calls = open();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: '2 issues to fix in Searchability' }, { timeout: 4000 }));
+    await openPanel(user);
     await user.click(screen.getByRole('button', { name: 'Show years only on every date' }));
     await vi.waitFor(() => expect(saved(calls).at(-1)?.content.experience[0].start).toBe('2019'), { timeout: 4000 });
   });
@@ -101,7 +108,7 @@ describe('Fixes offered by the ATS score panel', () => {
   it('a contact issue jumps to the contact details and focuses the first empty field', async () => {
     open();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: '2 issues to fix in Searchability' }, { timeout: 4000 }));
+    await openPanel(user);
     await user.click(screen.getByRole('button', { name: 'Go to contact details' }));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     expect(document.activeElement).toHaveValue('');
@@ -111,7 +118,7 @@ describe('Fixes offered by the ATS score panel', () => {
   it('numbers can only come from the user: the button jumps to work experience, nothing is changed', async () => {
     const calls = open();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: '2 issues to fix in Writing' }, { timeout: 4000 }));
+    await openPanel(user);
     await user.click(screen.getByRole('button', { name: 'Go to work experience' }));
     expect(document.activeElement?.closest('[data-preview-target="experience"]')).not.toBeNull();
     expect(saved(calls)).toHaveLength(0);
@@ -120,7 +127,7 @@ describe('Fixes offered by the ATS score panel', () => {
   it('the wording issue offers the suggestions already written; accepting one per job takes a credit each', async () => {
     const calls = open();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: '2 issues to fix in Writing' }, { timeout: 4000 }));
+    await openPanel(user);
     const accept = await screen.findByRole('button', { name: 'Accept 2 suggested improvements' }, { timeout: 4000 });
     // written when the panel opened, nothing charged yet
     expect(calls.filter((c) => c.method === 'post' && c.url === '/api/suggestions')).toHaveLength(2);

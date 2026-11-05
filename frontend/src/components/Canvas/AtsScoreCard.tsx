@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getAtsScores } from '../../services/dashboardService';
 import type { AtsCheck, AtsPair, AtsScore } from '../../types';
@@ -14,9 +14,10 @@ export const RESCORE_DELAY_MS = 1500;
 export const AUTOMATIC_FIXES = ['dates_format'];
 
 /**
- * The ATS score panel on the Canvas: a ring with the score, "Fix all" (automatic fixes) and the improvements slot,
- * then one bar per group of checks. Without credits the list of checks is not sent: a teaser and the free date fix
- * take its place. `savedCount` goes up each time the canvas finishes saving: the score is then
+ * The ATS score panel on the Canvas. Closed it is one line ("ATS score 72/100 · 4 issues to fix"); open it shows the
+ * ring, "Fix all" (automatic fixes) and the improvements slot, then one bar per group with its failing checks listed
+ * (as on the Dashboard), the recommended first fix and "Check again". Without credits the list of checks is not sent:
+ * a teaser and the free date fix take its place. `savedCount` goes up each time the canvas finishes saving: the score is then
  * worked out again a moment later, so it follows the user's edits. `flush` saves pending edits first when "Check
  * again" is clicked. `renderFix` gives the button for a failing check; `onFixAll` applies the automatic fixes.
  */
@@ -39,6 +40,9 @@ export function AtsScoreCard({
   /** A message under the buttons (what "Fix all" did, with its Undo). */
   notice?: ReactNode;
 }) {
+  // Always closed on load; it stays as the user leaves it while they use the fix buttons.
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   const [pair, setPair] = useState<AtsPair | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
   // A slow answer to an older request never replaces a newer one.
@@ -80,53 +84,91 @@ export function AtsScoreCard({
   const checks = Array.isArray(after?.checks) ? after.checks : [];
   const locked = !!after?.details_locked;
   const canFixAll = !locked && !!onFixAll && checks.some((c) => c.fix && c.fix_kind && AUTOMATIC_FIXES.includes(c.fix_kind));
+  const issues = (after?.groups ?? []).reduce((n, g) => n + g.issues, 0);
+  const summary = after
+    ? issues > 0
+      ? `· ${issues} issue${issues === 1 ? '' : 's'} to fix`
+      : '· every check passes'
+    : state === 'loading'
+      ? '· checking…'
+      : '';
   return (
-    <section aria-label="ATS score" className="flex flex-col gap-4 rounded-md border border-slate-200 bg-white p-5 md:p-6">
-      <h2 className="text-center text-xl font-semibold">ATS score</h2>
-      {after ? (
-        <ScoreRing score={after.score} testId="ats-after" label="ATS score" />
-      ) : (
-        <div className="py-12 text-center text-slate-500" data-testid="ats-after-pending">
-          {state === 'loading' ? '…' : '–'}
-        </div>
-      )}
-      {before !== null && after && (
-        <p className="text-center text-sm text-slate-600">
-          Before your edits: <strong data-testid="ats-before">{before}</strong>
-        </p>
-      )}
-      {(canFixAll || improveSlot) && (
-        <div className="flex flex-col gap-2">
-          {canFixAll && (
-            <Button variant="secondary" onClick={onFixAll} fullWidth>
-              Fix all
-            </Button>
+    <section aria-label="ATS score" className="flex flex-col">
+      {/* One line until the user opens it: the score and how many issues there are. */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className={`flex w-full items-center gap-2.5 border border-slate-200 bg-white px-4 py-3 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+          open ? 'rounded-t-md border-b-transparent' : 'rounded-md'
+        }`}
+      >
+        <strong className="text-base font-semibold">
+          ATS score{' '}
+          {after ? (
+            <>
+              <span data-testid="ats-after">{after.score}</span>
+              <small className="text-sm font-medium text-slate-600">/100</small>
+            </>
+          ) : (
+            <span data-testid="ats-after-pending" className="text-slate-500">
+              {state === 'loading' ? '…' : '–'}
+            </span>
           )}
-          {improveSlot}
+        </strong>
+        <span className="flex-1 text-sm text-slate-600">{summary}</span>
+        <span aria-hidden="true" className="text-base text-brand">
+          {open ? '⌃' : '⌄'}
+        </span>
+      </button>
+      {open && (
+        <div id={panelId} className="flex flex-col gap-4 rounded-b-md border border-slate-200 bg-white p-5 md:p-6">
+          {after && <ScoreRing score={after.score} size={110} label="ATS score" />}
+          {before !== null && after && (
+            <p className="text-center text-sm text-slate-600">
+              Before your edits: <strong data-testid="ats-before">{before}</strong>
+            </p>
+          )}
+          {(canFixAll || improveSlot) && (
+            <div className="flex flex-col gap-2">
+              {canFixAll && (
+                <Button variant="secondary" onClick={onFixAll} fullWidth>
+                  Fix all
+                </Button>
+              )}
+              {improveSlot}
+            </div>
+          )}
+          {notice}
+          {after && <ScoreGroups score={after} expandAll={!locked} renderFix={renderFix} />}
+          {locked && after?.teaser && <AtsTeaser teaser={after.teaser} onFreeFix={onFixAll} />}
+          {!locked && after?.first_fix && (
+            <p className="border-t border-slate-200 pt-3 text-sm text-slate-800">
+              <strong>Recommended first fix:</strong> {after.first_fix.text} (+{after.first_fix.points})
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={checkAgain}
+              disabled={state === 'loading'}
+              className="text-sm font-medium text-brand hover:underline disabled:opacity-40"
+            >
+              {state === 'loading' ? 'Checking…' : 'Check again'}
+            </button>
+          </div>
+          {state === 'failed' && (
+            <p role="status" className="text-sm text-warning-text">
+              We couldn&apos;t work out your score just now. Try again in a moment.
+            </p>
+          )}
+          <p className="text-xs leading-relaxed text-slate-600">
+            How well your CV is written for applicant tracking systems. It is our own checklist, not a promise about any employer&apos;s
+            system. Checks that do not apply to your file are left out.
+          </p>
         </div>
       )}
-      {notice}
-      {after && <ScoreGroups score={after} renderFix={renderFix} />}
-      {locked && after?.teaser && <AtsTeaser teaser={after.teaser} onFreeFix={onFixAll} />}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={checkAgain}
-          disabled={state === 'loading'}
-          className="text-sm font-medium text-brand hover:underline disabled:opacity-40"
-        >
-          {state === 'loading' ? 'Checking…' : 'Check again'}
-        </button>
-      </div>
-      {state === 'failed' && (
-        <p role="status" className="text-sm text-warning-text">
-          We couldn&apos;t work out your score just now. Try again in a moment.
-        </p>
-      )}
-      <p className="text-xs leading-relaxed text-slate-600">
-        How well your CV is written for applicant tracking systems. It is our own checklist, not a promise about any employer&apos;s
-        system. Checks that do not apply to your file are left out.
-      </p>
     </section>
   );
 }

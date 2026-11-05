@@ -9,6 +9,9 @@ import { bandColor } from './ScoreRing';
  * button. With `interactive` off (a card that is itself a link) the count is plain text; with `expandAll` every group's
  * failing checks are listed under its bar, so a card that cannot open anything still says what to fix.
  */
+/** Points a failing check would add: what it is worth minus what it has earned. */
+export const gain = (c: AtsCheck) => Math.max(Math.round(c.max - c.points), 0);
+
 export function ScoreGroups({
   score,
   interactive = true,
@@ -24,7 +27,7 @@ export function ScoreGroups({
   const [open, setOpen] = useState<string[]>([]);
   const groups = Array.isArray(score.groups) ? score.groups : [];
   // Without credits the list of checks is not sent: the count is plain text and there is nothing to open.
-  const openable = interactive && !score.details_locked;
+  const openable = interactive && !score.details_locked && !expandAll;
   if (groups.length === 0) return null;
   const toggle = (key: string) => setOpen((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]));
   return (
@@ -77,8 +80,8 @@ export function ScoreGroups({
                 {failing.map((c) => (
                   <li key={c.id} className="text-xs text-slate-700">
                     <div className="flex items-baseline gap-2">
-                      <span className="w-10 shrink-0 font-semibold text-warning-text" aria-label={`${c.points} of ${c.max} points`}>
-                        {c.points}/{c.max}
+                      <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${gain(c)} points to gain`}>
+                        +{gain(c)}
                       </span>
                       <span className="font-medium text-slate-800">{c.label}</span>
                     </div>

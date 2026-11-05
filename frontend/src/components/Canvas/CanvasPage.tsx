@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile, uploadPendingFile } from '../../utils/postAuth';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { onSessionEnd, parseApiError } from '../../services/api';
 import { clearUnsavedDraft, keepUnsavedDraft, takeUnsavedDraft } from '../../utils/unsavedDraft';
@@ -279,6 +279,16 @@ export function CanvasPage() {
     const fields = Array.from(group.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox]), textarea'));
     (fields.find((f) => f.value === '') ?? fields[0])?.focus({ preventScroll: true });
   };
+  // /canvas?go=skills (from a "Go to" button on the Dashboard): open at that section once the CV has loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const goTo = searchParams.get('go');
+  useEffect(() => {
+    if (!goTo || load !== 'ok') return;
+    // Drop the query first (so a reload or Back does not jump again); the timer is not cancelled by that change.
+    setSearchParams({}, { replace: true });
+    setTimeout(() => focusSection(goTo as PreviewTarget), 100); // after the sections are on screen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goTo, load]);
   const applyDateFix = (): boolean => {
     const { draft: next, undo, changed } = yearOnlyDates(draft);
     if (!changed) return false;
