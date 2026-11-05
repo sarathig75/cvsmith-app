@@ -69,3 +69,28 @@ def test_an_already_good_rewrite_costs_one_call():
     better = TEXT.replace("Delivered", "Built", 1)
     w = FakeWriter(suggested=better, changed=True)
     assert write_checked(w, "experience", TEXT, {}) == better and len(w.calls) == 1
+
+
+def test_the_writer_is_told_which_bullets_are_outside_15_to_30_words():
+    long = "• " + " ".join(["word"] * 35)
+    text = "\n".join([long, "• Led a team", f"• {LONG_BULLET}"])
+    note = q.length_note(text)
+    assert "bullet 1 has 35" in note and "bullet 2 has 3" in note and "bullet 3" not in note
+    assert q.length_note(TEXT) == ""
+    assert q.context_for(text, "experience", None)["length_note"] == note
+
+
+def test_a_bullet_over_30_words_may_be_split_in_two_but_nothing_else_adds_bullets():
+    long = "• " + " ".join(["word"] * 40)
+    old = f"{long}\n• {LONG_BULLET}"
+    halves = "\n".join(["• " + " ".join(["word"] * 20)] * 2 + [f"• {LONG_BULLET}"])
+    assert q.problems(old, halves, "experience", Counter()) == []
+    assert not q.worse(old, halves, "experience")
+    four = halves + "\n• " + " ".join(["word"] * 20)
+    assert q.worse(old, four, "experience")
+
+
+def test_a_better_but_still_short_rewrite_is_asked_again():
+    old = "\n".join(["• Led it", "• Ran it", "• Built it", f"• {LONG_BULLET}"])
+    better = "\n".join(["• Led it and ran it", "• Built it", "• Built it again", f"• {LONG_BULLET}"])
+    assert any("under 15 words" in n for n in q.problems(old, better, "experience", Counter()))

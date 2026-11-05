@@ -36,9 +36,11 @@ TASK = """You improve one field of a CV, following the house style above.
 - Keep the field's layout: if it has bullet points, return bullet points, one per line,
   each starting with "• ". The job title and employer, if given, are context only: do not
   repeat them in the text.
-- Bullets of a job or project: keep every bullet between 15 and 30 words (rule 16). Never split a bullet into
-  parts shorter than 15 words, and never turn n bullets into more than n: the same number or fewer. Join a bullet
-  under 15 words with a related one from the same description, using only the facts already there. Keep the
+- Bullets of a job or project: keep every bullet between 15 and 30 words (rule 16). When
+  <bullet_lengths> lists bullets, fix every one: tighten a bullet over 30 words or split it into two of at least 15
+  words, and join a bullet under 15 words with a related one from the same description (or write it out in full),
+  using only the facts already there. Never split a bullet into parts shorter than 15 words, and never make more
+  bullets than the description had, except two from one bullet over 30 words. Keep the
   numbers in the bullets that have them. No verb may open more than four bullets in the whole CV: follow the
   limits under <verb_limits> when they are given.
 - Only suggest a rewrite that materially improves the text: clearer structure, stronger
@@ -108,6 +110,8 @@ class ClaudeSuggestionWriter:
             lines.append(f"<cv_facts>\n{context['cv_facts']}\n</cv_facts>")
         if context.get("verb_note"):
             lines.append(context["verb_note"])
+        if context.get("length_note"):
+            lines.append(context["length_note"])
         if context.get("retry_note"):
             lines.append(context["retry_note"])
         lines.append(f"<text>\n{text}\n</text>")

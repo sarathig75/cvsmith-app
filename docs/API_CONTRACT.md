@@ -587,7 +587,12 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   is named to the AI in one more request. If the second answer still loses details, adds bullets or has a lower
   share of 15 to 30 word bullets than the text, nothing is offered (`changed: false`, nothing charged). At most one
   extra AI call.
-- On that CV: 65 to 77, all four writing checks passing, twice with the real API.
+- Added 2026-11-05 (found on a second CV: 7 of 14 bullets in range after accepting): the writer is told which bullets
+  of the description are under 15 or over 30 words (`<bullet_lengths>`, numbers only). A bullet over 30 words may be
+  split in two, so a description may have one more bullet per such bullet (short ones are joined, so the CV does not
+  gain bullets). A rewrite is asked again whenever fewer than 80% of its bullets are in range, even if better than
+  before; it is still offered when better than the original.
+- On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)
 

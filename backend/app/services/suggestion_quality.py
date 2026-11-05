@@ -24,6 +24,29 @@ def _share_in_range(bullets: List[str]) -> float:
     return sum(1 for b in bullets if MIN_WORDS <= tx.word_count(b) <= MAX_WORDS) / len(bullets)
 
 
+def allowed_bullets(old: List[str]) -> int:
+    """A description may keep its bullet count, plus one for each bullet over 30 words (that one may be split in two).
+    Short bullets are joined elsewhere, so the CV as a whole does not gain bullets."""
+    return len(old) + sum(1 for b in old if tx.word_count(b) > MAX_WORDS)
+
+
+def length_note(text: str) -> str:
+    """Which bullets of this description are outside 15 to 30 words (numbers only), for the writer. Empty if none."""
+    bullets = bullets_of(text)
+    short = [(i, tx.word_count(b)) for i, b in enumerate(bullets, 1) if tx.word_count(b) < MIN_WORDS]
+    long = [(i, tx.word_count(b)) for i, b in enumerate(bullets, 1) if tx.word_count(b) > MAX_WORDS]
+    if not short and not long:
+        return ""
+    lines = []
+    if long:
+        lines.append("Over %d words (tighten to %d or fewer, or split into two bullets of at least %d words each): %s"
+                     % (MAX_WORDS, MAX_WORDS, MIN_WORDS, ", ".join(f"bullet {i} has {n}" for i, n in long)))
+    if short:
+        lines.append("Under %d words (join with a related bullet from this description, or write out in full from "
+                     "facts already there): %s" % (MIN_WORDS, ", ".join(f"bullet {i} has {n}" for i, n in short)))
+    return "<bullet_lengths>\n" + "\n".join(lines) + "\n</bullet_lengths>"
+
+
 def verbs_elsewhere(text: str, cv_content: Optional[dict]) -> Counter:
     """How often each opening verb is used by the bullets of the rest of the CV (this description left out)."""
     everything = Counter(tx.opening_word(b) for b in facts_mod.from_content(cv_content).bullets)
@@ -48,11 +71,12 @@ def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> L
         return []
     old, new = bullets_of(original), bullets_of(suggested)
     notes: List[str] = []
-    if len(new) > len(old):
+    if len(new) > allowed_bullets(old):
         notes.append(
-            f"You made {len(new)} bullets from {len(old)}. Do not add bullets: keep the same number or fewer.")
-    new_share, old_share = _share_in_range(new), _share_in_range(old)
-    if new_share < GOOD_SHARE and new_share <= old_share:
+            f"You made {len(new)} bullets from {len(old)}. Do not add bullets: keep the same number or fewer "
+            f"(a bullet over {MAX_WORDS} words may be split into two of at least {MIN_WORDS} words).")
+    new_share = _share_in_range(new)
+    if new_share < GOOD_SHARE:
         short = [b for b in new if tx.word_count(b) < MIN_WORDS]
         long = [b for b in new if tx.word_count(b) > MAX_WORDS]
         notes.append(
@@ -75,12 +99,18 @@ def worse(original: str, suggested: str, field: str) -> bool:
     if field not in FIELDS:
         return False
     old, new = bullets_of(original), bullets_of(suggested)
-    return len(new) > len(old) or _share_in_range(new) < _share_in_range(old) - 1e-9
+    return len(new) > allowed_bullets(old) or _share_in_range(new) < _share_in_range(old) - 1e-9
 
 
 def context_for(text: str, field: str, cv_content: Optional[dict]) -> Dict[str, str]:
-    """Extra context for the writer: the verb limits (job and project descriptions only)."""
+    """Extra context for the writer: verb limits and bullets outside 15 to 30 words (jobs and projects only)."""
     if field not in FIELDS:
         return {}
+    context = {}
     note = verb_note(verbs_elsewhere(text, cv_content))
-    return {"verb_note": note} if note else {}
+    if note:
+        context["verb_note"] = note
+    lengths = length_note(text)
+    if lengths:
+        context["length_note"] = lengths
+    return context

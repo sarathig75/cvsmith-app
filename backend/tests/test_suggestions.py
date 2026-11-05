@@ -75,7 +75,9 @@ def test_nothing_is_charged_until_the_suggestion_is_accepted(client, auth, write
     assert body["original"] == SUMMARY and body["suggested"] == "• Led a sales team of 12"
     assert body["changed"] is True and body["status"] == "pending"
     # the fixed reply is one short bullet, so the writer is asked a second time (for 15 to 30 word bullets)
-    assert writer.calls[0] == ("experience", SUMMARY, {"title": "Sales Lead", "company": "Acme"})
+    first = writer.calls[0]
+    assert first[:2] == ("experience", SUMMARY) and first[2]["title"] == "Sales Lead"
+    assert "bullet 1 has" in first[2]["length_note"]  # the writer is told which bullet is short
     assert "15 to 30 words" in writer.calls[1][2]["retry_note"]
     assert quota(client, h)["free_suggestion_left"] == 1  # written, not accepted: still free
     assert accept(client, h, body["id"]).status_code == 200
