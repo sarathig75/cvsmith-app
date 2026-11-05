@@ -190,6 +190,30 @@ def test_unreadable_file_has_no_layout():
     assert layout.from_pdf(b"%PDF-1.4 garbage") is None
 
 
+# --- bullets that open with a label -------------------------------------------------------------
+
+def test_a_bullet_that_opens_with_a_label_is_judged_by_the_verb_after_it():
+    assert tx.opening_word("Nissan Dealer Portal: Delivered an enterprise portal") == "delivered"
+    assert tx.opening_word("Network Rail (UK): Managed multiple programs") == "managed"
+    assert tx.opening_word(
+        "Retail Payments & Regulatory Transformation (UK): Led platform delivery") == "led"
+    assert tx.opening_word("Led a team of 5") == "led"            # no label: the first word, as before
+    assert tx.opening_word("Cloud migration for the bank") == "cloud"  # a real non-verb start still counts against it
+    assert tx.opening_word("") == ""
+
+
+def test_label_style_bullets_do_not_count_against_the_verb_check():
+    desc = "\n".join([
+        "• eCommerce Modernization (US): Led a strategic migration for a retailer, cutting cost by 20%.",
+        "• Retail Payments (UK): Delivered a platform for regulated payments across three regions.",
+        "• Cloud Platform (EMEA): Directed migrations of content platforms for global media clients.",
+    ])
+    role = {"title": "Director", "company": "Z", "start": "2018-01", "end": "", "current": "true", "description": desc}
+    content = cv_content(experience=[role])
+    res = score.score_mode_a(facts_mod.from_content(content), None)
+    assert check(res, "A6")["passed"]
+
+
 # --- CV strength -------------------------------------------------------------------------------
 
 def test_cv_strength_points_and_next_step():

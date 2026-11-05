@@ -23,6 +23,10 @@ documented, coached, onboarded, collaborated, engineered, produced, processed, t
 configured, reconciled, assessed, identified, saved. House-style rule 15 lists the same verbs (a test keeps them
 in sync).
 
+A bullet written as "Project name (client): Led the migration ..." is judged by the verb after the label (the first word
+after a leading "Label:" of at most 12 words), not by the label's first word (added 2026-11-05, found on a real CV
+whose every bullet opened with a project name).
+
 Not on the list (weak or filler): responsible, assisted, helped, supported, worked, involved,
 participated, handled, contributed, familiar, various.
 

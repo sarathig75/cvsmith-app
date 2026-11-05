@@ -157,7 +157,7 @@ def _a6(f: Facts, layout, today):
     bullets = f.bullets
     if not bullets:
         return 0.0, "Add bullets to your job descriptions, each starting with an action verb."
-    words = [tx.first_word(b) for b in bullets]
+    words = [tx.opening_word(b) for b in bullets]
     strong = sum(1 for w in words if tx.is_strong_verb(w))
     share = _pct(strong, len(bullets))
     frac = 1.0 if share >= 0.8 else 5 / 11 if share >= 0.5 else 0.0
@@ -213,7 +213,7 @@ def _a9(f: Facts, layout, today):
 
 
 def _a10(f: Facts, layout, today):
-    words = [tx.first_word(b) for b in f.bullets]
+    words = [tx.opening_word(b) for b in f.bullets]
     if not words:
         return 0.0, "Add bullets to your job descriptions."
     top = Counter(w for w in words if w).most_common(1)
@@ -408,7 +408,7 @@ def _assemble(results: Dict[str, Result], maxima: Dict[str, int], mode: str) -> 
 
 def _record_verbs(f: Facts, unmatched: List[Tuple[str, str]]) -> None:
     for b in f.bullets:
-        w = tx.first_word(b)
+        w = tx.opening_word(b)
         if tx.looks_like_unlisted_verb(w):
             unmatched.append(("verb", w))
 

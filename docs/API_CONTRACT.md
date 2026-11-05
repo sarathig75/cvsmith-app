@@ -573,6 +573,15 @@ Cadence: `unmatched report` weekly, `suggestions report` monthly.
   numbers 50/50, no first person 50/50, summary not longer 48/50, expected change 44/50.
   28 of 50 results were changes (22 before the fix). Only 2 of the 28 were trivial edits.
 
+## Suggestion guard: lost details (added 2026-11-05)
+
+A suggestion must never lose what the text said (house-style rule 11). After the AI answers, a rewrite is refused when
+half or more of the original's numbers are gone (at least two), or a third or more of its names (capitalised words that
+do not open a sentence or bullet; at least two), or a job or project description is under 60% of its length. The AI is
+then asked once more with a note to return the complete text. If that also loses details, no suggestion is offered: the
+response is `changed: false`, `status: "unchanged"`, the text as it was, and nothing is charged. Found when a
+suggestion kept only the first line of a four-bullet description.
+
 ## Suggestion guard: missing details (approved 2026-10-28; built after this contract)
 
 A suggestion can name a skill, employer or person that the CV does not contain. It is not rejected.

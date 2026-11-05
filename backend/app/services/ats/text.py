@@ -47,6 +47,21 @@ def first_word(bullet: str) -> str:
     return m.group(0).lower() if m else ""
 
 
+# A bullet written as "Project name (client): Led the migration ..." opens with a label, then the verb.
+_LABEL = re.compile(r"^[^:\n]{2,90}?:\s+(?=[A-Za-z])")
+
+
+def opening_word(bullet: str) -> str:
+    """The word that opens what the bullet says: the first word after a leading "Label:" if it has one, else its
+    first word. "Nissan Dealer Portal: Delivered ..." opens with "delivered", not "nissan"."""
+    text = bullet.strip()
+    m = _LABEL.match(text)
+    # A label is short (at most 12 words) and is not itself a sentence that ends the bullet.
+    if m and len(text[: m.end()].split()) <= 12:
+        return first_word(text[m.end():])
+    return first_word(text)
+
+
 def is_strong_verb(word: str) -> bool:
     return word in _VERB_FORMS
 
