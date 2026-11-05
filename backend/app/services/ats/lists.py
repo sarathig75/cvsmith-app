@@ -21,6 +21,8 @@ ACTION_VERBS = (
     " identified saved"
     # added 2026-11-05 (user approved): "Set up the factory model ..." and "Progressed from ..." were counted as weak
     " progressed setup"
+    # added 2026-11-05 (user approved): "Hosted internal sessions ..." and "Served as ..." were counted as weak
+    " hosted served"
 ).split()
 
 # Weak or filler openers: never strong, and never recorded as unmatched verbs.

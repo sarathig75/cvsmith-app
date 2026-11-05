@@ -677,3 +677,10 @@ def test_preview_is_on_the_scale_of_the_score_shown(client, auth, renderer):
     shown = client.get("/api/ats", headers=auth[0]).json()["after"]["score"]  # also saves the layout
     r = client.post("/api/ats/preview", headers=auth[0], json={"changes": []}).json()
     assert r["score_now"] == shown and r["score_after"] == shown
+
+
+def test_hosted_and_served_are_action_verbs():
+    for word in ("hosted", "hosting", "served", "serving"):
+        assert tx.is_strong_verb(word), word
+    assert tx.is_strong_verb(tx.opening_word("Client: Telstra, Australia - Served as Scrum Master for the team"))
+    assert tx.is_strong_verb(tx.opening_word("Hosted internal Knowledge Management sessions on budgeting"))

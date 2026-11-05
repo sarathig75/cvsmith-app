@@ -23,6 +23,7 @@ documented, coached, onboarded, collaborated, engineered, produced, processed, t
 configured, reconciled, assessed, identified, saved.
 
 Added 2026-11-05 (approved by the user: "Set up the factory model ..." and "Progressed from ..." were counted as weak): progressed, setup. "Set up" written as two words counts as "setup". House-style rule 15 lists the same verbs (a test keeps them
+Added 2026-11-05 (approved by the user: "Hosted internal sessions ..." and "Served as Scrum Master ..." were counted as weak): hosted, served.
 in sync).
 
 A bullet written as "Project name (client): Led the migration ..." is judged by the verb after the label (the first word
