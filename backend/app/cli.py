@@ -4,6 +4,7 @@
     python -m app.cli invites remove a@example.com
     python -m app.cli invites list
     python -m app.cli users grant-credits a@example.com --suggestions 20 --exports 1 --alignments 1
+    python -m app.cli cv bullets a@example.com
     python -m app.cli suggestions report [--weeks 4]
     python -m app.cli unmatched report [--min-count 5]
     python -m app.cli unmatched ignore <kind> "<term>"
@@ -18,7 +19,9 @@ from typing import List, Optional
 from app.database import SessionLocal
 from sqlalchemy import select
 
+from app.models.cv import CV
 from app.models.user import User
+from app.services.ats import facts as facts_mod, text as ats_text
 from app.services import credits_service, invite_service, learning_service
 from app.models.unmatched import UNMATCHED_KINDS
 
@@ -62,6 +65,34 @@ def _grant_credits(email: str, suggestions: int, exports: int, alignments: int) 
     return 0
 
 
+def bullet_report(content: Optional[dict]) -> List[tuple]:
+    """Per job and project: (label, words per bullet, opening verbs). No CV text."""
+    rows = []
+    c = content if isinstance(content, dict) else {}
+    for kind in ("experience", "projects"):
+        for n, entry in enumerate(c.get(kind) or [], 1):
+            bullets = facts_mod.bullets_of(entry.get("description") or "") if isinstance(entry, dict) else []
+            rows.append((f"{kind} {n}", [ats_text.word_count(b) for b in bullets],
+                         [ats_text.opening_word(b) for b in bullets]))
+    return rows
+
+
+def _cv_bullets(email: str) -> int:
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == email.strip().lower()))
+        cv = db.scalar(select(CV).where(CV.user_id == user.id)) if user else None
+        if cv is None:
+            print(f"no CV found for {email}")
+            return 1
+        rows = bullet_report(cv.content)
+        for label, words, verbs in rows:
+            print(f"{label}: {len(words)} bullets, words {words}, verbs {verbs}")
+        counts = [n for _, words, _ in rows for n in words]
+        ok = sum(1 for n in counts if 15 <= n <= 30)
+        print(f"{ok} of {len(counts)} bullets are 15 to 30 words (the check wants 80%)")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="group", required=True)
@@ -82,6 +113,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     grant.add_argument("--exports", type=int, default=0)
     grant.add_argument("--alignments", type=int, default=0)
 
+    cv_cmd = sub.add_parser("cv", help="look at a user's CV (numbers only)")
+    cv_cmd.add_argument("action", choices=["bullets"])
+    cv_cmd.add_argument("email")
+
     suggestions = sub.add_parser("suggestions", help="counts of what users did with suggestions")
     suggestions.add_argument("action", choices=["report"])
     suggestions.add_argument("--weeks", type=int, default=4)
@@ -98,6 +133,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.group == "users":
         return _grant_credits(args.email, args.suggestions, args.exports, args.alignments)
+    if args.group == "cv":
+        return _cv_bullets(args.email)
     if args.group == "suggestions":
         return _suggestions_report(args.weeks)
     if args.group == "unmatched":
