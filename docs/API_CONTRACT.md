@@ -596,6 +596,11 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   panel asks again.
 - The Canvas, under "Bullets are 15 to 30 words" once the suggestions have run, lists the jobs and projects whose bullets
   are still outside the range (counts only) and says they need the user's own words.
+- Canvas layout (mock approved 2026-11-05): the failing Writing checks are in two boxes. "Our suggestions fix these" lists
+  the checks of kind `improve_wording` with one "Accept N suggested improvements" button (it rewrites whole
+  descriptions, so they are fixed together; one credit per description). "Needs you" lists the rest. After accepting,
+  or when there is nothing to accept, every check still failing is under "Needs you", with one "Go to work experience"
+  button and, for bullet length, the jobs whose bullets are outside the range. The check texts never refer to our lists.
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)

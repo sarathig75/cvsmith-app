@@ -21,8 +21,8 @@ import type { DateUndo } from '../../utils/dateFix';
 import { unlistedNames } from '../../utils/unlistedNames';
 import { AtsScoreCard } from './AtsScoreCard';
 import { CanvasGroup } from './CanvasGroup';
-import { AcceptImprovements, useSuggestedImprovements } from './useSuggestedImprovements';
-import { LengthNotes } from './LengthNotes';
+import { useSuggestedImprovements } from './useSuggestedImprovements';
+import { writingChecks } from './WritingChecks';
 import type { PreviewTarget } from './CanvasGroup';
 import { CvStatus } from './CvStatus';
 import { EntryListSection } from './EntryListSection';
@@ -343,12 +343,7 @@ export function CanvasPage() {
           </Button>
         );
       case 'improve_wording':
-        return (
-          <>
-            <AcceptImprovements imp={improvements} />
-            {check.id === 'A9' && <LengthNotes draft={draft} phase={improvements.phase} pending={improvements.count} />}
-          </>
-        );
+        return null; // drawn by writingChecks: one Accept button for all the checks the suggestions fix
       case 'go_contact':
         return go('Go to contact details', 'personal');
       case 'go_experience':
@@ -608,6 +603,11 @@ export function CanvasPage() {
             flush={flush}
             savedCount={savedCount}
             renderFix={renderFix}
+            renderList={(key, failing, item) =>
+              key === 'writing'
+                ? writingChecks({ failing, item, imp: improvements, draft, goExperience: () => focusSection('experience') })
+                : undefined
+            }
             onFixAll={fixAll}
             notice={fixNotice}
           />

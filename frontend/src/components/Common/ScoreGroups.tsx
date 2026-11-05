@@ -12,16 +12,22 @@ import { bandColor } from './ScoreRing';
 /** Points a failing check would add: what it is worth minus what it has earned. */
 export const gain = (c: AtsCheck) => Math.max(Math.round(c.max - c.points), 0);
 
+export type ItemOptions = { fix?: boolean; below?: ReactNode };
+
 export function ScoreGroups({
   score,
   interactive = true,
   expandAll = false,
   renderFix,
+  renderList,
 }: {
   score: AtsScore;
   interactive?: boolean;
   expandAll?: boolean;
   renderFix?: (check: AtsCheck) => ReactNode;
+  /** Lays out one group's failing checks itself (the Canvas splits Writing into "ours to fix" and "needs you").
+   *  `item` draws one check; return undefined to keep the plain list. */
+  renderList?: (groupKey: string, failing: AtsCheck[], item: (c: AtsCheck, opts?: ItemOptions) => ReactNode) => ReactNode;
 }) {
   const base = useId();
   const [open, setOpen] = useState<string[]>([]);
@@ -29,6 +35,19 @@ export function ScoreGroups({
   // Without credits the list of checks is not sent: the count is plain text and there is nothing to open.
   const openable = interactive && !score.details_locked && !expandAll;
   if (groups.length === 0) return null;
+  const item = (c: AtsCheck, opts: ItemOptions = {}) => (
+    <li key={c.id} className="text-xs text-slate-700">
+      <div className="flex items-baseline gap-2">
+        <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${gain(c)} points to gain`}>
+          +{gain(c)}
+        </span>
+        <span className="font-medium text-slate-800">{c.label}</span>
+      </div>
+      {c.fix && <p className="ml-12 mt-0.5 text-slate-600">{c.fix}</p>}
+      {opts.below && <div className="ml-12 mt-1.5">{opts.below}</div>}
+      {renderFix && opts.fix !== false && <div className="ml-12 mt-1.5">{renderFix(c)}</div>}
+    </li>
+  );
   const toggle = (key: string) => setOpen((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]));
   return (
     <div className="flex flex-col gap-3.5">
@@ -75,22 +94,19 @@ export function ScoreGroups({
               {/* A group at 0% still shows a sliver in its level colour, with the percentage beside its name. */}
               <div className="h-2.5" style={{ width: `max(${g.percent}%, 6px)`, background: bandColor(g.percent) }} />
             </div>
-            {expanded && (
-              <ul id={panelId} className="mt-1 flex flex-col gap-3" aria-label={`${g.label} issues`}>
-                {failing.map((c) => (
-                  <li key={c.id} className="text-xs text-slate-700">
-                    <div className="flex items-baseline gap-2">
-                      <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${gain(c)} points to gain`}>
-                        +{gain(c)}
-                      </span>
-                      <span className="font-medium text-slate-800">{c.label}</span>
-                    </div>
-                    {c.fix && <p className="ml-12 mt-0.5 text-slate-600">{c.fix}</p>}
-                    {renderFix && <div className="ml-12 mt-1.5">{renderFix(c)}</div>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {expanded &&
+              (() => {
+                const custom = renderList?.(g.key, failing, item);
+                return custom !== undefined ? (
+                  <div id={panelId} className="mt-1 flex flex-col gap-3">
+                    {custom}
+                  </div>
+                ) : (
+                  <ul id={panelId} className="mt-1 flex flex-col gap-3" aria-label={`${g.label} issues`}>
+                    {failing.map((c) => item(c))}
+                  </ul>
+                );
+              })()}
           </div>
         );
       })}
