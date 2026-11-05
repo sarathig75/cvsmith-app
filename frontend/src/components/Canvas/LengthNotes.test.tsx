@@ -15,6 +15,11 @@ describe('LengthNotes', () => {
     expect(screen.getByText(/Manager at B: 2 bullets under 15 words/)).toBeInTheDocument();
   });
 
+  it('says nothing while "Accept N suggested improvements" is still on offer', () => {
+    const { container } = render(<LengthNotes draft={draft()} phase="done" pending={2} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('says nothing while the suggestions are still being looked for or applied', () => {
     const { container } = render(<LengthNotes draft={draft()} phase="looking" />);
     expect(container).toBeEmptyDOMElement();

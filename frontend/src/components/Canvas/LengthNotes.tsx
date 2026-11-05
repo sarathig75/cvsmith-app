@@ -5,11 +5,12 @@ import type { Phase } from './useSuggestedImprovements';
 const plural = (n: number) => `${n} bullet${n === 1 ? '' : 's'}`;
 
 /**
- * Under "Bullets are 15 to 30 words", once the suggestions have had their turn: the jobs whose bullets are still
+ * Under "Bullets are 15 to 30 words", once the suggestions have had their turn (none left to accept): the jobs whose bullets are still
  * outside the range. Suggestions only reword what is written, so a bullet of a few words needs the user's own facts.
  */
-export function LengthNotes({ draft, phase }: { draft: CvDraft; phase: Phase }) {
-  if (phase === 'idle' || phase === 'looking' || phase === 'applying') return null;
+export function LengthNotes({ draft, phase, pending = 0 }: { draft: CvDraft; phase: Phase; pending?: number }) {
+  // Only once there is nothing left for the suggestions to try: not while "Accept N" is still on offer.
+  if (phase === 'idle' || phase === 'looking' || phase === 'applying' || pending > 0) return null;
   const notes = lengthNotes(draft);
   if (notes.length === 0) return null;
   return (

@@ -346,7 +346,7 @@ export function CanvasPage() {
         return (
           <>
             <AcceptImprovements imp={improvements} />
-            {check.id === 'A9' && <LengthNotes draft={draft} phase={improvements.phase} />}
+            {check.id === 'A9' && <LengthNotes draft={draft} phase={improvements.phase} pending={improvements.count} />}
           </>
         );
       case 'go_contact':
