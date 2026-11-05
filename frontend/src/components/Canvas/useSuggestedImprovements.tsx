@@ -4,6 +4,7 @@ import { decideSuggestion, previewAtsWith, requestSuggestion } from '../../servi
 import type { Suggestion, SuggestionRequest } from '../../types';
 import type { CvDraft } from '../../types/cvDraft';
 import { improveTargets } from '../../utils/improveTargets';
+import { shareOut } from '../../utils/shareOut';
 import type { ImproveTarget } from '../../utils/improveTargets';
 import { Button } from '../Common/Button';
 
@@ -123,12 +124,15 @@ export function useSuggestedImprovements({
         );
         if (mine !== generation.current) return;
         const before = new Map(p.checks_now.map((c) => [c.id, c.points]));
+        const gain = p.score_after - p.score_now;
         setPredicted({
           improved: p.checks_after.filter((c) => c.points > (before.get(c.id) ?? 0)).map((c) => c.id),
           passing: p.checks_after.filter((c) => c.passed).map((c) => c.id),
-          gain: p.score_after - p.score_now,
-          delta: Object.fromEntries(
-            p.checks_after.map((c) => [c.id, Math.round(c.points - (before.get(c.id) ?? 0))]),
+          gain,
+          // each check's share, in whole points that add up to the total the score really goes up by
+          delta: shareOut(
+            Object.fromEntries(p.checks_after.map((c) => [c.id, Math.max(c.points - (before.get(c.id) ?? 0), 0)])),
+            gain,
           ),
         });
       } catch {

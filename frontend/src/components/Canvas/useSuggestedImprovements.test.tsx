@@ -39,6 +39,29 @@ describe('suggested improvements', () => {
   });
 });
 
+describe('the points shown for the suggestions', () => {
+  it('add up to the points the score really goes up by (no rounding up of each check)', async () => {
+    const d = emptyDraft('a@b.c');
+    d.experience = [{ id: 'e1', title: 'T', company: 'C', description: '• Led it' }] as never;
+    mockHttp((req) => {
+      if (req.url.includes('/ats/preview')) {
+        // 5.5 + 4 = 9.5 points of checks: the score, rounded once, goes from 80 to 89
+        const now = [{ id: 'A6', passed: false, points: 0 }, { id: 'A8', passed: false, points: 0 }];
+        const after = [{ id: 'A6', passed: true, points: 5.5 }, { id: 'A8', passed: true, points: 4 }];
+        return { status: 200, data: { score_now: 80, score_after: 89, checks_now: now, checks_after: after } };
+      }
+      return reply('• Led it well');
+    });
+    const { result } = renderHook(() =>
+      useSuggestedImprovements({ draft: d, enabled: true, apply: vi.fn(), restore: vi.fn(), onUsed: vi.fn() }),
+    );
+    await waitFor(() => expect(result.current.phase).toBe('done'));
+    const p = result.current.predicted!;
+    expect(p.gain).toBe(9);
+    expect(p.delta.A6 + p.delta.A8).toBe(9); // not 6 + 4 = 10
+  });
+});
+
 describe('looking for improvements', () => {
   it('asks for every description and keeps them in the order of the CV', async () => {
     const d = emptyDraft('a@b.c');
