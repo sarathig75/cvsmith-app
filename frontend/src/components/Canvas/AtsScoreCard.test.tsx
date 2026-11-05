@@ -67,6 +67,20 @@ describe('ATS score panel on the Canvas', () => {
     expect(screen.queryByRole('img', { name: 'ATS score 78 out of 100' })).not.toBeInTheDocument();
   });
 
+  it('after suggestions are accepted, "before" is the score just before them, not the uploaded file\'s', async () => {
+    let n = 0;
+    mockHttp(() => pair(score(n++ === 0 ? 78 : 88), score(61)));
+    const { rerender } = render(<AtsScoreCard ready savedCount={0} suggestionsRound={0} />);
+    await openPanel();
+    expect(screen.getByTestId('ats-before')).toHaveTextContent('61'); // the upload
+    rerender(<AtsScoreCard ready savedCount={0} suggestionsRound={1} />);
+    expect(screen.getByTestId('ats-before')).toHaveTextContent('78'); // the score when they were accepted
+    expect(screen.getByText(/Before the suggestions/)).toBeInTheDocument();
+    rerender(<AtsScoreCard ready savedCount={1} suggestionsRound={1} />);
+    await vi.waitFor(() => expect(screen.getByTestId('ats-after')).toHaveTextContent('88'), { timeout: 4000 });
+    expect(screen.getByTestId('ats-before')).toHaveTextContent('78'); // still the score before the suggestions
+  });
+
   it('shows no "before" when there was no upload', async () => {
     mockHttp(() => pair(score(70)));
     render(<AtsScoreCard ready />);

@@ -30,6 +30,7 @@ export function AtsScoreCard({
   renderList,
   onFixAll,
   notice,
+  suggestionsRound = 0,
 }: {
   ready: boolean;
   flush?: () => Promise<unknown>;
@@ -41,6 +42,8 @@ export function AtsScoreCard({
   onFixAll?: () => void;
   /** A message under the buttons (what "Fix all" did, with its Undo). */
   notice?: ReactNode;
+  /** Counts the times suggestions were accepted. At each one the score just before it becomes the "before" score. */
+  suggestionsRound?: number;
 }) {
   // Always closed on load; it stays as the user leaves it while they use the fix buttons.
   const [open, setOpen] = useState(false);
@@ -74,6 +77,15 @@ export function AtsScoreCard({
     return () => clearTimeout(t);
   }, [savedCount, ready, load]);
 
+  // "Before" is the uploaded file's score until suggestions are accepted; then it is the score just before they were
+  // (read when the round changes, which is before the score is worked out again for the new text).
+  const [baseline, setBaseline] = useState<number | null>(null);
+  const currentScore = useRef<number | null>(null);
+  currentScore.current = typeof pair?.after?.score === 'number' ? pair.after.score : null;
+  useEffect(() => {
+    setBaseline(suggestionsRound > 0 ? currentScore.current : null);
+  }, [suggestionsRound]);
+
   const checkAgain = async () => {
     await flush?.();
     load();
@@ -82,7 +94,7 @@ export function AtsScoreCard({
   const num = (s: AtsScore | null | undefined) => (typeof s?.score === 'number' ? s.score : null);
   if (!ready) return null;
   const after = pair?.after && typeof pair.after.score === 'number' ? pair.after : null;
-  const before = num(pair?.before);
+  const before = baseline ?? num(pair?.before);
   const checks = Array.isArray(after?.checks) ? after.checks : [];
   const locked = !!after?.details_locked;
   const canFixAll = !locked && !!onFixAll && checks.some((c) => c.fix && c.fix_kind && AUTOMATIC_FIXES.includes(c.fix_kind));
@@ -129,7 +141,7 @@ export function AtsScoreCard({
           {after && <ScoreRing score={after.score} size={110} label="ATS score" />}
           {before !== null && after && (
             <p className="text-center text-sm text-slate-600">
-              Before your edits: <strong data-testid="ats-before">{before}</strong>
+              {baseline !== null ? 'Before the suggestions' : 'Before your edits'}: <strong data-testid="ats-before">{before}</strong>
             </p>
           )}
           {(canFixAll || improveSlot) && (

@@ -22,6 +22,8 @@ export type Predicted = {
 
 export type Improvements = {
   phase: Phase;
+  /** How many times suggestions were accepted (at least one applied); the score card keeps the score before each. */
+  round: number;
   /** undefined: not worked out yet; null: it could not be worked out. */
   predicted?: Predicted | null;
   count: number;
@@ -65,6 +67,7 @@ export function useSuggestedImprovements({
   const [phase, setPhase] = useState<Phase>('idle');
   const [ready, setReady] = useState<Ready[]>([]);
   const [applied, setApplied] = useState<Applied[]>([]);
+  const [round, setRound] = useState(0);
   const [predicted, setPredicted] = useState<Predicted | null | undefined>(undefined);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -80,6 +83,7 @@ export function useSuggestedImprovements({
     setReady([]);
     setApplied([]);
     setPredicted(undefined);
+    setRound(0);
   }, [resetKey]);
 
   const look = useCallback(async () => {
@@ -168,6 +172,7 @@ export function useSuggestedImprovements({
       done.push({ request: target.request, id: suggestion.id, oldText: suggestion.original });
     }
     onUsed();
+    if (done.length > 0) setRound((n) => n + 1);
     setApplied(done);
     setReady([]);
     setPredicted(undefined);
@@ -183,7 +188,7 @@ export function useSuggestedImprovements({
     setPhase('undone');
   };
 
-  return { phase, predicted, count: ready.length, applied: applied.length, accept: () => void accept(), undo };
+  return { phase, round, predicted, count: ready.length, applied: applied.length, accept: () => void accept(), undo };
 }
 
 /** The button (or the line that stands in for it) under the verb and filler checks. */
