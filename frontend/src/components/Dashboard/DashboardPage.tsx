@@ -7,12 +7,15 @@ import { getDashboard } from '../../services/dashboardService';
 import { useAuthStore } from '../../store/authStore';
 import type { Dashboard } from '../../types';
 import { Button } from '../Common/Button';
+import { AreaBars } from '../Common/AreaBars';
 import { ScoreGroups } from '../Common/ScoreGroups';
 import { ScoreRing } from '../Common/ScoreRing';
 import { Spinner } from '../Common/Spinner';
 import { PaymentModal } from '../Common/PaymentModal';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 
+/** The small tag next to a button label: "Free" and the price look exactly alike. */
+const tagClass = 'whitespace-nowrap rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold leading-normal text-brand-dark';
 const cardClass = 'flex flex-col gap-2 rounded-md border border-slate-200 bg-white p-5';
 const linkCard = `${cardClass} hover:border-brand hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand`;
 
@@ -127,17 +130,22 @@ export function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {data.cv_strength && (
             <CardLink to="/canvas" title="CV strength">
-              <div className="text-4xl font-semibold">{data.cv_strength.percent}%</div>
-              <div
-                role="progressbar"
-                aria-label="CV strength"
-                aria-valuenow={data.cv_strength.percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-2 overflow-hidden rounded-full bg-slate-200"
-              >
-                <div className="h-2 bg-brand" style={{ width: `${data.cv_strength.percent}%` }} />
-              </div>
+              <ScoreRing score={data.cv_strength.percent} size={110} label="CV strength" />
+              {data.cv_strength.sections.some((x) => !x.complete) ? (
+                <AreaBars
+                  ariaPrefix="CV strength:"
+                  areas={data.cv_strength.sections
+                    .filter((x) => !x.complete)
+                    .map((x) => ({
+                      key: x.key,
+                      label: x.label,
+                      percent: x.max > 0 ? (x.points / x.max) * 100 : 0,
+                      note: `${x.points}/${x.max}`,
+                    }))}
+                />
+              ) : (
+                <p className="text-sm text-slate-800">Every section is filled in.</p>
+              )}
               {data.cv_strength.next_step && (
                 <p className="text-sm text-slate-800">Next step: {data.cv_strength.next_step.text}</p>
               )}
@@ -150,9 +158,15 @@ export function DashboardPage() {
                 <ScoreRing score={data.ats.score} size={110} label="ATS format score" />
                 <ScoreGroups score={data.ats} interactive={false} />
                 <p className="text-sm text-slate-800">
-                  {data.ats.first_fix
-                    ? `First fix: ${data.ats.first_fix.text} (+${data.ats.first_fix.points})`
-                    : 'Every check passes.'}
+                  {data.ats.details_locked && data.ats.teaser
+                    ? data.ats.teaser.issues > 0
+                      ? `${data.ats.teaser.issues} issue${data.ats.teaser.issues === 1 ? '' : 's'} found. Fixing ${
+                          data.ats.teaser.issues === 1 ? 'it' : 'them'
+                        } can add up to +${data.ats.teaser.points} points.`
+                      : 'Every check passes.'
+                    : data.ats.first_fix
+                      ? `First fix: ${data.ats.first_fix.text} (+${data.ats.first_fix.points})`
+                      : 'Every check passes.'}
                 </p>
                 <p className="text-xs text-slate-600">
                   How well your CV is written for applicant tracking systems. Not a job match.
@@ -163,17 +177,17 @@ export function DashboardPage() {
             )}
           </CardLink>
           <div className={cardClass}>
-            <div className="text-sm text-slate-600">Update CV or start a new CV</div>
-            <p className="text-sm text-slate-800">Edit your CV on the Canvas, or start again from a new upload.</p>
+            <div className="text-sm text-slate-600">Update existing CV or start afresh</div>
+            <p className="text-sm text-slate-800">Make changes to your CV in canvas or start from scratch with a new CV.</p>
             <div className="mt-auto flex flex-wrap items-center gap-2">
               <Link
                 to="/canvas"
                 className="inline-flex min-h-[32px] items-center rounded-sm border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium hover:bg-slate-200"
               >
-                Open Canvas
+                Update CV
               </Link>
               <Button size="sm" variant="secondary" onClick={() => setUploadOpen(true)}>
-                Upload a new CV
+                New CV
               </Button>
             </div>
             {uploadError && (
@@ -186,11 +200,11 @@ export function DashboardPage() {
             <div className="text-sm text-slate-600">Download PDF and JSON</div>
             <p className="text-sm text-slate-800">Your CV as a PDF, or as JSON Resume data for other tools.</p>
             <div className="mt-auto flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')}>
-                Download PDF
+              <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')} aria-label="Download PDF (free)">
+                Download PDF <span className={tagClass}>Free</span>
               </Button>
               <Button size="sm" variant="secondary" loading={busy === 'json'} disabled={busy !== null} onClick={() => download('json')}>
-                Export JSON <span className="text-xs text-brand">Rs. 199</span>
+                Export JSON <span className={tagClass}>Rs. 199</span>
               </Button>
             </div>
             {actionError && (
@@ -222,7 +236,7 @@ export function DashboardPage() {
         </Link>
       )}
       {uploadOpen && <ReplaceCvModal hasCv={data?.state !== 'no_cv'} onUpload={upload} onClose={() => setUploadOpen(false)} />}
-      {paymentMessage && <PaymentModal message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
+      {paymentMessage && <PaymentModal item="export" message={paymentMessage} onClose={() => setPaymentMessage(null)} />}
       {user && <span className="sr-only">Signed in as {user.email}</span>}
     </div>
   );

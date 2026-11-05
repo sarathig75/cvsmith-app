@@ -7,7 +7,7 @@ const A4_HEIGHT = 1123;
 /** "Before": a cramped old-style CV, one dense first-person block. Invented text. */
 function OldCv() {
   return (
-    <div className="h-full overflow-hidden rounded-sm border border-slate-300 bg-[#fbfaf6] p-3 font-serif text-[7px] leading-[1.25] text-slate-700 shadow-sm">
+    <div className="h-full overflow-hidden rounded-sm border border-[#CBD5E1] bg-[#fbfaf6] p-3 font-serif text-[7px] leading-[1.25] text-[#334155] shadow-sm">
       <p className="text-center text-[11px] font-bold underline">CURRICULUM VITAE</p>
       <p className="mt-1 text-center">Meera Raghavan | meera.r@example.com | +91 98765 43210 | DOB: — | Marital status: —</p>
       <p className="mt-2 font-bold underline">CAREER OBJECTIVE</p>
@@ -30,7 +30,7 @@ function OldCv() {
           {['MBA | Example Inst. of Mgmt | 2015 | 3.6', 'B.Tech CS | Sample Engg College | 2013 | First Class'].map((r) => (
             <tr key={r}>
               {r.split(' | ').map((c) => (
-                <td key={c} className="border border-slate-400 px-1">
+                <td key={c} className="border border-[#94A3B8] px-1">
                   {c}
                 </td>
               ))}
@@ -60,7 +60,7 @@ export function BeforeAfter({ size }: { size: number }) {
         →
       </span>
       <div className="flex flex-col items-center gap-2" aria-hidden="true">
-        <div className="overflow-hidden rounded-sm border border-slate-200 bg-white shadow-md" style={{ width: size, height }}>
+        <div className="overflow-hidden rounded-sm border border-slate-200 bg-paper shadow-md" style={{ width: size, height }}>
           <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: A4_WIDTH }}>
             <CvTemplate draft={sampleCv} />
           </div>

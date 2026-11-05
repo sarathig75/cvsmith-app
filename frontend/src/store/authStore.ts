@@ -52,6 +52,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user });
   },
   clearAuth: () => {
+    // The next person on this device must not see the last one's credits in the header.
+    void import('./balanceStore').then((m) => m.useBalanceStore.getState().clear());
     write(null);
     set({ token: null, user: null, sessionExpired: false });
   },

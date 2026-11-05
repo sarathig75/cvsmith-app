@@ -87,7 +87,7 @@ describe('Download PDF, Export JSON and visibility', () => {
     await user.click(await screen.findByRole('button', { name: 'Export JSON' }));
     const dialog = await screen.findByRole('dialog', { name: 'Get more to continue' });
     expect(dialog).toHaveTextContent(message);
-    await user.click(within(dialog).getByRole('link', { name: 'See prices' }));
+    await user.click(within(dialog).getByRole('link', { name: 'Buy a JSON export · Rs. 199 + GST' }));
     expect(await screen.findByRole('heading', { name: 'Pricing page' })).toBeInTheDocument();
   });
 

@@ -63,9 +63,11 @@ export function NextPage() {
           <Card
             to="/canvas"
             kicker={`${strength ? 3 : 2} · ATS format score: ${ats.score}`}
-            title={ats.first_fix ? ats.first_fix.text : 'Every ATS check passes'}
+            title={ats.details_locked && ats.teaser && ats.teaser.issues > 0 ? `${ats.teaser.issues} ATS issues to fix` : ats.first_fix ? ats.first_fix.text : 'Every ATS check passes'}
           >
-            {ats.first_fix
+            {ats.details_locked && ats.teaser && ats.teaser.issues > 0
+              ? `Fixing them can add up to +${ats.teaser.points} points. Open the Canvas to see what to change.`
+              : ats.first_fix
               ? `The check "${ats.checks.find((c) => c.id === ats.first_fix?.check_id)?.label ?? ''}" is not passed yet (+${ats.first_fix.points}).`
               : 'Nothing to fix right now.'}
           </Card>
