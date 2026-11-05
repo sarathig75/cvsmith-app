@@ -1,7 +1,7 @@
 # CVSmith handoff
 
-Updated: 2026-11-05 · Last commit on main: 4a7108e Merge pull request #15 (box points add up, "before the suggestions" score).
-Open: nothing (this note is on `claude/handoff-after-15`). #3 to #15 are merged; delete the merged `claude/*` branches when convenient.
+Updated: 2026-11-05 · Last commit on main: d2defa3 Merge pull request #17 (hosted and served added to the action verbs).
+Open: nothing (this note is on `claude/handoff-after-17`). #3 to #17 are merged; delete the merged `claude/*` branches when convenient.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -77,7 +77,7 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Current state
 - Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 202/202, all re-run on
-  `main` at 4a7108e (2026-11-05). CI was green on every merged PR (on the combined code where `main` had moved).
+  `main` at 4a7108e (2026-11-05); #16 (docs) and #17 (verbs, backend only: pytest and flake8 pass) came after. CI was green on every merged PR (on the combined code where `main` had moved).
   Not checked in a browser by me; the user has seen most screens on the laptop.
 - Parsing rules were checked against the real Claude API on two real CVs (two-column layouts); other layouts are untested.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
@@ -107,6 +107,8 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - #14 (c84d117): found with the Thirumalairam CV: the box promised four fixes and two remained, its figures did not match the real change,
   "Looking for improvements" took about two minutes. Preview endpoint, filler ("various") asked again, slash-joined words, speed (above).
 - #15 (4a7108e): the per-check points add up to the real gain (each was rounded up: 5.5 became 6); "Before the suggestions" score.
+- #16 (c77b068): handoff update. #17 (d2defa3): `hosted` and `served` added to the action verbs (user approved), in `ats/lists.py`, house-style
+  rule 15 (skill and backend copy), the rules-first table and `docs/ATS_RULES.md`.
 
 ## Next steps
 1. Test the parsing rules on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section, and say if a
@@ -123,12 +125,13 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 6. Use the token events to cost a suggestion, a parse and an alignment; check the prices against it.
 7. Terms, refund policy, final privacy notice, grievance contact; Razorpay business verification; domain; pilot go-live.
 8. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
-9. Re-upload `cv-house-style.zip` to claude.ai: rule 15 now lists Progressed and Setup (a fresh zip was built from `SKILL.md`; the zip itself
+9. Re-upload `cv-house-style.zip` to claude.ai: rule 15 now lists Progressed, Setup, Hosted and Served (a fresh zip was built from `SKILL.md`; the zip itself
    is never committed).
 10. Verify on the laptop (not seen in a browser by me): the Writing two boxes, the preview figures against the real score change, the
     speed of "Looking for improvements" (about 20 s measured), the reset when a CV is replaced, "Before the suggestions".
-11. Bullets that only the user can fix stay under "Needs you" (short bullets cannot be lengthened without inventing facts; weak or unlisted
-    openers such as "Hosted" or "Served" are left alone). Add "hosted" / "served" to the verb list if the user wants them accepted.
+11. Bullets that only the user can fix stay under "Needs you": short bullets cannot be lengthened without inventing facts, and an opener the
+    verb list does not know (for example "Played" or "Onsite") is left as written. The user adds verbs to the list when they want them
+    counted (`setup`, `progressed`, `hosted`, `served` so far).
 
 ## Open questions for the user
 - GST (accountant): registration, GSTIN, invoice format, foreign buyers. Which domain? Operator name, contact email, law for the privacy notice.
