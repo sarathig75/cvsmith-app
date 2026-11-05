@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { DashboardPage } from './DashboardPage';
@@ -61,7 +61,7 @@ describe('dashboard', () => {
     // each area to improve says exactly what is missing
     expect(screen.getByText('Add the start and end dates to your role as Analyst at Acme.')).toBeInTheDocument();
     expect(screen.getByText(/The headline is the line under your name that says what you do\./)).toBeInTheDocument();
-    expect(screen.getByText(/First fix: Add your phone\. \(\+4\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Recommended first fix: Add your phone\. \(\+4\)/)).toBeInTheDocument();
     expect(screen.queryByText(/compliant|compliance/i)).not.toBeInTheDocument();
   });
 
@@ -86,6 +86,37 @@ describe('dashboard', () => {
     await user.click(screen.getByRole('button', { name: 'Upload and replace' }));
     expect(await screen.findByRole('heading', { name: 'Canvas page' })).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'post' && c.url === '/api/cv/upload')).toBe(true);
+  });
+
+  it('lists what to fix under each bar when the user has credits, then the recommended first fix', async () => {
+    setup(() => ({
+      status: 200,
+      data: {
+        ...ready,
+        ats: {
+          score: 72, framework: 'ats-framework-v2',
+          groups: [
+            { key: 'searchability', label: 'Searchability', points: 24, max: 28, percent: 86, issues: 1 },
+            { key: 'writing', label: 'Writing', points: 10, max: 20, percent: 49, issues: 2 },
+          ],
+          checks: [
+            { id: 'A3', label: 'Contact details complete', passed: false, points: 7, max: 11, fix: 'Add your phone.', group: 'searchability' },
+            { id: 'A7', label: 'Achievements have numbers', passed: false, points: 0, max: 10, fix: 'Add numbers (results, team size, percentages) to more bullets.', group: 'writing' },
+            { id: 'A8', label: 'No filler or passive phrases', passed: false, points: 3, max: 7, fix: 'Replace "responsible for" with what you did.', group: 'writing' },
+            { id: 'A1', label: 'Text can be read in order', passed: true, points: 5, max: 5, fix: null, group: 'searchability' },
+          ],
+          first_fix: { check_id: 'A7', text: 'Add numbers (results, team size, percentages) to more bullets.', points: 10 },
+        },
+      },
+    }));
+    const searchability = await screen.findByRole('list', { name: 'Searchability issues' });
+    expect(within(searchability).getByText('Contact details complete')).toBeInTheDocument();
+    expect(within(searchability).getByText('Add your phone.')).toBeInTheDocument();
+    const writing = screen.getByRole('list', { name: 'Writing issues' });
+    expect(within(writing).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(writing).getByText('Achievements have numbers')).toBeInTheDocument();
+    expect(screen.queryByText('Text can be read in order')).not.toBeInTheDocument(); // passing checks are not listed
+    expect(screen.getByText(/Recommended first fix: Add numbers/)).toBeInTheDocument();
   });
 
   it('names the update and new-CV actions plainly', async () => {

@@ -6,15 +6,18 @@ import { bandColor } from './ScoreRing';
 /**
  * One bar per group of checks: earned points over the group's maximum. "N issues to fix" opens only that group's
  * failing checks (collapsed by default), each with its points, what to change and, if `renderFix` gives one, a
- * button. With `interactive` off (a card that is itself a link) the count is plain text.
+ * button. With `interactive` off (a card that is itself a link) the count is plain text; with `expandAll` every group's
+ * failing checks are listed under its bar, so a card that cannot open anything still says what to fix.
  */
 export function ScoreGroups({
   score,
   interactive = true,
+  expandAll = false,
   renderFix,
 }: {
   score: AtsScore;
   interactive?: boolean;
+  expandAll?: boolean;
   renderFix?: (check: AtsCheck) => ReactNode;
 }) {
   const base = useId();
@@ -28,7 +31,7 @@ export function ScoreGroups({
     <div className="flex flex-col gap-3.5">
       {groups.map((g) => {
         const failing = score.checks.filter((c) => c.group === g.key && c.fix);
-        const expanded = openable && open.includes(g.key);
+        const expanded = (expandAll && g.issues > 0) || (openable && open.includes(g.key));
         const panelId = `${base}-${g.key}`;
         return (
           <div key={g.key} className="flex flex-col gap-1.5">
