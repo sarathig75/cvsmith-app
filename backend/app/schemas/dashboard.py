@@ -3,6 +3,13 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel
 
 
+class IssueOut(BaseModel):
+    label: str
+    points: int      # what fixing it adds
+    advice: str
+    target: str      # the Canvas section where it is fixed
+
+
 class SectionOut(BaseModel):
     key: Literal["contact", "summary", "experience", "education", "skills", "projects", "others"]
     label: str
@@ -10,12 +17,14 @@ class SectionOut(BaseModel):
     max: int
     complete: bool
     advice: Optional[str] = None  # what exactly is missing; null when the section is complete
+    issues: List[IssueOut] = []   # one entry per thing that still costs points
 
 
 class NextStepOut(BaseModel):
     section: str
     text: str
     points: int
+    target: Optional[str] = None  # the Canvas section where it is fixed
 
 
 class CvStrengthOut(BaseModel):

@@ -86,6 +86,40 @@ def _advice(key: str, f: Facts, account_email: str = "") -> str:
     }[key]
 
 
+# Where in the Canvas each area is fixed (the frontend's PreviewTarget names).
+TARGETS = {"contact": "personal", "summary": "summary", "experience": "experience", "education": "education",
+           "skills": "skills", "projects": "projects", "others": "others"}
+CONTACT_ADVICE = {
+    "name": ("Name", "Add your name."),
+    "email": ("Email", "Add your email."),
+    "phone": ("Phone number", "Add your phone number."),
+    "headline": ("Headline", "Add your headline. The headline is the line under your name that says what you do."),
+}
+
+
+def _issues(key: str, f: Facts, points: int, account_email: str = "") -> List[Dict[str, Any]]:
+    """Every thing that still costs points in an incomplete area, one by one: the points it would add, a short
+    name, what to change, and the Canvas section where it is fixed."""
+    target = TARGETS[key]
+
+    def issue(label: str, gain: int, advice: str) -> Dict[str, Any]:
+        return {"label": label, "points": gain, "advice": advice, "target": target}
+
+    if key == "contact":
+        have = {"name": f.name, "email": f.email or account_email, "phone": f.phone, "headline": f.headline}
+        return [issue(CONTACT_ADVICE[part][0], 5, CONTACT_ADVICE[part][1])
+                for part in ("name", "email", "phone", "headline") if not have[part]]
+    gain = MAX_POINTS[key] - points
+    if key == "experience":
+        label = "A role" if not f.roles else "Role details"
+        return [issue(label, gain, _advice(key, f, account_email))]
+    if key == "skills":
+        return [issue("At least 5 skills", gain, _advice(key, f, account_email))]
+    label = {"summary": "Professional summary", "education": "Education", "projects": "A project",
+             "others": "A certification, language or award"}[key]
+    return [issue(label, gain, _advice(key, f, account_email))]
+
+
 def cv_strength(content: Optional[Dict[str, Any]], account_email: str = "") -> Dict[str, Any]:
     """`account_email` is the address the user registered with: it stands in when the CV gives none."""
     f = facts_mod.from_content(content)
@@ -94,15 +128,17 @@ def cv_strength(content: Optional[Dict[str, Any]], account_email: str = "") -> D
     sections: List[Dict[str, Any]] = [
         {"key": k, "label": LABELS[k], "points": points[k], "max": MAX_POINTS[k],
          "complete": points[k] >= MAX_POINTS[k],
-         "advice": None if points[k] >= MAX_POINTS[k] else _advice(k, f, account_email)}
+         "advice": None if points[k] >= MAX_POINTS[k] else _advice(k, f, account_email),
+         "issues": [] if points[k] >= MAX_POINTS[k] else _issues(k, f, points[k], account_email)}
         for k in SECTIONS
     ]
     gaps = [(MAX_POINTS[k] - points[k], i, k) for i, k in enumerate(SECTIONS) if points[k] < MAX_POINTS[k]]
     next_step = None
     if gaps:
         gain, _, key = sorted(gaps, key=lambda g: (-g[0], g[1]))[0]
-        next_step = {"section": key, "points": gain,
-                     "text": f"{_advice(key, f, account_email).rstrip('.')} to reach {min(percent + gain, 100)}%."}
+        # The first issue of the area with the biggest gain; its points are that one issue's, not the whole area's.
+        first = next(s for s in sections if s["key"] == key)["issues"][0]
+        next_step = {"section": key, "points": first["points"], "text": first["advice"], "target": first["target"]}
     return {"percent": percent, "sections": sections, "next_step": next_step}
 
 

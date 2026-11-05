@@ -1,13 +1,19 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { DashboardPage } from './DashboardPage';
 import { NextPage } from './NextPage';
 import { apiError, mockHttp, sampleUser } from '../../test/mockHttp';
 import type { Handler } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 import type { Dashboard } from '../../types';
+
+/** Stands in for the Canvas: shows where the user was sent. */
+function CanvasProbe() {
+  const loc = useLocation();
+  return <h1>Canvas page {loc.search}</h1>;
+}
 
 const ready: Dashboard = {
   state: 'ready',
@@ -36,7 +42,7 @@ function setup(handler: Handler, path = '/dashboard') {
       <Routes>
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/next" element={<NextPage />} />
-        <Route path="/canvas" element={<h1>Canvas page</h1>} />
+        <Route path="/canvas" element={<CanvasProbe />} />
         <Route path="/pricing" element={<h1>Pricing page</h1>} />
       </Routes>
     </MemoryRouter>,
@@ -117,6 +123,69 @@ describe('dashboard', () => {
     expect(within(writing).getByText('Achievements have numbers')).toBeInTheDocument();
     expect(screen.queryByText('Text can be read in order')).not.toBeInTheDocument(); // passing checks are not listed
     expect(screen.getByText(/Recommended first fix: Add numbers/)).toBeInTheDocument();
+  });
+
+  it('lists every CV strength issue with the points it adds and a button to the right place in the Canvas', async () => {
+    setup(() => ({
+      status: 200,
+      data: {
+        ...ready,
+        cv_strength: {
+          percent: 56,
+          sections: [
+            {
+              key: 'contact', label: 'Contact and headline', points: 10, max: 20, complete: false, advice: 'x',
+              issues: [
+                { label: 'Phone number', points: 5, advice: 'Add your phone number.', target: 'personal' },
+                { label: 'Headline', points: 5, advice: 'Add your headline.', target: 'personal' },
+              ],
+            },
+            {
+              key: 'skills', label: 'Skills', points: 6, max: 10, complete: false, advice: 'x',
+              issues: [{ label: 'At least 5 skills', points: 4, advice: 'Add 2 more skills (at least 5).', target: 'skills' }],
+            },
+            { key: 'summary', label: 'Professional summary', points: 10, max: 10, complete: true, advice: null, issues: [] },
+          ],
+          next_step: { section: 'contact', points: 5, text: 'Add your phone number.', target: 'personal' },
+        },
+      },
+    }));
+    const contact = await screen.findByRole('list', { name: 'Contact and headline issues' });
+    expect(within(contact).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(contact).getByText('Phone number')).toBeInTheDocument();
+    expect(within(contact).getAllByText('+5')).toHaveLength(2);
+    expect(screen.getByText('2 issues to fix')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Professional summary issues' })).not.toBeInTheDocument(); // complete: not listed
+    expect(screen.getByText(/Recommended next step:/).closest('p')).toHaveTextContent('Add your phone number. (+5)');
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole('list', { name: 'Skills issues' })).getByRole('button', { name: 'Go to skills' }));
+    expect(await screen.findByRole('heading', { name: 'Canvas page ?go=skills' })).toBeInTheDocument();
+  });
+
+  it('puts a Go to button under each ATS issue that is fixed in the Canvas', async () => {
+    setup(() => ({
+      status: 200,
+      data: {
+        ...ready,
+        ats: {
+          score: 72, framework: 'ats-framework-v2', first_fix: null,
+          groups: [
+            { key: 'searchability', label: 'Searchability', points: 24, max: 28, percent: 86, issues: 1 },
+            { key: 'writing', label: 'Writing', points: 10, max: 20, percent: 49, issues: 2 },
+          ],
+          checks: [
+            { id: 'A3', label: 'Contact details complete', passed: false, points: 7, max: 11, fix: 'Add your phone.', group: 'searchability', fix_kind: 'go_contact' },
+            { id: 'A7', label: 'Achievements have numbers', passed: false, points: 0, max: 10, fix: 'Add numbers.', group: 'writing', fix_kind: 'go_experience' },
+            { id: 'A9', label: 'Bullets are 15 to 30 words', passed: false, points: 2, max: 5, fix: 'Split long bullets.', group: 'writing', fix_kind: null },
+          ],
+        },
+      },
+    }));
+    const searchability = await screen.findByRole('list', { name: 'Searchability issues' });
+    const user = userEvent.setup();
+    expect(within(screen.getByRole('list', { name: 'Writing issues' })).getAllByRole('button')).toHaveLength(1); // none for A9
+    await user.click(within(searchability).getByRole('button', { name: 'Go to contact details' }));
+    expect(await screen.findByRole('heading', { name: 'Canvas page ?go=personal' })).toBeInTheDocument();
   });
 
   it('names the update and new-CV actions plainly', async () => {

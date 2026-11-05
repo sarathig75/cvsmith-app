@@ -35,19 +35,42 @@ const score = (n: number, text = ''): AtsScore => ({
 
 const pair = (after: AtsScore, before: AtsScore | null = null) => ({ status: 200, data: { before, after } });
 
+/** The panel starts closed: one click on its line opens it. */
+const openPanel = async () => {
+  const line = await screen.findByRole('button', { name: /^ATS score/ });
+  await userEvent.click(line);
+  return line;
+};
+
 describe('ATS score panel on the Canvas', () => {
-  it('shows the score in a ring, with the score before the edits', async () => {
+  it('starts closed: one line with the score and the number of issues, and nothing else', async () => {
     mockHttp(() => pair(score(78), score(61)));
     render(<AtsScoreCard ready />);
-    expect(await screen.findByRole('img', { name: 'ATS score 78 out of 100' })).toBeInTheDocument();
+    const line = await screen.findByRole('button', { name: /^ATS score/ });
+    expect(line).toHaveTextContent('ATS score 78/100');
+    expect(line).toHaveTextContent('3 issues to fix');
+    expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByTestId('ats-after')).toHaveTextContent('78');
+    expect(screen.queryByRole('img', { name: 'ATS score 78 out of 100' })).not.toBeInTheDocument(); // no ring until opened
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ats-before')).not.toBeInTheDocument();
+  });
+
+  it('opens on a click, with the ring and the score before the edits, and closes on a second click', async () => {
+    mockHttp(() => pair(score(78), score(61)));
+    render(<AtsScoreCard ready />);
+    const line = await openPanel();
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('img', { name: 'ATS score 78 out of 100' })).toBeInTheDocument();
     expect(screen.getByTestId('ats-before')).toHaveTextContent('61');
+    await userEvent.click(line);
+    expect(screen.queryByRole('img', { name: 'ATS score 78 out of 100' })).not.toBeInTheDocument();
   });
 
   it('shows no "before" when there was no upload', async () => {
     mockHttp(() => pair(score(70)));
     render(<AtsScoreCard ready />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     expect(screen.queryByTestId('ats-before')).not.toBeInTheDocument();
   });
 
@@ -58,31 +81,28 @@ describe('ATS score panel on the Canvas', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('shows one bar per group with its issue count, and the details stay collapsed', async () => {
+  it('opened, lists every failing check under its bar with the points it adds and what to change', async () => {
     mockHttp(() => pair(score(70)));
     render(<AtsScoreCard ready />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     expect(screen.getByRole('progressbar', { name: 'Searchability' })).toHaveAttribute('aria-valuenow', '72');
     expect(screen.getByRole('progressbar', { name: 'Writing' })).toHaveAttribute('aria-valuenow', '50');
-    expect(screen.getByRole('button', { name: '2 issues to fix in Searchability' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: '1 issue to fix in Writing' })).toBeInTheDocument();
-    expect(screen.queryByText('Add your phone.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Searchability issues' })).not.toBeInTheDocument();
-  });
-
-  it('opens only the group that was clicked, with each failing check, its points and what to change', async () => {
-    mockHttp(() => pair(score(70)));
-    render(<AtsScoreCard ready />);
-    await screen.findByTestId('ats-after');
-    await userEvent.click(screen.getByRole('button', { name: '2 issues to fix in Searchability' }));
     const list = screen.getByRole('list', { name: 'Searchability issues' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2); // passing checks are not listed
-    expect(within(list).getByLabelText('7 of 11 points')).toBeInTheDocument();
+    expect(within(list).getByLabelText('4 points to gain')).toBeInTheDocument(); // 11 - 7
+    expect(within(list).getByText('+4')).toBeInTheDocument();
     expect(within(list).getByText('Add your phone.')).toBeInTheDocument();
     expect(within(list).getByText('Use one date format throughout.')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Writing issues' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '2 issues to fix in Searchability' }));
-    expect(screen.queryByRole('list', { name: 'Searchability issues' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Writing issues' })).getByText('Start more bullets with an action verb.')).toBeInTheDocument();
+    // the groups are not collapsed one by one any more
+    expect(screen.queryByRole('button', { name: /issues to fix in/ })).not.toBeInTheDocument();
+  });
+
+  it('ends with the recommended first fix', async () => {
+    mockHttp(() => pair(score(70, 'Start more bullets with an action verb.')));
+    render(<AtsScoreCard ready />);
+    await openPanel();
+    expect(screen.getByText(/Recommended first fix:/).closest('p')).toHaveTextContent('Start more bullets with an action verb. (+6)');
   });
 
   it('says "All good" for a group with no issues', async () => {
@@ -90,25 +110,26 @@ describe('ATS score panel on the Canvas', () => {
     s.groups = s.groups?.map((g) => (g.key === 'writing' ? { ...g, issues: 0, percent: 100 } : g));
     mockHttp(() => pair(s));
     render(<AtsScoreCard ready />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     expect(screen.getByText('All good')).toBeInTheDocument();
   });
 
   it('puts the button for a failing check under it, and nothing under a check with no fix_kind', async () => {
     mockHttp(() => pair(score(70)));
     render(<AtsScoreCard ready renderFix={(c) => (c.fix_kind ? <button type="button">Fix {c.id}</button> : null)} />);
-    await screen.findByTestId('ats-after');
-    await userEvent.click(screen.getByRole('button', { name: '2 issues to fix in Searchability' }));
+    await openPanel();
     expect(screen.getByRole('button', { name: 'Fix A3' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fix A5' })).toBeInTheDocument();
   });
 
-  it('offers "Fix all" only when there is an automatic fix, and runs it', async () => {
+  it('offers "Fix all" only when there is an automatic fix, and runs it; the panel stays open', async () => {
     mockHttp(() => pair(score(70)));
     const onFixAll = vi.fn();
     render(<AtsScoreCard ready onFixAll={onFixAll} />);
+    const line = await openPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'Fix all' }));
     expect(onFixAll).toHaveBeenCalledTimes(1);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('has no "Fix all" when nothing can be fixed automatically', async () => {
@@ -116,14 +137,14 @@ describe('ATS score panel on the Canvas', () => {
     s.checks = s.checks.filter((c) => c.fix_kind !== 'dates_format');
     mockHttp(() => pair(s));
     render(<AtsScoreCard ready onFixAll={vi.fn()} />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     expect(screen.queryByRole('button', { name: 'Fix all' })).not.toBeInTheDocument();
   });
 
   it('shows the Improve all slot and a notice', async () => {
     mockHttp(() => pair(score(70)));
     render(<AtsScoreCard ready improveSlot={<button type="button">Improve all</button>} notice={<p>Dates fixed.</p>} />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     expect(screen.getByRole('button', { name: 'Improve all' })).toBeInTheDocument();
     expect(screen.getByText('Dates fixed.')).toBeInTheDocument();
   });
@@ -135,7 +156,7 @@ describe('ATS score panel on the Canvas', () => {
       order.push(`flush after ${calls.length} call(s)`);
     });
     render(<AtsScoreCard ready flush={flush} />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(order).toEqual(['flush after 1 call(s)']);
@@ -144,8 +165,10 @@ describe('ATS score panel on the Canvas', () => {
   it('says so, and shows no invented number, when scoring fails', async () => {
     mockHttp(() => apiError(500, 'SERVER_ERROR'));
     render(<AtsScoreCard ready />);
-    expect(await screen.findByText(/couldn't work out your score/)).toBeInTheDocument();
+    await screen.findByTestId('ats-after-pending');
     expect(screen.getByTestId('ats-after-pending')).toHaveTextContent('–');
+    await openPanel();
+    expect(await screen.findByText(/couldn't work out your score/)).toBeInTheDocument();
   });
 
   it('works the score out again after the canvas has been saved', async () => {
@@ -170,7 +193,7 @@ describe('ATS score panel on the Canvas', () => {
   it('does not call the score a guarantee', async () => {
     mockHttp(() => pair(score(70)));
     render(<AtsScoreCard ready />);
-    await screen.findByTestId('ats-after');
+    await openPanel();
     expect(screen.getByText(/our own checklist, not a promise/)).toBeInTheDocument();
   });
 
@@ -178,7 +201,9 @@ describe('ATS score panel on the Canvas', () => {
     const old = { ...score(70), groups: undefined };
     mockHttp(() => pair(old));
     render(<AtsScoreCard ready />);
-    await screen.findByRole('img', { name: 'ATS score 70 out of 100' });
+    await screen.findByTestId('ats-after');
+    await openPanel();
+    expect(screen.getByRole('img', { name: 'ATS score 70 out of 100' })).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 });

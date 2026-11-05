@@ -87,6 +87,21 @@ Table `purchases` (id, user_id, item, amount_paise, gst_rate_percent, gst_paise,
 status `created|paid|failed|refunded`, created_at, paid_at); kept when the user is deleted only as far as tax
 law requires (**open**: anonymised retention vs deletion).
 
+### Canvas and Dashboard screens (approved 2026-11-05; mock https://claude.ai/artifact/GNceN9btWuTBEoEVKb1Ax9)
+
+- **Canvas ATS panel** starts closed on every visit: one line "ATS score 72/100 · 4 issues to fix" and a down arrow (the
+  whole line is the button; no ring, no "Show details"). The PDF preview sits right below it. Opened (arrow up) it
+  shows the ring, "Before your edits", "Fix all", then the Dashboard layout: a bar per group with its failing checks
+  listed under it (the points each adds as "+4", what to change, and its fix button), "Recommended first fix" and
+  "Check again". It stays open while the fix buttons are used. Without credits the open panel shows the teaser and
+  the free date fix instead of the list.
+- **Points format:** a failing check or a CV strength issue shows the points it adds ("+4"), never "7/11".
+- **Dashboard** cards for CV strength and ATS format score list every issue in the same style, each with a "Go to ..."
+  button (`/canvas?go=<section>`): the Canvas opens at that section, focuses its first empty field and drops the
+  query. The card title still links to the Canvas. For ATS checks the button goes to contact details
+  (`go_contact`) or work experience (`go_experience`, `go_sections`, `improve_wording`, `dates_format`); a check with
+  no fix_kind has no button.
+
 ### ATS score for users without credits
 
 The score and the group bars stay free for everyone. The server (not only the screen) withholds the rest while
@@ -317,7 +332,12 @@ Rules:
   summary 10 (not empty); work experience 30 (at least one role with title, employer and dates); education 10;
   skills 10 (at least 5; was 15, 5 points moved to the phone number); projects 10; certifications and others 10.
   The total is 100. Each incomplete section has `advice` saying exactly what is missing (a role without dates asks
-  for the dates and names the role); `next_step.text` uses the same wording.
+  for the dates and names the role) and `issues` (changed 2026-11-05), one entry per thing that still costs points:
+  `{label, points, advice, target}`, where `points` is what fixing it adds (+5 for a missing phone number, +20 for a
+  role's dates) and `target` is the Canvas section where it is fixed (`personal`, `summary`, `experience`,
+  `education`, `skills`, `projects`, `others`). Contact lists each missing part (name, email, phone number,
+  headline) as its own issue. `next_step` is the first issue of the area with the biggest gain: `text` is its advice
+  (no "to reach N%"), `points` its points, `target` its Canvas section.
 - `next_step.text` names the section and the points it adds, e.g. "Add two roles with dates to
   reach 90%". It never says "compliant" or promises a job outcome.
 - The dashboard never shows a 0% score for "no_cv"; it shows the upload prompt instead.
