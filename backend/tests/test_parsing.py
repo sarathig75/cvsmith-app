@@ -462,6 +462,14 @@ def test_the_parsing_rules_send_project_sections_to_projects_and_keep_the_summar
     assert "profile paragraph(s) only" in EXPERIENCE_TASK and "Key project experience" in EXPERIENCE_TASK
 
 
+def test_the_rules_keep_a_positions_held_list_out_of_the_work_entries():
+    from app.services.cv_parser import EXPERIENCE_TASK
+    assert "Never make extra entries from the list" in EXPERIENCE_TASK
+    assert "never take an entry's dates from it" in EXPERIENCE_TASK
+    assert 'start that employer\'s summary with "Positions held:"' in EXPERIENCE_TASK
+    assert "even if they look reversed" in EXPERIENCE_TASK
+
+
 def test_one_failed_request_does_not_lose_the_other_parts():
     class OneFails(FakeMessages):
         def parse(self, **kwargs):

@@ -173,9 +173,18 @@ extracted by separate requests: do not copy them into the summary or into work e
 - For a current role ("Present", "now", "to date", "current"), leave endDate empty and set \
 current to true. Otherwise current is false, including when no end date is given.
 - List work and education in the order they appear in the CV.
-- One work entry per role. Many CVs list the same roles twice (e.g. a detailed section and a \
-"Positions held" or "Experience summary" list): merge them, never repeat a role. When one \
-employer gives several titles over time, use one entry per title with its own dates.
+- One work entry per role. Many CVs list the same roles twice (e.g. a detailed section and an \
+"Experience summary" list): merge them, never repeat a role. When one employer gives several \
+titles over time, use one entry per title with its own dates.
+- Some CVs have a detailed work experience section (employer, title, dates and what was done, \
+often split by client or project) and also a list of the positions held at the same employers \
+over time ("Positions held", "Career progression"). The detailed section sets the work \
+entries: one per employer block, with the employer, title and dates exactly as written in that \
+block. Never make extra entries from the list and never take an entry's dates from it. Where \
+the list gives more than one position for an employer, start that employer's summary with \
+"Positions held:" and the positions as written, one per line, like "Manager - Projects \
+(09/2017 - 06/2014)". Keep the list's dates exactly as written, even if they look reversed. A \
+CV that has only such a list and no detailed section gets one entry per position, as above.
 - Create a work entry only for a role the CV names. Do not attach achievements to an employer \
 unless the CV places them under that employer.
 - The summary is the profile paragraph(s) only ("Profile", "Summary", "About me"). A section with \
