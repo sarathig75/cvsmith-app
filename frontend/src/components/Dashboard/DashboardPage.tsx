@@ -157,7 +157,8 @@ export function DashboardPage() {
             {data.ats ? (
               <>
                 <ScoreRing score={data.ats.score} size={110} label="ATS format score" />
-                <ScoreGroups score={data.ats} interactive={false} />
+                {/* With credits the checks are sent: list them, since this card cannot open anything. */}
+                <ScoreGroups score={data.ats} interactive={false} expandAll={!data.ats.details_locked} />
                 <p className="text-sm text-slate-800">
                   {data.ats.details_locked && data.ats.teaser
                     ? data.ats.teaser.issues > 0
@@ -166,7 +167,7 @@ export function DashboardPage() {
                         } can add up to +${data.ats.teaser.points} points.`
                       : 'Every check passes.'
                     : data.ats.first_fix
-                      ? `First fix: ${data.ats.first_fix.text} (+${data.ats.first_fix.points})`
+                      ? `Recommended first fix: ${data.ats.first_fix.text} (+${data.ats.first_fix.points})`
                       : 'Every check passes.'}
                 </p>
                 <p className="text-xs text-slate-600">
