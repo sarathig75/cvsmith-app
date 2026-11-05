@@ -14,3 +14,14 @@ export const decideSuggestion = async (id: string, status: 'accepted' | 'decline
 export const markSuggestionEdited = async (id: string) => {
   await api.post(`/api/suggestions/${id}/edited`);
 };
+
+export type AtsPreview = {
+  score_now: number;
+  score_after: number;
+  checks_now: { id: string; passed: boolean; points: number }[];
+  checks_after: { id: string; passed: boolean; points: number }[];
+};
+
+/** What the ATS score would be with these suggested texts in place of the saved ones. Nothing is saved or charged. */
+export const previewAtsWith = async (changes: { field: string; entry_id?: string; text: string }[]) =>
+  (await api.post<AtsPreview>('/api/ats/preview', { changes })).data;

@@ -601,6 +601,13 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   descriptions, so they are fixed together; one credit per description). "Needs you" lists the rest. After accepting,
   or when there is nothing to accept, every check still failing is under "Needs you", with one "Go to work experience"
   button and, for bullet length, the jobs whose bullets are outside the range. The check texts never refer to our lists.
+- Preview (added 2026-11-05, after the box promised four fixes and two remained): `POST /api/ats/preview` with
+  `{changes: [{field, entry_id?, text}]}` scores the saved CV now and with those texts in place (layout checks left out of
+  both; nothing saved, nothing charged) and returns `score_now`, `score_after`, `checks_now`, `checks_after` (id, passed,
+  points). 402 `PAYMENT_REQUIRED` without credits, 404 without a CV. After writing the suggestions the Canvas calls it once:
+  "Our suggestions fix these" lists only the checks whose points would go up (heading "improve" when one still would not
+  pass) and says how many points the score would gain; the other failing checks go straight to "Needs you". If the call
+  fails, every wording check is listed as before. A rewrite that still has filler words ("various", "etc.") is asked again.
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)

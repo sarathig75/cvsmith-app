@@ -105,3 +105,17 @@ def test_the_verb_after_a_client_name_and_dash_is_not_a_new_name():
     assert tx.opening_word(new.lstrip("• ")) == "directed"
     assert tx.opening_word("Client: Etihad, Abu Dhabi - Worked as Technology Lead") == "worked"
     assert tx.opening_word("Nissan portal: Delivered the work - saved time") == "delivered"
+
+
+def test_filler_left_in_a_rewrite_is_named_to_the_writer():
+    old = "• Led the migration of content from various sources to various target environments for the program"
+    notes = q.problems(old, old, "experience", Counter())
+    assert any("'various'" in n for n in notes)
+    clean = old.replace("various", "multiple")
+    assert not any("filler" in n for n in q.problems(old, clean, "experience", Counter()))
+
+
+def test_words_the_cv_has_joined_by_a_slash_are_not_new_names():
+    from app.services.suggestion_guard import unlisted_capitalised
+    assert unlisted_capitalised("• Led VB/ASP.NET support", "• Worked with VB and ASP.NET support", None) == []
+    assert unlisted_capitalised("• Led support. Used Kubernetes", "• Led support", None) == ["Kubernetes"]

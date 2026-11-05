@@ -43,6 +43,9 @@ TASK = """You improve one field of a CV, following the house style above.
   bullets than the description had, except two from one bullet over 30 words. Keep the
   numbers in the bullets that have them. No verb may open more than four bullets in the whole CV: follow the
   limits under <verb_limits> when they are given.
+- Filler: "various", "etc." and the phrases of rule 12 count against the ATS check for filler. Say what "various" stands
+  for, using only the facts in the text ("various sources" becomes "multiple sources" or the sources named), or leave
+  it out.
 - Only suggest a rewrite that materially improves the text: clearer structure, stronger
   action verbs, outcomes made prominent, vague phrases or first person removed. Small edits
   (an added article, a synonym, punctuation) are not worth it: then return the text unchanged

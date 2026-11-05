@@ -54,6 +54,11 @@ function open() {
         data: { id: `s-${body.entry_id}`, field: body.field, entry_id: body.entry_id, original: body.text, suggested: `${body.text} (better)`, changed: true, status: 'pending', created_at: '' },
       };
     }
+    if (req.method === 'post' && req.url === '/api/ats/preview') {
+      // the suggestions would improve every wording check
+      const mk = (pts: number, passed: boolean) => ['A6', 'A8', 'A9', 'A10'].map((id) => ({ id, passed, points: pts }));
+      return { status: 200, data: { score_now: 50, score_after: 70, checks_now: mk(0, false), checks_after: mk(5, true) } };
+    }
     if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: {} };
     return { status: 200, data: cv };
   });

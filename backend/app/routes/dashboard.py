@@ -4,13 +4,14 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.routes.deps import get_current_user
-from app.schemas.dashboard import AtsOut, DashboardOut
+from app.schemas.dashboard import AtsOut, DashboardOut, PreviewIn, PreviewOut
 from app.services import cv_service, event_service
 from app.services.ats import lock as ats_lock
 from app.services.ats import service as ats_service
 from app.services.ats.facts import content_from_resume
 from app.services.dashboard_service import cv_strength, state_of
 from app.services.pdf_service import PdfRenderer, get_pdf_renderer
+from app.utils import errors
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
@@ -45,6 +46,23 @@ def ats(
     unlocked = user.suggestion_credits > 0
     return {"before": ats_lock.apply(ats_service.before_score(cv), unlocked),
             "after": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked)}
+
+
+@router.post("/ats/preview", response_model=PreviewOut)
+def ats_preview(
+    body: PreviewIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The score of the saved CV with these texts in place of the saved ones: what accepting suggestions would do. Needs
+    credits, like the details of the score. Nothing is saved and nothing is charged."""
+    if user.suggestion_credits <= 0:
+        raise errors.payment_required("suggestion")
+    cv = cv_service.get_cv(db, user)
+    content = (cv.content or content_from_resume(cv.json_resume)) if cv and (cv.content or cv.json_resume) else None
+    if not content:
+        raise errors.not_found("You have no CV yet.")
+    return ats_service.preview(content, [c.model_dump() for c in body.changes])
 
 
 @router.post("/next/viewed", status_code=204)

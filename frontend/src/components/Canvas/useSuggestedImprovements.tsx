@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseApiError } from '../../services/api';
-import { decideSuggestion, requestSuggestion } from '../../services/suggestionService';
+import { decideSuggestion, previewAtsWith, requestSuggestion } from '../../services/suggestionService';
 import type { Suggestion, SuggestionRequest } from '../../types';
 import type { CvDraft } from '../../types/cvDraft';
 import { improveTargets } from '../../utils/improveTargets';
@@ -11,8 +11,17 @@ type Ready = { target: ImproveTarget; suggestion: Suggestion };
 type Applied = { request: SuggestionRequest; id: string; oldText: string };
 export type Phase = 'idle' | 'looking' | 'done' | 'applying' | 'applied' | 'refused' | 'undone';
 
+/** What accepting would do to the ATS checks, worked out before anything is accepted. */
+export type Predicted = {
+  improved: string[]; // checks that would earn more points
+  passing: string[]; // checks that would pass
+  gain: number; // points the score would go up by
+};
+
 export type Improvements = {
   phase: Phase;
+  /** undefined: not worked out yet; null: it could not be worked out. */
+  predicted?: Predicted | null;
   count: number;
   applied: number;
   accept: () => void;
@@ -51,6 +60,7 @@ export function useSuggestedImprovements({
   const [phase, setPhase] = useState<Phase>('idle');
   const [ready, setReady] = useState<Ready[]>([]);
   const [applied, setApplied] = useState<Applied[]>([]);
+  const [predicted, setPredicted] = useState<Predicted | null | undefined>(undefined);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const started = useRef(false);
@@ -62,6 +72,7 @@ export function useSuggestedImprovements({
     setPhase('idle');
     setReady([]);
     setApplied([]);
+    setPredicted(undefined);
   }, [resetKey]);
 
   const look = useCallback(async () => {
@@ -79,6 +90,26 @@ export function useSuggestedImprovements({
       }
     }
     setReady(found);
+    setPredicted(undefined);
+    if (found.length > 0) {
+      try {
+        const p = await previewAtsWith(
+          found.map(({ target, suggestion }) => ({
+            field: target.request.field,
+            entry_id: target.request.entry_id ?? undefined,
+            text: suggestion.suggested,
+          })),
+        );
+        const before = new Map(p.checks_now.map((c) => [c.id, c.points]));
+        setPredicted({
+          improved: p.checks_after.filter((c) => c.points > (before.get(c.id) ?? 0)).map((c) => c.id),
+          passing: p.checks_after.filter((c) => c.passed).map((c) => c.id),
+          gain: p.score_after - p.score_now,
+        });
+      } catch {
+        setPredicted(null);
+      }
+    }
     setPhase('done');
   }, []);
 
@@ -110,6 +141,7 @@ export function useSuggestedImprovements({
     onUsed();
     setApplied(done);
     setReady([]);
+    setPredicted(undefined);
     setPhase(refused ? 'refused' : 'applied');
   };
 
@@ -122,7 +154,7 @@ export function useSuggestedImprovements({
     setPhase('undone');
   };
 
-  return { phase, count: ready.length, applied: applied.length, accept: () => void accept(), undo };
+  return { phase, predicted, count: ready.length, applied: applied.length, accept: () => void accept(), undo };
 }
 
 /** The button (or the line that stands in for it) under the verb and filler checks. */

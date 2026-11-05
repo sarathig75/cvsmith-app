@@ -22,7 +22,7 @@ const item = (check: AtsCheck, opts?: { fix?: boolean; below?: React.ReactNode }
   </li>
 );
 const imp = (over: Partial<Improvements>): Improvements => ({
-  phase: 'done', count: 2, applied: 0, accept: vi.fn(), undo: vi.fn(), ...over,
+  phase: 'done', count: 2, applied: 0, accept: vi.fn(), undo: vi.fn(), predicted: null, ...over,
 });
 const draft = () => {
   const d = emptyDraft('a@b.c');
@@ -58,6 +58,27 @@ describe('Writing checks, split into ours and the user’s', () => {
     expect(you.getByText(/Manager at B: 2 bullets under 15 words/)).toBeInTheDocument();
     await userEvent.click(you.getByRole('button', { name: 'Go to work experience' }));
     expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it('promises only the checks the server says would improve, and the rest wait under "Needs you"', () => {
+    show(imp({ predicted: { improved: ['A9'], passing: ['A9'], gain: 5 } }));
+    const box = within(screen.getByTestId('suggestions-box'));
+    expect(box.getByText('Bullets are 15 to 30 words')).toBeInTheDocument();
+    expect(box.queryByText('Bullets start with a strong verb')).not.toBeInTheDocument();
+    expect(box.getByText('Our suggestions fix these')).toBeInTheDocument();
+    expect(box.getByText(/Your score would go up by about 5/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('needs-you')).getByText('Bullets start with a strong verb')).toBeInTheDocument();
+  });
+
+  it('says "improve", not "fix", when a check gets better but still fails', () => {
+    show(imp({ predicted: { improved: ['A9'], passing: [], gain: 2 } }));
+    expect(screen.getByText('Our suggestions improve these')).toBeInTheDocument();
+  });
+
+  it('shows no suggestions box when nothing would improve', () => {
+    show(imp({ predicted: { improved: [], passing: [], gain: 0 } }));
+    expect(screen.queryByTestId('suggestions-box')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('needs-you')).getByText('Bullets are 15 to 30 words')).toBeInTheDocument();
   });
 
   it('with nothing to accept, every open check is under "Needs you"', () => {

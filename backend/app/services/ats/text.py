@@ -98,6 +98,13 @@ def filler_count(bullet: str) -> int:
                for p in FILLER_PHRASES)
 
 
+def filler_found(bullets) -> list:
+    """The filler words and phrases the bullets still use (each once), in the order of the filler list."""
+    low = " ".join(bullets).lower()
+    return [p for p in FILLER_PHRASES
+            if re.search(r"(?<![a-z])" + re.escape(p) + (r"(?![a-z])" if p[-1].isalpha() else ""), low)]
+
+
 def word_count(bullet: str) -> int:
     return len(bullet.split())
 

@@ -35,22 +35,33 @@ export function writingChecks({
   const closed = imp.phase === 'applied' || imp.phase === 'refused' || imp.phase === 'undone';
   const offering =
     imp.phase === 'idle' || imp.phase === 'looking' || imp.phase === 'applying' || (imp.phase === 'done' && imp.count > 0);
-  const showSuggestions = offering && wording.length > 0;
-  const mine = showSuggestions ? wording : [];
+  // Only the checks the suggestions would really improve are promised (the server scored the CV with them applied).
+  // While that is being worked out the box holds just the button; if it could not be, every wording check is listed.
+  const p = imp.predicted;
+  const known = p !== undefined && p !== null;
+  const improving = known ? wording.filter((c) => p.improved.includes(c.id)) : wording;
+  const showSuggestions = offering && (wording.length > 0 || imp.phase === 'looking') && (!known || improving.length > 0);
+  const mine = showSuggestions && (known || p === null) ? improving : [];
+  const allPass = known && mine.every((c) => p.passing.includes(c.id));
   const yours = failing.filter((c) => !mine.includes(c));
   return (
     <>
       {showSuggestions && (
         <div className="rounded-md border border-slate-200 bg-slate-100 p-3" data-testid="suggestions-box">
-          <span className={`${tagClass} bg-brand-light text-brand`}>Our suggestions fix these</span>
-          <ul className="mb-3 flex flex-col gap-2" aria-label="Fixed by suggestions">
-            {mine.map((c) => item(c, { fix: false }))}
-          </ul>
+          <span className={`${tagClass} bg-brand-light text-brand`}>
+            {allPass || !known ? 'Our suggestions fix these' : 'Our suggestions improve these'}
+          </span>
+          {mine.length > 0 && (
+            <ul className="mb-3 flex flex-col gap-2" aria-label="Fixed by suggestions">
+              {mine.map((c) => item(c, { fix: false }))}
+            </ul>
+          )}
           <AcceptImprovements imp={imp} />
           {imp.count > 0 && (
             <p className="mt-2 text-xs text-slate-500">
-              Rewrites {imp.count} job description{imp.count === 1 ? '' : 's'}, so all of these are improved together. One
-              credit per description, {imp.count} in all.
+              Rewrites {imp.count} job description{imp.count === 1 ? '' : 's'}, so these are improved together. One credit
+              per description, {imp.count} in all.
+              {known && p.gain > 0 && ` Your score would go up by about ${p.gain}.`}
             </p>
           )}
         </div>

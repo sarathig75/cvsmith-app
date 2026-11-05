@@ -16,7 +16,9 @@ const reply = (text: string) => ({
 
 describe('suggested improvements', () => {
   it('forgets what was found and applied when the CV is replaced, and looks again', async () => {
-    const calls = mockHttp((req) => (req.url.includes('/decide') || req.method === 'put' ? { status: 200, data: {} } : reply('• Led it well')));
+    const calls = mockHttp((req) => (req.url.includes('/ats/preview')
+      ? { status: 200, data: { score_now: 60, score_after: 70, checks_now: [{ id: 'A9', passed: false, points: 0 }], checks_after: [{ id: 'A9', passed: true, points: 5 }] } }
+      : req.url.includes('/decide') || req.method === 'put' ? { status: 200, data: {} } : reply('• Led it well')));
     const apply = vi.fn();
     const props = { draft: draft(), enabled: true, apply, restore: vi.fn(), onUsed: vi.fn() };
     const { result, rerender } = renderHook((p: typeof props & { resetKey: number }) => useSuggestedImprovements(p), {
@@ -24,6 +26,7 @@ describe('suggested improvements', () => {
     });
     await waitFor(() => expect(result.current.phase).toBe('done'));
     expect(result.current.count).toBe(1);
+    expect(result.current.predicted).toEqual({ improved: ['A9'], passing: ['A9'], gain: 10 });
     await act(async () => result.current.accept());
     await waitFor(() => expect(result.current.phase).toBe('applied'));
     expect(result.current.applied).toBe(1);

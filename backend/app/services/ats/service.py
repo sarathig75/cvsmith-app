@@ -5,6 +5,7 @@ Contract: docs/API_CONTRACT.md ("Dashboard", "ATS format score"); rules: docs/AT
 Scoring never breaks the caller: a failure leaves the layout checks out (not applicable) or the
 score empty, and is logged.
 """
+import copy
 import hashlib
 import json
 import logging
@@ -87,3 +88,27 @@ def before_score(cv: CV) -> Optional[Dict[str, Any]]:
     if not b:
         return None
     return {k: b[k] for k in ("score", "checks", "first_fix", "framework") if k in b}
+
+
+def preview(content: Dict[str, Any], changes: list, today: Optional[date] = None) -> Dict[str, Any]:
+    """The Mode A score of `content` now and with the changed texts in it (the layout checks are left out of both, so
+    they compare like with like). Nothing is saved and no unmatched term is recorded."""
+    after = copy.deepcopy(content)
+    for ch in changes:
+        if ch["field"] == "summary":
+            after["summary"] = ch["text"]
+        elif ch["field"] == "headline":
+            after.setdefault("personal", {})["headline"] = ch["text"]
+        else:
+            for entry in after.get(ch["field"]) or []:
+                if isinstance(entry, dict) and entry.get("id") == ch.get("entry_id"):
+                    entry["description"] = ch["text"]
+
+    def brief(c: Dict[str, Any]) -> Dict[str, Any]:
+        res = score_mode_a(facts_mod.from_content(c), None, today)
+        return {"score": res.score,
+                "checks": [{"id": x["id"], "passed": x["passed"], "points": x["points"]} for x in res.checks]}
+
+    now, then = brief(content), brief(after)
+    return {"score_now": now["score"], "score_after": then["score"],
+            "checks_now": now["checks"], "checks_after": then["checks"]}
