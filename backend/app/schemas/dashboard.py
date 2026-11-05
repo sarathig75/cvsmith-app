@@ -9,6 +9,7 @@ class SectionOut(BaseModel):
     points: int
     max: int
     complete: bool
+    advice: Optional[str] = None  # what exactly is missing; null when the section is complete
 
 
 class NextStepOut(BaseModel):

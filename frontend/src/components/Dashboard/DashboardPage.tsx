@@ -141,6 +141,7 @@ export function DashboardPage() {
                       label: x.label,
                       percent: x.max > 0 ? (x.points / x.max) * 100 : 0,
                       note: `${x.points}/${x.max}`,
+                      hint: x.advice,
                     }))}
                 />
               ) : (

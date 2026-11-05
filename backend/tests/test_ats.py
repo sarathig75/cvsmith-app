@@ -207,6 +207,40 @@ def test_a_role_without_dates_is_not_complete():
     assert experience["points"] == 10 and not experience["complete"]
 
 
+def _strength(**over):
+    return {s["key"]: s for s in dashboard_service.cv_strength(cv_content(**over))["sections"]}
+
+
+def test_the_advice_names_what_is_missing_from_a_role():
+    role = {"title": "Business Consultant", "company": "Ambience Co-work", "start": "", "end": ""}
+    both = _strength(experience=[role])
+    assert both["experience"]["advice"] == (
+        "Add the start and end dates to your role as Business Consultant at Ambience Co-work.")
+    only_end = _strength(experience=[{"title": "T", "company": "C", "start": "2020-01", "end": ""}])
+    assert only_end["experience"]["advice"] == "Add the end date to your role as T at C."
+    no_employer = _strength(experience=[{"title": "T", "company": "", "start": "2020-01", "end": "2021-01"}])
+    assert no_employer["experience"]["advice"] == "Add the employer to your role as T."
+    none = _strength(experience=[])
+    assert none["experience"]["advice"] == "Add a role with its job title, employer and dates."
+
+
+def test_the_advice_says_which_contact_parts_are_missing_and_what_a_headline_is():
+    c = _strength(personal={"name": "Jane", "email": "j@x.co", "headline": "", "phone": "+44 1"})
+    assert c["contact"]["points"] == 10
+    assert c["contact"]["advice"] == (
+        "Add your headline. The headline is the line under your name that says what you do.")
+    both = _strength(personal={"name": "Jane", "email": "", "headline": ""})
+    assert both["contact"]["advice"].startswith("Add your email and headline.")
+    assert _strength()["summary"]["advice"] is None  # a complete section has no advice
+
+
+def test_the_next_step_uses_the_specific_advice():
+    out = dashboard_service.cv_strength(cv_content(
+        experience=[{"title": "T", "company": "C", "start": "", "end": ""}]))
+    assert out["next_step"]["section"] == "experience"
+    assert out["next_step"]["text"] == "Add the start and end dates to your role as T at C to reach 80%."
+
+
 # --- API ---------------------------------------------------------------------------------------
 
 class Renderer:

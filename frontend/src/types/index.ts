@@ -154,7 +154,7 @@ export type AtsPair = { before: AtsScore | null; after: AtsScore | null };
 
 export type CvStrength = {
   percent: number;
-  sections: { key: string; label: string; points: number; max: number; complete: boolean }[];
+  sections: { key: string; label: string; points: number; max: number; complete: boolean; advice?: string | null }[];
   next_step: { section: string; text: string; points: number } | null;
 };
 export type Dashboard = {

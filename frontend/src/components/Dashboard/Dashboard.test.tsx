@@ -14,7 +14,10 @@ const ready: Dashboard = {
   plan: 'free',
   cv_strength: {
     percent: 64,
-    sections: [{ key: 'experience', label: 'Work experience', points: 10, max: 30, complete: false }],
+    sections: [
+      { key: 'experience', label: 'Work experience', points: 10, max: 30, complete: false, advice: 'Add the start and end dates to your role as Analyst at Acme.' },
+      { key: 'contact', label: 'Contact and headline', points: 10, max: 15, complete: false, advice: 'Add your headline. The headline is the line under your name that says what you do.' },
+    ],
     next_step: { section: 'experience', points: 20, text: 'Add a role with its title, employer and dates to reach 84%.' },
   },
   ats: {
@@ -55,6 +58,9 @@ describe('dashboard', () => {
     expect(screen.getByRole('img', { name: 'ATS format score 78 out of 100' })).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'CV strength: Work experience' })).toHaveAttribute('aria-valuenow', '33');
     expect(screen.getByText(/Add a role with its title, employer and dates to reach 84%\./)).toBeInTheDocument();
+    // each area to improve says exactly what is missing
+    expect(screen.getByText('Add the start and end dates to your role as Analyst at Acme.')).toBeInTheDocument();
+    expect(screen.getByText(/The headline is the line under your name that says what you do\./)).toBeInTheDocument();
     expect(screen.getByText(/First fix: Add your phone\. \(\+4\)/)).toBeInTheDocument();
     expect(screen.queryByText(/compliant|compliance/i)).not.toBeInTheDocument();
   });
