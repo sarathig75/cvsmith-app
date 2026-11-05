@@ -207,6 +207,60 @@ def test_a_role_without_dates_is_not_complete():
     assert experience["points"] == 10 and not experience["complete"]
 
 
+def _strength(**over):
+    return {s["key"]: s for s in dashboard_service.cv_strength(cv_content(**over))["sections"]}
+
+
+def test_the_advice_names_what_is_missing_from_a_role():
+    role = {"title": "Business Consultant", "company": "Ambience Co-work", "start": "", "end": ""}
+    both = _strength(experience=[role])
+    assert both["experience"]["advice"] == (
+        "Add the start and end dates to your role as Business Consultant at Ambience Co-work.")
+    only_end = _strength(experience=[{"title": "T", "company": "C", "start": "2020-01", "end": ""}])
+    assert only_end["experience"]["advice"] == "Add the end date to your role as T at C."
+    no_employer = _strength(experience=[{"title": "T", "company": "", "start": "2020-01", "end": "2021-01"}])
+    assert no_employer["experience"]["advice"] == "Add the employer to your role as T."
+    none = _strength(experience=[])
+    assert none["experience"]["advice"] == "Add a role with its job title, employer and dates."
+
+
+def test_contact_counts_name_email_phone_and_headline_and_the_advice_names_what_is_missing():
+    c = _strength(personal={"name": "Jane", "email": "j@x.co", "headline": "", "phone": "+44 1"})
+    assert c["contact"]["points"] == 15 and c["contact"]["max"] == 20
+    assert c["contact"]["advice"] == (
+        "Add your headline. The headline is the line under your name that says what you do.")
+    no_phone = _strength(personal={"name": "Jane", "email": "j@x.co", "headline": "Analyst", "phone": ""})
+    assert no_phone["contact"]["points"] == 15 and no_phone["contact"]["advice"] == "Add your phone number."
+    several = _strength(personal={"name": "Jane", "email": "", "headline": "", "phone": ""})
+    assert several["contact"]["advice"].startswith("Add your email, phone number and headline.")
+    assert _strength()["summary"]["advice"] is None  # a complete section has no advice
+
+
+def test_the_account_email_stands_in_when_the_cv_has_no_email():
+    content = cv_content(personal={"name": "Jane", "email": "", "headline": "Analyst", "phone": "+44 1"})
+    without = {s["key"]: s for s in dashboard_service.cv_strength(content)["sections"]}["contact"]
+    assert without["points"] == 15 and "email" in without["advice"]
+    strength = dashboard_service.cv_strength(content, "jane@signup.co")
+    with_account = {s["key"]: s for s in strength["sections"]}["contact"]
+    assert with_account["points"] == 20 and with_account["complete"] and with_account["advice"] is None
+
+
+def test_an_email_in_the_cv_is_never_replaced_by_the_account_email():
+    content = cv_content(personal={"name": "Jane", "email": "jane@cv.co", "headline": "", "phone": "+44 1"})
+    before = repr(content)
+    out = dashboard_service.cv_strength(content, "jane@signup.co")
+    assert repr(content) == before and content["personal"]["email"] == "jane@cv.co"  # the CV is not touched
+    contact = {s["key"]: s for s in out["sections"]}["contact"]
+    assert contact["points"] == 15 and "email" not in contact["advice"]  # only the headline is missing
+
+
+def test_the_next_step_uses_the_specific_advice():
+    out = dashboard_service.cv_strength(cv_content(
+        experience=[{"title": "T", "company": "C", "start": "", "end": ""}]))
+    assert out["next_step"]["section"] == "experience"
+    assert out["next_step"]["text"] == "Add the start and end dates to your role as T at C to reach 80%."
+
+
 # --- API ---------------------------------------------------------------------------------------
 
 class Renderer:

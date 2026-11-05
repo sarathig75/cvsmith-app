@@ -1,6 +1,6 @@
 import { bandColor } from './ScoreRing';
 
-export type Area = { key: string; label: string; percent: number; note?: string };
+export type Area = { key: string; label: string; percent: number; note?: string; hint?: string | null };
 
 /** One bar per area to improve, in the same style as the ATS groups: label and percentage, then a bar in its level colour. */
 export function AreaBars({ areas, ariaPrefix }: { areas: Area[]; ariaPrefix: string }) {
@@ -29,6 +29,7 @@ export function AreaBars({ areas, ariaPrefix }: { areas: Area[]; ariaPrefix: str
             >
               <div className="h-2.5" style={{ width: `max(${p}%, 6px)`, background: bandColor(p) }} />
             </div>
+            {a.hint && <p className="text-xs text-slate-600">{a.hint}</p>}
           </div>
         );
       })}

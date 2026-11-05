@@ -312,9 +312,12 @@ Dashboard = { state: "no_cv" | "parsing" | "ready" | "needs_details",
 
 Rules:
 - Points for CV strength, per section (proposal, to confirm before build):
-  contact and headline 15 (name, email, headline); summary 10 (not empty); work experience 30
-  (at least one role with title, employer and dates); education 10; skills 15 (at least 5);
-  projects 10; certifications and others 10. The total is 100.
+  contact and headline 20 (name, email, phone number, headline: 5 each; **changed 2026-11-05**: the phone number counts,
+  and an email the CV lacks is taken from the account the user registered with, so it is never asked for);
+  summary 10 (not empty); work experience 30 (at least one role with title, employer and dates); education 10;
+  skills 10 (at least 5; was 15, 5 points moved to the phone number); projects 10; certifications and others 10.
+  The total is 100. Each incomplete section has `advice` saying exactly what is missing (a role without dates asks
+  for the dates and names the role); `next_step.text` uses the same wording.
 - `next_step.text` names the section and the points it adds, e.g. "Add two roles with dates to
   reach 90%". It never says "compliant" or promises a job outcome.
 - The dashboard never shows a 0% score for "no_cv"; it shows the upload prompt instead.
@@ -366,9 +369,8 @@ How each check is measured (decisions the framework left open; change them here 
   a quarter. B5 gives half points for a different rung of the same family and for the two related-family
   pairs named in `ATS_RULES.md` (only those two are listed; more pairs are added through review).
 
-CV strength points are the proposal above, built as written, with partial credit for contact (5 points
-each for name, email and headline), skills (3 points each up to 5) and a work role without all of title,
-employer and dates (10 of 30).
+CV strength points are the rules above, with partial credit for contact (5 points each for name, email, phone
+and headline), skills (2 points each up to 5) and a work role without all of title, employer and dates (10 of 30).
 
 ### ATS score panel (approved 2026-10-31; mock "ATS score visual")
 
