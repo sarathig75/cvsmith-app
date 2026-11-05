@@ -53,7 +53,7 @@ export function writingChecks({
           </span>
           {mine.length > 0 && (
             <ul className="mb-3 flex flex-col gap-2" aria-label="Fixed by suggestions">
-              {mine.map((c) => item(c, { fix: false }))}
+              {mine.map((c) => item(c, { fix: false, points: known ? p.delta[c.id] : undefined }))}
             </ul>
           )}
           <AcceptImprovements imp={imp} />

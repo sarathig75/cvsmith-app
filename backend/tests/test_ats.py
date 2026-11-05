@@ -665,3 +665,15 @@ def test_preview_without_a_cv_is_not_found(client, auth):
     from tests.conftest import grant
     grant(client, "suggestion", 1)
     assert client.post("/api/ats/preview", headers=auth[0], json={"changes": []}).status_code == 404
+
+
+def test_preview_is_on_the_scale_of_the_score_shown(client, auth, renderer):
+    """The same layout facts are used, so "now" is the score the Canvas shows (without them every point counts more)."""
+    from tests.conftest import grant
+    content = cv_content()
+    content["experience"][0]["id"] = "e1"
+    assert client.patch("/api/cv", headers=auth[0], json={"content": content}).status_code == 200
+    grant(client, "suggestion", 1)
+    shown = client.get("/api/ats", headers=auth[0]).json()["after"]["score"]  # also saves the layout
+    r = client.post("/api/ats/preview", headers=auth[0], json={"changes": []}).json()
+    assert r["score_now"] == shown and r["score_after"] == shown

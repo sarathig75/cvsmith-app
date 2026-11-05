@@ -62,7 +62,8 @@ def ats_preview(
     content = (cv.content or content_from_resume(cv.json_resume)) if cv and (cv.content or cv.json_resume) else None
     if not content:
         raise errors.not_found("You have no CV yet.")
-    return ats_service.preview(content, [c.model_dump() for c in body.changes])
+    layout = ((cv.ats_layout_after or {}).get("layout")) or ((cv.ats_before or {}).get("layout"))
+    return ats_service.preview(content, [c.model_dump() for c in body.changes], layout)
 
 
 @router.post("/next/viewed", status_code=204)

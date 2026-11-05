@@ -26,7 +26,7 @@ describe('suggested improvements', () => {
     });
     await waitFor(() => expect(result.current.phase).toBe('done'));
     expect(result.current.count).toBe(1);
-    expect(result.current.predicted).toEqual({ improved: ['A9'], passing: ['A9'], gain: 10 });
+    expect(result.current.predicted).toEqual({ improved: ['A9'], passing: ['A9'], gain: 10, delta: { A9: 5 } });
     await act(async () => result.current.accept());
     await waitFor(() => expect(result.current.phase).toBe('applied'));
     expect(result.current.applied).toBe(1);

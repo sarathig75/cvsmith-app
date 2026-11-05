@@ -16,6 +16,7 @@ export type Predicted = {
   improved: string[]; // checks that would earn more points
   passing: string[]; // checks that would pass
   gain: number; // points the score would go up by
+  delta: Record<string, number>; // per check: points it would add
 };
 
 export type Improvements = {
@@ -105,6 +106,9 @@ export function useSuggestedImprovements({
           improved: p.checks_after.filter((c) => c.points > (before.get(c.id) ?? 0)).map((c) => c.id),
           passing: p.checks_after.filter((c) => c.passed).map((c) => c.id),
           gain: p.score_after - p.score_now,
+          delta: Object.fromEntries(
+            p.checks_after.map((c) => [c.id, Math.round(c.points - (before.get(c.id) ?? 0))]),
+          ),
         });
       } catch {
         setPredicted(null);

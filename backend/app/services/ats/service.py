@@ -90,9 +90,11 @@ def before_score(cv: CV) -> Optional[Dict[str, Any]]:
     return {k: b[k] for k in ("score", "checks", "first_fix", "framework") if k in b}
 
 
-def preview(content: Dict[str, Any], changes: list, today: Optional[date] = None) -> Dict[str, Any]:
-    """The Mode A score of `content` now and with the changed texts in it (the layout checks are left out of both, so
-    they compare like with like). Nothing is saved and no unmatched term is recorded."""
+def preview(content: Dict[str, Any], changes: list, layout: Optional[Dict[str, Any]] = None,
+            today: Optional[date] = None) -> Dict[str, Any]:
+    """The Mode A score of `content` now and with the changed texts in it, both with the same `layout` (the saved CV's
+    layout facts, so the score is on the same scale as the one shown: without them fewer checks apply and every point
+    counts for more). Nothing is saved and no unmatched term is recorded."""
     after = copy.deepcopy(content)
     for ch in changes:
         if ch["field"] == "summary":
@@ -105,7 +107,7 @@ def preview(content: Dict[str, Any], changes: list, today: Optional[date] = None
                     entry["description"] = ch["text"]
 
     def brief(c: Dict[str, Any]) -> Dict[str, Any]:
-        res = score_mode_a(facts_mod.from_content(c), None, today)
+        res = score_mode_a(facts_mod.from_content(c), layout, today)
         return {"score": res.score,
                 "checks": [{"id": x["id"], "passed": x["passed"], "points": x["points"]} for x in res.checks]}
 
