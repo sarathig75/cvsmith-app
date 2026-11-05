@@ -2,7 +2,8 @@
 
 Updated: 2026-11-05 · Last commit on main: 656b984 Merge pull request #13 (suggestions meet the ATS checks, Writing two boxes).
 Open: branch `claude/preview-suggestion-effect` (no PR yet): the suggestions box lists only checks the server says would improve
-(`POST /api/ats/preview`), the filler fix ("various"), slash-joined words are not new names. #3 to #13 are merged; delete the merged
+(`POST /api/ats/preview`), the filler fix ("various"), slash-joined words are not new names, and the suggestions are faster
+(`SUGGESTION_EFFORT=medium`, three descriptions at once: about 130 s to 20 s on one CV). #3 to #13 are merged; delete the merged
 `claude/*` branches when convenient.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 

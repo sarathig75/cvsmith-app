@@ -38,3 +38,24 @@ describe('suggested improvements', () => {
     expect(calls.filter((c) => c.url.includes('/suggestions') && c.method === 'post').length).toBeGreaterThan(asked);
   });
 });
+
+describe('looking for improvements', () => {
+  it('asks for every description and keeps them in the order of the CV', async () => {
+    const d = emptyDraft('a@b.c');
+    d.experience = ['e1', 'e2', 'e3', 'e4'].map((id) => ({ id, title: 'T', company: 'C', description: `• Led ${id}` })) as never;
+    mockHttp((req) => {
+      if (req.url.includes('/ats/preview')) return { status: 200, data: { score_now: 1, score_after: 1, checks_now: [], checks_after: [] } };
+      const body = req.data as { entry_id: string; text: string };
+      return { status: 201, data: { id: `s-${body.entry_id}`, field: 'experience', entry_id: body.entry_id, original: body.text, suggested: `${body.text} well`, changed: true, status: 'pending' } };
+    });
+    const apply = vi.fn();
+    const { result } = renderHook(() =>
+      useSuggestedImprovements({ draft: d, enabled: true, apply, restore: vi.fn(), onUsed: vi.fn() }),
+    );
+    await waitFor(() => expect(result.current.phase).toBe('done'));
+    expect(result.current.count).toBe(4);
+    await act(async () => result.current.accept());
+    await waitFor(() => expect(result.current.phase).toBe('applied'));
+    expect(apply.mock.calls.map((c) => c[0].entry_id)).toEqual(['e1', 'e2', 'e3', 'e4']);
+  });
+});

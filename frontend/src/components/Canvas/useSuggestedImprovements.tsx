@@ -29,6 +29,9 @@ export type Improvements = {
   undo: () => void;
 };
 
+/** How many descriptions are written at the same time. */
+const LOOK_AT_ONCE = 3;
+
 /** The job and project descriptions: the fields the verb and filler checks are about. */
 const isDescription = (t: ImproveTarget) => t.request.field === 'experience' || t.request.field === 'projects';
 
@@ -66,9 +69,11 @@ export function useSuggestedImprovements({
   draftRef.current = draft;
   const started = useRef(false);
   const lastKey = useRef(resetKey);
+  const generation = useRef(0); // a look that started before a reset must not fill in the new state
   useEffect(() => {
     if (lastKey.current === resetKey) return;
     lastKey.current = resetKey;
+    generation.current += 1;
     started.current = false;
     setPhase('idle');
     setReady([]);
@@ -77,19 +82,34 @@ export function useSuggestedImprovements({
   }, [resetKey]);
 
   const look = useCallback(async () => {
+    const mine = generation.current;
     setPhase('looking');
-    const found: Ready[] = [];
-    for (const target of improveTargets(draftRef.current).filter(isDescription)) {
-      try {
-        const suggestion = await requestSuggestion(target.request);
-        // A suggestion that mentions something not in the CV is left to the one-at-a-time 💡.
-        if (suggestion.changed && !(suggestion.missing_details && suggestion.missing_details.length > 0)) {
-          found.push({ target, suggestion });
+    // Each description takes the AI several seconds, so a few are written at the same time (in a row they add up).
+    // The results keep the order of the descriptions.
+    const targets = improveTargets(draftRef.current).filter(isDescription);
+    const results: (Suggestion | null)[] = targets.map(() => null);
+    let next = 0;
+    let stop = false;
+    const worker = async () => {
+      while (!stop && next < targets.length) {
+        const i = next++;
+        try {
+          results[i] = await requestSuggestion(targets[i].request);
+        } catch (err) {
+          if (parseApiError(err).code === 'PAYMENT_REQUIRED') stop = true;
         }
-      } catch (err) {
-        if (parseApiError(err).code === 'PAYMENT_REQUIRED') break;
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(LOOK_AT_ONCE, targets.length) }, worker));
+    if (mine !== generation.current) return;
+    const found: Ready[] = [];
+    targets.forEach((target, i) => {
+      const suggestion = results[i];
+      // A suggestion that mentions something not in the CV is left to the one-at-a-time 💡.
+      if (suggestion && suggestion.changed && !(suggestion.missing_details && suggestion.missing_details.length > 0)) {
+        found.push({ target, suggestion });
+      }
+    });
     setReady(found);
     setPredicted(undefined);
     if (found.length > 0) {
@@ -101,6 +121,7 @@ export function useSuggestedImprovements({
             text: suggestion.suggested,
           })),
         );
+        if (mine !== generation.current) return;
         const before = new Map(p.checks_now.map((c) => [c.id, c.points]));
         setPredicted({
           improved: p.checks_after.filter((c) => c.points > (before.get(c.id) ?? 0)).map((c) => c.id),
@@ -111,10 +132,10 @@ export function useSuggestedImprovements({
           ),
         });
       } catch {
-        setPredicted(null);
+        if (mine === generation.current) setPredicted(null);
       }
     }
-    setPhase('done');
+    if (mine === generation.current) setPhase('done');
   }, []);
 
   useEffect(() => {

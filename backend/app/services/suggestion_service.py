@@ -121,11 +121,14 @@ class ClaudeSuggestionWriter:
         if missing_credentials(self.client):
             logger.error(NO_KEY_LOG)
             raise SuggestionError
+        effort = get_settings().SUGGESTION_EFFORT
+        extra = {"output_config": {"effort": effort}} if effort else {}
         try:
             response = self.client.beta.messages.parse(
                 model=self.model,
                 # Room for the model's thinking plus a rewrite of a 5,000-character field.
                 max_tokens=16000,
+                **extra,
                 # The house style and task are the same on every call: cache them (see cache_system).
                 system=cache_system(f"{HOUSE_STYLE}\n\n{TASK}"),
                 messages=[{"role": "user", "content": "\n".join(lines)}],

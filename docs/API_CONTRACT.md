@@ -608,6 +608,11 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   "Our suggestions fix these" lists only the checks whose points would go up (heading "improve" when one still would not
   pass) and shows each check's own predicted gain, with the score's total gain; the other failing checks go straight to "Needs you". If the call
   fails, every wording check is listed as before. A rewrite that still has filler words ("various", "etc.") is asked again.
+- Speed (2026-11-05): a suggestion took about 30 s per AI call (about 4,800 of 5,400 output tokens were thinking) and big
+  descriptions need a second call, written one after another by the Canvas. The writer now sets the thinking effort
+  (`SUGGESTION_EFFORT`, default `medium`; empty = the model's own, slower default) and the Canvas asks for up to three
+  descriptions at once. On the Thirumalairam CV: 130 s to about 20 s; the score after suggestions stayed at 81 to 97 (default
+  effort: 90 to 97).
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)
