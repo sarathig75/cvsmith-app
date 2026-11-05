@@ -9,7 +9,8 @@ SECTIONS = ("contact", "summary", "experience", "education", "skills", "projects
 LABELS = {"contact": "Contact and headline", "summary": "Professional summary", "experience": "Work experience",
           "education": "Education", "skills": "Skills", "projects": "Projects",
           "others": "Certifications and others"}
-MAX_POINTS = {"contact": 15, "summary": 10, "experience": 30, "education": 10, "skills": 15,
+# Contact is name, email, phone and headline (5 each). The email may come from the account the user registered with.
+MAX_POINTS = {"contact": 20, "summary": 10, "experience": 30, "education": 10, "skills": 10,
               "projects": 10, "others": 10}
 
 
@@ -34,24 +35,25 @@ def _list(items: List[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def _points(f: Facts) -> Dict[str, int]:
-    contact = 5 * sum(1 for v in (f.name, f.email, f.headline) if v)
+def _points(f: Facts, account_email: str = "") -> Dict[str, int]:
+    contact = 5 * sum(1 for v in (f.name, f.email or account_email, f.phone, f.headline) if v)
     roles_done = any(_role_complete(r) for r in f.roles)
     return {
         "contact": contact,
         "summary": 10 if f.summary else 0,
         "experience": 30 if roles_done else 10 if f.roles else 0,
         "education": 10 if f.education_count else 0,
-        "skills": round(15 * min(len(f.skills), 5) / 5),
+        "skills": round(10 * min(len(f.skills), 5) / 5),
         "projects": 10 if f.project_count else 0,
         "others": 10 if (f.certification_count or f.other_count) else 0,
     }
 
 
-def _advice(key: str, f: Facts) -> str:
+def _advice(key: str, f: Facts, account_email: str = "") -> str:
     """What exactly is missing in an incomplete section, so the dashboard never has to guess."""
     if key == "contact":
-        missing = [label for label, v in (("name", f.name), ("email", f.email), ("headline", f.headline)) if not v]
+        missing = [label for label, v in (("name", f.name), ("email", f.email or account_email),
+                                          ("phone number", f.phone), ("headline", f.headline)) if not v]
         text = f"Add your {_list(missing)}."
         if "headline" in missing:
             text += " The headline is the line under your name that says what you do."
@@ -84,14 +86,15 @@ def _advice(key: str, f: Facts) -> str:
     }[key]
 
 
-def cv_strength(content: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def cv_strength(content: Optional[Dict[str, Any]], account_email: str = "") -> Dict[str, Any]:
+    """`account_email` is the address the user registered with: it stands in when the CV gives none."""
     f = facts_mod.from_content(content)
-    points = _points(f)
+    points = _points(f, account_email)
     percent = sum(points.values())
     sections: List[Dict[str, Any]] = [
         {"key": k, "label": LABELS[k], "points": points[k], "max": MAX_POINTS[k],
          "complete": points[k] >= MAX_POINTS[k],
-         "advice": None if points[k] >= MAX_POINTS[k] else _advice(k, f)}
+         "advice": None if points[k] >= MAX_POINTS[k] else _advice(k, f, account_email)}
         for k in SECTIONS
     ]
     gaps = [(MAX_POINTS[k] - points[k], i, k) for i, k in enumerate(SECTIONS) if points[k] < MAX_POINTS[k]]
@@ -99,7 +102,7 @@ def cv_strength(content: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if gaps:
         gain, _, key = sorted(gaps, key=lambda g: (-g[0], g[1]))[0]
         next_step = {"section": key, "points": gain,
-                     "text": f"{_advice(key, f).rstrip('.')} to reach {min(percent + gain, 100)}%."}
+                     "text": f"{_advice(key, f, account_email).rstrip('.')} to reach {min(percent + gain, 100)}%."}
     return {"percent": percent, "sections": sections, "next_step": next_step}
 
 

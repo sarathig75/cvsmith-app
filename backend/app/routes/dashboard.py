@@ -28,7 +28,7 @@ def dashboard(
         return {"state": state, "cv_strength": None, "ats": None, "plan": user.plan}
     content = cv.content or content_from_resume(cv.json_resume)
     unlocked = user.suggestion_credits > 0
-    return {"state": state, "cv_strength": cv_strength(content),
+    return {"state": state, "cv_strength": cv_strength(content, user.email),
             "ats": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked), "plan": user.plan}
 
 
