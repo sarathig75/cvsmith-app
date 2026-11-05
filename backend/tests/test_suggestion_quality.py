@@ -94,3 +94,14 @@ def test_a_better_but_still_short_rewrite_is_asked_again():
     old = "\n".join(["• Led it", "• Ran it", "• Built it", f"• {LONG_BULLET}"])
     better = "\n".join(["• Led it and ran it", "• Built it", "• Built it again", f"• {LONG_BULLET}"])
     assert any("under 15 words" in n for n in q.problems(old, better, "experience", Counter()))
+
+
+def test_the_verb_after_a_client_name_and_dash_is_not_a_new_name():
+    from app.services.ats import text as tx
+    from app.services.suggestion_guard import unlisted_capitalised
+    old = "• Client: Telstra, Australia - Project Manager for support of the VB/.NET portal"
+    new = "• Client: Telstra, Australia - Directed support of the VB/.NET portal"
+    assert unlisted_capitalised(new, old, None) == []
+    assert tx.opening_word(new.lstrip("• ")) == "directed"
+    assert tx.opening_word("Client: Etihad, Abu Dhabi - Worked as Technology Lead") == "worked"
+    assert tx.opening_word("Nissan portal: Delivered the work - saved time") == "delivered"
