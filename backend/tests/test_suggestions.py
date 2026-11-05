@@ -467,3 +467,26 @@ def test_a_suggestion_written_before_the_server_started_is_not_reused(client, au
     monkeypatch.setattr(suggestion_service, "_STARTED", datetime.now(timezone.utc) + timedelta(minutes=1))
     ask(client, h, field="experience", entry_id="e1")
     assert len(writer.calls) > first  # a newer server: written again
+
+
+def test_the_writer_asks_for_a_set_thinking_effort(monkeypatch):
+    """Thinking was most of the time of a suggestion (about 30 s of 35), so the effort is set, and can be changed."""
+    from app.config import get_settings
+    seen = []
+
+    class Resp:
+        stop_reason, parsed_output = "end_turn", suggestion_service.Rewrite(suggested="x", changed=True)
+
+    class Client:
+        beta = type("B", (), {"messages": type("M", (), {"parse": lambda _s, **kw: seen.append(kw) or Resp()})()})()
+
+    suggestion_service.ClaudeSuggestionWriter(client=Client(), model="m").write("summary", "t", {})
+    assert seen[-1]["output_config"] == {"effort": "medium"}
+    monkeypatch.setenv("SUGGESTION_EFFORT", "")
+    get_settings.cache_clear()
+    try:
+        suggestion_service.ClaudeSuggestionWriter(client=Client(), model="m").write("summary", "t", {})
+        assert "output_config" not in seen[-1]  # empty: the model's own default
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()

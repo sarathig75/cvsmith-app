@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseApiError } from '../../services/api';
-import { decideSuggestion, requestSuggestion } from '../../services/suggestionService';
+import { decideSuggestion, previewAtsWith, requestSuggestion } from '../../services/suggestionService';
 import type { Suggestion, SuggestionRequest } from '../../types';
 import type { CvDraft } from '../../types/cvDraft';
 import { improveTargets } from '../../utils/improveTargets';
@@ -11,13 +11,26 @@ type Ready = { target: ImproveTarget; suggestion: Suggestion };
 type Applied = { request: SuggestionRequest; id: string; oldText: string };
 export type Phase = 'idle' | 'looking' | 'done' | 'applying' | 'applied' | 'refused' | 'undone';
 
+/** What accepting would do to the ATS checks, worked out before anything is accepted. */
+export type Predicted = {
+  improved: string[]; // checks that would earn more points
+  passing: string[]; // checks that would pass
+  gain: number; // points the score would go up by
+  delta: Record<string, number>; // per check: points it would add
+};
+
 export type Improvements = {
   phase: Phase;
+  /** undefined: not worked out yet; null: it could not be worked out. */
+  predicted?: Predicted | null;
   count: number;
   applied: number;
   accept: () => void;
   undo: () => void;
 };
+
+/** How many descriptions are written at the same time. */
+const LOOK_AT_ONCE = 3;
 
 /** The job and project descriptions: the fields the verb and filler checks are about. */
 const isDescription = (t: ImproveTarget) => t.request.field === 'experience' || t.request.field === 'projects';
@@ -51,35 +64,78 @@ export function useSuggestedImprovements({
   const [phase, setPhase] = useState<Phase>('idle');
   const [ready, setReady] = useState<Ready[]>([]);
   const [applied, setApplied] = useState<Applied[]>([]);
+  const [predicted, setPredicted] = useState<Predicted | null | undefined>(undefined);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const started = useRef(false);
   const lastKey = useRef(resetKey);
+  const generation = useRef(0); // a look that started before a reset must not fill in the new state
   useEffect(() => {
     if (lastKey.current === resetKey) return;
     lastKey.current = resetKey;
+    generation.current += 1;
     started.current = false;
     setPhase('idle');
     setReady([]);
     setApplied([]);
+    setPredicted(undefined);
   }, [resetKey]);
 
   const look = useCallback(async () => {
+    const mine = generation.current;
     setPhase('looking');
-    const found: Ready[] = [];
-    for (const target of improveTargets(draftRef.current).filter(isDescription)) {
-      try {
-        const suggestion = await requestSuggestion(target.request);
-        // A suggestion that mentions something not in the CV is left to the one-at-a-time 💡.
-        if (suggestion.changed && !(suggestion.missing_details && suggestion.missing_details.length > 0)) {
-          found.push({ target, suggestion });
+    // Each description takes the AI several seconds, so a few are written at the same time (in a row they add up).
+    // The results keep the order of the descriptions.
+    const targets = improveTargets(draftRef.current).filter(isDescription);
+    const results: (Suggestion | null)[] = targets.map(() => null);
+    let next = 0;
+    let stop = false;
+    const worker = async () => {
+      while (!stop && next < targets.length) {
+        const i = next++;
+        try {
+          results[i] = await requestSuggestion(targets[i].request);
+        } catch (err) {
+          if (parseApiError(err).code === 'PAYMENT_REQUIRED') stop = true;
         }
-      } catch (err) {
-        if (parseApiError(err).code === 'PAYMENT_REQUIRED') break;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(LOOK_AT_ONCE, targets.length) }, worker));
+    if (mine !== generation.current) return;
+    const found: Ready[] = [];
+    targets.forEach((target, i) => {
+      const suggestion = results[i];
+      // A suggestion that mentions something not in the CV is left to the one-at-a-time 💡.
+      if (suggestion && suggestion.changed && !(suggestion.missing_details && suggestion.missing_details.length > 0)) {
+        found.push({ target, suggestion });
+      }
+    });
+    setReady(found);
+    setPredicted(undefined);
+    if (found.length > 0) {
+      try {
+        const p = await previewAtsWith(
+          found.map(({ target, suggestion }) => ({
+            field: target.request.field,
+            entry_id: target.request.entry_id ?? undefined,
+            text: suggestion.suggested,
+          })),
+        );
+        if (mine !== generation.current) return;
+        const before = new Map(p.checks_now.map((c) => [c.id, c.points]));
+        setPredicted({
+          improved: p.checks_after.filter((c) => c.points > (before.get(c.id) ?? 0)).map((c) => c.id),
+          passing: p.checks_after.filter((c) => c.passed).map((c) => c.id),
+          gain: p.score_after - p.score_now,
+          delta: Object.fromEntries(
+            p.checks_after.map((c) => [c.id, Math.round(c.points - (before.get(c.id) ?? 0))]),
+          ),
+        });
+      } catch {
+        if (mine === generation.current) setPredicted(null);
       }
     }
-    setReady(found);
-    setPhase('done');
+    if (mine === generation.current) setPhase('done');
   }, []);
 
   useEffect(() => {
@@ -110,6 +166,7 @@ export function useSuggestedImprovements({
     onUsed();
     setApplied(done);
     setReady([]);
+    setPredicted(undefined);
     setPhase(refused ? 'refused' : 'applied');
   };
 
@@ -122,7 +179,7 @@ export function useSuggestedImprovements({
     setPhase('undone');
   };
 
-  return { phase, count: ready.length, applied: applied.length, accept: () => void accept(), undo };
+  return { phase, predicted, count: ready.length, applied: applied.length, accept: () => void accept(), undo };
 }
 
 /** The button (or the line that stands in for it) under the verb and filler checks. */

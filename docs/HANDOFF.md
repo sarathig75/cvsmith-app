@@ -1,9 +1,10 @@
 # CVSmith handoff
 
-Updated: 2026-11-05 · Last commit on main: 95f10a1 Merge pull request #12 (verb check labels, setup/progressed).
-Open: PR for `claude/suggestions-meet-the-checks` (suggestions meet the ATS checks; Writing checks in two boxes; client-name dash fix;
-CV-replace reset; `cv bullets` and `cv suggestions` admin commands; this note), set to merge when CI is green. #3 to #12 are merged;
-delete the merged `claude/*` branches when convenient.
+Updated: 2026-11-05 · Last commit on main: 656b984 Merge pull request #13 (suggestions meet the ATS checks, Writing two boxes).
+Open: branch `claude/preview-suggestion-effect` (no PR yet): the suggestions box lists only checks the server says would improve
+(`POST /api/ats/preview`), the filler fix ("various"), slash-joined words are not new names, and the suggestions are faster
+(`SUGGESTION_EFFORT=medium`, three descriptions at once: about 130 s to 20 s on one CV). #3 to #13 are merged; delete the merged
+`claude/*` branches when convenient.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -46,6 +47,9 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   "Accept N suggested improvements" button (suggestions rewrite whole descriptions, so verb, filler and length are fixed together; one
   credit per description), and "Needs you" (everything else, one "Go to work experience" button, jobs named for bullet length). After
   accepting, checks still failing move to "Needs you". Check texts never say "our list". The suggestions reset when a CV is replaced.
+- **The suggestions box only promises what would happen**: after writing, the Canvas calls `POST /api/ats/preview` (score of the saved CV
+  with the suggested texts in; nothing saved or charged). Checks that would not improve go straight to "Needs you". Real API on CV 2:
+  67 to 97, all five writing checks pass (filler "various" is now asked again).
 - **Client-name bullets**: "Client: Telstra, Australia - Led ..." is read past the label, the name and the dash (`opening_word`; the
   name check in `suggestion_guard.py` treats a spaced dash as a new part).
 - **A suggestion never loses details** (`drops_details` in `suggestion_guard.py`): half or more of the numbers, a third or more of the
@@ -113,7 +117,7 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 8. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
 9. Re-upload `cv-house-style.zip` to claude.ai: rule 15 now lists Progressed and Setup (a fresh zip was built from `SKILL.md`; the zip itself
    is never committed).
-10. Verify the Writing two-box layout and the CV-replace reset in the browser on the laptop; the "No filler or passive phrases" check still
+10. (Filler check on CV 2 is fixed on `claude/preview-suggestion-effect`.) Verify the Writing two-box layout and the CV-replace reset in the browser on the laptop; the "No filler or passive phrases" check still
     failed after suggestions on CV 2 (cause not looked at).
 
 ## Open questions for the user

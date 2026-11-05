@@ -12,7 +12,7 @@ import { bandColor } from './ScoreRing';
 /** Points a failing check would add: what it is worth minus what it has earned. */
 export const gain = (c: AtsCheck) => Math.max(Math.round(c.max - c.points), 0);
 
-export type ItemOptions = { fix?: boolean; below?: ReactNode };
+export type ItemOptions = { fix?: boolean; below?: ReactNode; points?: number };
 
 export function ScoreGroups({
   score,
@@ -38,8 +38,8 @@ export function ScoreGroups({
   const item = (c: AtsCheck, opts: ItemOptions = {}) => (
     <li key={c.id} className="text-xs text-slate-700">
       <div className="flex items-baseline gap-2">
-        <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${gain(c)} points to gain`}>
-          +{gain(c)}
+        <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${opts.points ?? gain(c)} points to gain`}>
+          +{opts.points ?? gain(c)}
         </span>
         <span className="font-medium text-slate-800">{c.label}</span>
       </div>

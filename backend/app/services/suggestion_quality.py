@@ -85,6 +85,10 @@ def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> L
             f"this description, and "
             f"split a long one only if both parts reach {MIN_WORDS} words."
         )
+    filler = tx.filler_found(new)
+    if filler and len(filler) >= len(tx.filler_found(old)):
+        notes.append("These filler words or phrases are still there: " + ", ".join(f"'{f}'" for f in filler)
+                     + ". Say what they stand for, using only facts already in the text, or leave them out.")
     mine = Counter(tx.opening_word(b) for b in new)
     before = Counter(tx.opening_word(b) for b in old)
     over = [v for v, n in mine.items() if v and elsewhere[v] + n > VERB_LIMIT and n >= before[v]]

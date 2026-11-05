@@ -601,6 +601,18 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   descriptions, so they are fixed together; one credit per description). "Needs you" lists the rest. After accepting,
   or when there is nothing to accept, every check still failing is under "Needs you", with one "Go to work experience"
   button and, for bullet length, the jobs whose bullets are outside the range. The check texts never refer to our lists.
+- Preview (added 2026-11-05, after the box promised four fixes and two remained): `POST /api/ats/preview` with
+  `{changes: [{field, entry_id?, text}]}` scores the saved CV now and with those texts in place (both scored with the saved CV's layout facts, so the
+  figures are on the scale of the score shown; nothing saved, nothing charged) and returns `score_now`, `score_after`, `checks_now`, `checks_after` (id, passed,
+  points). 402 `PAYMENT_REQUIRED` without credits, 404 without a CV. After writing the suggestions the Canvas calls it once:
+  "Our suggestions fix these" lists only the checks whose points would go up (heading "improve" when one still would not
+  pass) and shows each check's own predicted gain, with the score's total gain; the other failing checks go straight to "Needs you". If the call
+  fails, every wording check is listed as before. A rewrite that still has filler words ("various", "etc.") is asked again.
+- Speed (2026-11-05): a suggestion took about 30 s per AI call (about 4,800 of 5,400 output tokens were thinking) and big
+  descriptions need a second call, written one after another by the Canvas. The writer now sets the thinking effort
+  (`SUGGESTION_EFFORT`, default `medium`; empty = the model's own, slower default) and the Canvas asks for up to three
+  descriptions at once. On the Thirumalairam CV: 130 s to about 20 s; the score after suggestions stayed at 81 to 97 (default
+  effort: 90 to 97).
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)

@@ -16,7 +16,9 @@ const reply = (text: string) => ({
 
 describe('suggested improvements', () => {
   it('forgets what was found and applied when the CV is replaced, and looks again', async () => {
-    const calls = mockHttp((req) => (req.url.includes('/decide') || req.method === 'put' ? { status: 200, data: {} } : reply('• Led it well')));
+    const calls = mockHttp((req) => (req.url.includes('/ats/preview')
+      ? { status: 200, data: { score_now: 60, score_after: 70, checks_now: [{ id: 'A9', passed: false, points: 0 }], checks_after: [{ id: 'A9', passed: true, points: 5 }] } }
+      : req.url.includes('/decide') || req.method === 'put' ? { status: 200, data: {} } : reply('• Led it well')));
     const apply = vi.fn();
     const props = { draft: draft(), enabled: true, apply, restore: vi.fn(), onUsed: vi.fn() };
     const { result, rerender } = renderHook((p: typeof props & { resetKey: number }) => useSuggestedImprovements(p), {
@@ -24,6 +26,7 @@ describe('suggested improvements', () => {
     });
     await waitFor(() => expect(result.current.phase).toBe('done'));
     expect(result.current.count).toBe(1);
+    expect(result.current.predicted).toEqual({ improved: ['A9'], passing: ['A9'], gain: 10, delta: { A9: 5 } });
     await act(async () => result.current.accept());
     await waitFor(() => expect(result.current.phase).toBe('applied'));
     expect(result.current.applied).toBe(1);
@@ -33,5 +36,26 @@ describe('suggested improvements', () => {
     await waitFor(() => expect(result.current.phase).toBe('done')); // looked again for the new CV
     expect(result.current.applied).toBe(0);
     expect(calls.filter((c) => c.url.includes('/suggestions') && c.method === 'post').length).toBeGreaterThan(asked);
+  });
+});
+
+describe('looking for improvements', () => {
+  it('asks for every description and keeps them in the order of the CV', async () => {
+    const d = emptyDraft('a@b.c');
+    d.experience = ['e1', 'e2', 'e3', 'e4'].map((id) => ({ id, title: 'T', company: 'C', description: `• Led ${id}` })) as never;
+    mockHttp((req) => {
+      if (req.url.includes('/ats/preview')) return { status: 200, data: { score_now: 1, score_after: 1, checks_now: [], checks_after: [] } };
+      const body = req.data as { entry_id: string; text: string };
+      return { status: 201, data: { id: `s-${body.entry_id}`, field: 'experience', entry_id: body.entry_id, original: body.text, suggested: `${body.text} well`, changed: true, status: 'pending' } };
+    });
+    const apply = vi.fn();
+    const { result } = renderHook(() =>
+      useSuggestedImprovements({ draft: d, enabled: true, apply, restore: vi.fn(), onUsed: vi.fn() }),
+    );
+    await waitFor(() => expect(result.current.phase).toBe('done'));
+    expect(result.current.count).toBe(4);
+    await act(async () => result.current.accept());
+    await waitFor(() => expect(result.current.phase).toBe('applied'));
+    expect(apply.mock.calls.map((c) => c[0].entry_id)).toEqual(['e1', 'e2', 'e3', 'e4']);
   });
 });

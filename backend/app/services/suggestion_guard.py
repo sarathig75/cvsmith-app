@@ -9,7 +9,7 @@ from typing import List, Optional
 
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9+#./&-]*")
 # A spaced dash also starts a new part: "Client: Telstra - Led the work" begins its part with "Led".
-SENTENCE_BREAK = re.compile(r"[.!?;:\n•]+|\s[-–—]\s")
+SENTENCE_BREAK = re.compile(r"[!?;:\n•]+|\.(?=\s|$)|\s[-–—]\s")  # a dot inside "ASP.NET" does not end a part
 EXPANSION = re.compile(r"((?:[A-Za-z][A-Za-z-]*\s+){1,8}[A-Za-z][A-Za-z-]*)\s*\(([A-Za-z]{2,8})\)")
 ACRONYM_FIRST = re.compile(r"\b([A-Za-z]{2,8})\s*\(((?:[A-Za-z][A-Za-z-]*\s+){1,8}[A-Za-z][A-Za-z-]*)\)")
 
@@ -32,8 +32,8 @@ def unlisted_capitalised(suggested: str, original: str, cv: Optional[dict]) -> L
     for segment in SENTENCE_BREAK.split(suggested):
         words = WORD.findall(segment)
         for word in words[1:]:
-            if word.endswith("/") and any(k.startswith(word.lower()) for k in known):
-                continue  # "VB/.NET" cut at the dot: the CV has the whole word
+            if "/" in word and all(part.lower() in known for part in word.split("/") if part):
+                continue  # "VB/ASP.NET": words the CV has, joined with a slash
             if word[0].isupper() and len(word) > 1 and word.lower() not in known and word not in unlisted \
                     and word not in expansions:
                 unlisted.append(word)

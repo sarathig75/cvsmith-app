@@ -637,3 +637,43 @@ def test_common_strong_verbs_added_on_2026_10_31_count_as_strong():
         assert tx.is_strong_verb(form), form
     for weak in ("supported", "helped", "assisted", "handled", "responsible"):
         assert not tx.is_strong_verb(weak), weak
+
+
+def test_preview_scores_the_saved_cv_with_the_texts_in_place_and_saves_nothing(client, auth, renderer):
+    from tests.conftest import grant
+    content = cv_content()
+    content["experience"][0]["id"] = "e1"
+    content["experience"][0]["description"] = "• Helped with the team\n• Worked on reports"
+    assert client.patch("/api/cv", headers=auth[0], json={"content": content}).status_code == 200
+    better = ("• Led a team of 5 engineers to cut costs by 20% across three product lines in the region.\n"
+              "• Built a monitoring platform that reduced incident response time by 35% for all of the teams.")
+    body = {"changes": [{"field": "experience", "entry_id": "e1", "text": better}]}
+    assert client.post("/api/ats/preview", headers=auth[0], json=body).status_code == 402  # needs credits
+    grant(client, "suggestion", 1)
+    r = client.post("/api/ats/preview", headers=auth[0], json=body)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    now = {c["id"]: c for c in out["checks_now"]}
+    after = {c["id"]: c for c in out["checks_after"]}
+    assert out["score_after"] > out["score_now"]
+    assert now["A9"]["passed"] is False and after["A9"]["passed"] is True
+    saved = client.get("/api/cv", headers=auth[0]).json()
+    assert "Helped with the team" in str(saved)                       # the saved CV is untouched
+
+
+def test_preview_without_a_cv_is_not_found(client, auth):
+    from tests.conftest import grant
+    grant(client, "suggestion", 1)
+    assert client.post("/api/ats/preview", headers=auth[0], json={"changes": []}).status_code == 404
+
+
+def test_preview_is_on_the_scale_of_the_score_shown(client, auth, renderer):
+    """The same layout facts are used, so "now" is the score the Canvas shows (without them every point counts more)."""
+    from tests.conftest import grant
+    content = cv_content()
+    content["experience"][0]["id"] = "e1"
+    assert client.patch("/api/cv", headers=auth[0], json={"content": content}).status_code == 200
+    grant(client, "suggestion", 1)
+    shown = client.get("/api/ats", headers=auth[0]).json()["after"]["score"]  # also saves the layout
+    r = client.post("/api/ats/preview", headers=auth[0], json={"changes": []}).json()
+    assert r["score_now"] == shown and r["score_after"] == shown

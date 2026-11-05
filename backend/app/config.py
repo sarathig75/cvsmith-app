@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     CLAUDE_MODEL: str = "claude-sonnet-5-5"
     # Model that writes field suggestions (house style). Changeable without code changes.
     SUGGESTION_MODEL: str = "claude-sonnet-5-5"
+    # How hard the model thinks before a suggestion (low, medium, high; empty = the model default, slower). Thinking
+    # was most of the time and tokens of a suggestion, so a lower level is faster and cheaper.
+    SUGGESTION_EFFORT: str = "medium"
     # Try rule-based fixes before the AI for job and project descriptions (app/services/suggestion_rules.py):
     # saves tokens, off until its results have been compared with the AI's (evals).
     SUGGESTION_RULES_FIRST: bool = False

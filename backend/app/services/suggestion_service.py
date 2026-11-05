@@ -43,6 +43,9 @@ TASK = """You improve one field of a CV, following the house style above.
   bullets than the description had, except two from one bullet over 30 words. Keep the
   numbers in the bullets that have them. No verb may open more than four bullets in the whole CV: follow the
   limits under <verb_limits> when they are given.
+- Filler: "various", "etc." and the phrases of rule 12 count against the ATS check for filler. Say what "various" stands
+  for, using only the facts in the text ("various sources" becomes "multiple sources" or the sources named), or leave
+  it out.
 - Only suggest a rewrite that materially improves the text: clearer structure, stronger
   action verbs, outcomes made prominent, vague phrases or first person removed. Small edits
   (an added article, a synonym, punctuation) are not worth it: then return the text unchanged
@@ -118,11 +121,14 @@ class ClaudeSuggestionWriter:
         if missing_credentials(self.client):
             logger.error(NO_KEY_LOG)
             raise SuggestionError
+        effort = get_settings().SUGGESTION_EFFORT
+        extra = {"output_config": {"effort": effort}} if effort else {}
         try:
             response = self.client.beta.messages.parse(
                 model=self.model,
                 # Room for the model's thinking plus a rewrite of a 5,000-character field.
                 max_tokens=16000,
+                **extra,
                 # The house style and task are the same on every call: cache them (see cache_system).
                 system=cache_system(f"{HOUSE_STYLE}\n\n{TASK}"),
                 messages=[{"role": "user", "content": "\n".join(lines)}],
