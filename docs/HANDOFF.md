@@ -1,10 +1,7 @@
 # CVSmith handoff
 
-Updated: 2026-11-05 · Last commit on main: 656b984 Merge pull request #13 (suggestions meet the ATS checks, Writing two boxes).
-Open: branch `claude/preview-suggestion-effect` (no PR yet): the suggestions box lists only checks the server says would improve
-(`POST /api/ats/preview`), the filler fix ("various"), slash-joined words are not new names, and the suggestions are faster
-(`SUGGESTION_EFFORT=medium`, three descriptions at once: about 130 s to 20 s on one CV). #3 to #13 are merged; delete the merged
-`claude/*` branches when convenient.
+Updated: 2026-11-05 · Last commit on main: 4a7108e Merge pull request #15 (box points add up, "before the suggestions" score).
+Open: nothing (this note is on `claude/handoff-after-15`). #3 to #15 are merged; delete the merged `claude/*` branches when convenient.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -49,7 +46,15 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   accepting, checks still failing move to "Needs you". Check texts never say "our list". The suggestions reset when a CV is replaced.
 - **The suggestions box only promises what would happen**: after writing, the Canvas calls `POST /api/ats/preview` (score of the saved CV
   with the suggested texts in; nothing saved or charged). Checks that would not improve go straight to "Needs you". Real API on CV 2:
-  67 to 97, all five writing checks pass (filler "various" is now asked again).
+  67 to 97, all five writing checks pass (filler "various" is now asked again). It is scored with the saved layout facts, so its figures
+  are on the scale of the score shown (without them every point counted more: +30 instead of +18). The points shown per check are shared
+  out (`utils/shareOut.ts`) so they add up to the total the score goes up by.
+- **Suggestions are fast**: the writer sets the thinking effort (`SUGGESTION_EFFORT`, default `medium`; thinking was about 4,800 of 5,400
+  output tokens per call, about 30 s) and the Canvas writes up to three descriptions at once: one CV went from about 130 s to 20 s, with
+  the score after suggestions at 81 to 97 (default effort 90 to 97, AI output varies per run). Set `SUGGESTION_EFFORT=high` in `.env` to
+  compare. A suggestion written before the server started is not reused.
+- **"Before" score in the Canvas panel**: the upload's score ("Before your edits") until suggestions are accepted, then "Before the
+  suggestions" = the score just before the latest accept (kept in the page; a reload goes back to the upload's score).
 - **Client-name bullets**: "Client: Telstra, Australia - Led ..." is read past the label, the name and the dash (`opening_word`; the
   name check in `suggestion_guard.py` treats a spaced dash as a new part).
 - **A suggestion never loses details** (`drops_details` in `suggestion_guard.py`): half or more of the numbers, a third or more of the
@@ -71,8 +76,8 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   `parsing_finished`, `alignment_run`; `source` is `ai`, `rules` or `cached`.
 
 ## Current state
-- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 193/193, all re-run on
-  `claude/suggestions-meet-the-checks` (2026-11-05). CI was green on every merged PR (on the combined code where `main` had moved).
+- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 202/202, all re-run on
+  `main` at 4a7108e (2026-11-05). CI was green on every merged PR (on the combined code where `main` had moved).
   Not checked in a browser by me; the user has seen most screens on the laptop.
 - Parsing rules were checked against the real Claude API on two real CVs (two-column layouts); other layouts are untested.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
@@ -96,9 +101,12 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   Dashboard ATS list gets Go to buttons; `/canvas?go=<section>` deep link; cards are no longer one big link.
 - #12 (95f10a1): the label-aware verb check, `setup` / `progressed`, and the suggestion guard above. Found with the user's
   own CV (all bullets written "Project (client): Led ..."): 13 of 15 bullets counted before the new verbs, all 15 after.
-- PR (open, merging when green) `claude/suggestions-meet-the-checks`: found with two real CVs: suggestions split 15 bullets into 20, kept
+- #13 (656b984) `claude/suggestions-meet-the-checks`: found with two real CVs: suggestions split 15 bullets into 20, kept
   "Led" five times and lowered the score; then the Canvas said "No improvements to suggest" because a verb after "Client: X - " was read as
   a new name. Added `python -m app.cli cv bullets <email>` and `cv suggestions <email>` (numbers only, no CV text) to look at a user's CV.
+- #14 (c84d117): found with the Thirumalairam CV: the box promised four fixes and two remained, its figures did not match the real change,
+  "Looking for improvements" took about two minutes. Preview endpoint, filler ("various") asked again, slash-joined words, speed (above).
+- #15 (4a7108e): the per-check points add up to the real gain (each was rounded up: 5.5 became 6); "Before the suggestions" score.
 
 ## Next steps
 1. Test the parsing rules on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section, and say if a
@@ -117,8 +125,10 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 8. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
 9. Re-upload `cv-house-style.zip` to claude.ai: rule 15 now lists Progressed and Setup (a fresh zip was built from `SKILL.md`; the zip itself
    is never committed).
-10. (Filler check on CV 2 is fixed on `claude/preview-suggestion-effect`.) Verify the Writing two-box layout and the CV-replace reset in the browser on the laptop; the "No filler or passive phrases" check still
-    failed after suggestions on CV 2 (cause not looked at).
+10. Verify on the laptop (not seen in a browser by me): the Writing two boxes, the preview figures against the real score change, the
+    speed of "Looking for improvements" (about 20 s measured), the reset when a CV is replaced, "Before the suggestions".
+11. Bullets that only the user can fix stay under "Needs you" (short bullets cannot be lengthened without inventing facts; weak or unlisted
+    openers such as "Hosted" or "Served" are left alone). Add "hosted" / "served" to the verb list if the user wants them accepted.
 
 ## Open questions for the user
 - GST (accountant): registration, GSTIN, invoice format, foreign buyers. Which domain? Operator name, contact email, law for the privacy notice.
