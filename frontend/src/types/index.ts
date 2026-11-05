@@ -77,6 +77,8 @@ export type JsonResume = {
   }[];
   projects?: { name?: string; description?: string; startDate?: string; endDate?: string; url?: string; highlights?: string[] }[];
   interests?: { name?: string; keywords?: string[] }[];
+  /** Extension: sections of the CV's own that describe the career as a whole (heading and text as written). */
+  customSections?: { title?: string; text?: string }[];
 };
 
 /** CV fields that can get an AI suggestion (💡 Improve). */

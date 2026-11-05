@@ -22,6 +22,19 @@ const resume = {
 const empty = (): CvDraft => emptyDraft();
 
 describe('resumeToDraft', () => {
+  it('turns a parsed project section into projects and a career-wide section into a custom section', () => {
+    const d = resumeToDraft({
+      basics: { name: 'Jane' },
+      projects: [{ name: 'Ford Motors', description: 'Delivered the PEGA PRPC implementation for Ford Motors.' }],
+      customSections: [{ title: 'Service delivery leadership', text: '• Managed service delivery for APAC.' }],
+    });
+    expect(d.projects).toHaveLength(1);
+    expect(d.projects[0]).toMatchObject({ name: 'Ford Motors', description: 'Delivered the PEGA PRPC implementation for Ford Motors.' });
+    expect(d.others).toEqual([
+      expect.objectContaining({ kind: 'custom', section: 'Service delivery leadership', title: '', description: '• Managed service delivery for APAC.' }),
+    ]);
+  });
+
   it('maps JSON Resume fields onto the canvas draft', () => {
     const d = resumeToDraft(resume);
     expect(d.personal).toEqual({

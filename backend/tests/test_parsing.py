@@ -443,6 +443,25 @@ def test_parser_combines_both_requests_including_fresher_sections():
     assert result["interests"] == [{"name": "Chess", "keywords": []}]
 
 
+def test_sections_that_describe_the_career_as_a_whole_are_kept_as_custom_sections():
+    output = ParsedResume.model_validate({
+        "basics": {"name": "Jane"},
+        "customSections": [{"title": "Service delivery leadership", "text": "• Managed service delivery for APAC."}],
+    })
+    client, _ = fake_client(SimpleNamespace(stop_reason="end_turn", parsed_output=output, _request_id="r"))
+    result, _ = collect(ClaudeCvParser(client=client, model="m").parse_text("x"))
+    assert result["customSections"] == [
+        {"title": "Service delivery leadership", "text": "• Managed service delivery for APAC."}
+    ]
+
+
+def test_the_parsing_rules_send_project_sections_to_projects_and_keep_the_summary_to_the_profile():
+    from app.services.cv_parser import EXPERIENCE_TASK, EXTRA_TASK
+    assert "Key project experience" in EXTRA_TASK and "one project per item" in EXTRA_TASK.lower()
+    assert "customSections" in EXTRA_TASK and "Never leave project text out" in EXTRA_TASK
+    assert "profile paragraph(s) only" in EXPERIENCE_TASK and "Key project experience" in EXPERIENCE_TASK
+
+
 def test_one_failed_request_does_not_lose_the_other_parts():
     class OneFails(FakeMessages):
         def parse(self, **kwargs):
