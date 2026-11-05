@@ -592,6 +592,10 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   split in two, so a description may have one more bullet per such bullet (short ones are joined, so the CV does not
   gain bullets). A rewrite is asked again whenever fewer than 80% of its bullets are in range, even if better than
   before; it is still offered when better than the original.
+- A suggestion written before the server started is not reused (it was written by older rules): after an update the
+  panel asks again.
+- The Canvas, under "Bullets are 15 to 30 words" once the suggestions have run, lists the jobs and projects whose bullets
+  are still outside the range (counts only) and says they need the user's own words.
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)

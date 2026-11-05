@@ -232,6 +232,11 @@ def prepare_request(
     return text, context
 
 
+# A suggestion written before this server started (so by older code, with older rules) is not reused: after an
+# update the panel asks again instead of showing what an earlier version decided.
+_STARTED = utcnow()
+
+
 def write_checked(
     writer: SuggestionWriter, field: str, text: str, context: Dict[str, str], cv_content: Optional[dict] = None
 ) -> str:
@@ -277,6 +282,7 @@ def suggest(
         select(Suggestion).where(
             Suggestion.user_id == user.id, Suggestion.field == field, Suggestion.entry_id == entry_id,
             Suggestion.original_text == text, Suggestion.status.in_(("pending", "unchanged")),
+            Suggestion.created_at >= _STARTED,
         ).order_by(Suggestion.created_at.desc()).limit(1)
     )
     if earlier is not None:

@@ -454,3 +454,16 @@ def test_stored_suggestions_do_not_carry_missing_details(client, auth, writer):
     sid = ask(client, auth[0], field="experience", entry_id="e1", text="Led integration").json()["id"]
     r = client.patch(f"/api/suggestions/{sid}", headers=auth[0], json={"status": "declined"})
     assert r.json()["missing_details"] == []
+
+
+def test_a_suggestion_written_before_the_server_started_is_not_reused(client, auth, writer, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.services import suggestion_service
+    h = auth[0]
+    assert ask(client, h, field="experience", entry_id="e1").status_code == 201
+    first = len(writer.calls)
+    ask(client, h, field="experience", entry_id="e1")
+    assert len(writer.calls) == first  # same server run: reused
+    monkeypatch.setattr(suggestion_service, "_STARTED", datetime.now(timezone.utc) + timedelta(minutes=1))
+    ask(client, h, field="experience", entry_id="e1")
+    assert len(writer.calls) > first  # a newer server: written again
