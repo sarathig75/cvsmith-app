@@ -68,7 +68,7 @@ def test_rule_fix_needs_to_know_the_role(client, auth, rules_first):
     client.app.dependency_overrides[get_writer] = lambda: w
     r = ask(client, auth[0], field="experience", text=f"Responsible for managing {TAIL}")
     # no saved CV, so the role is unknown: the AI writes it
-    assert r.status_code == 201 and len(w.calls) == 1 and events(client)[-1]["source"] == "ai"
+    assert r.status_code == 201 and len(w.calls) >= 1 and events(client)[-1]["source"] == "ai"
 
 
 def test_a_rule_result_is_paid_for_on_accept_like_any_suggestion(client, auth, rules_first):

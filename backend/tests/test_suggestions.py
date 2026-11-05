@@ -74,7 +74,9 @@ def test_nothing_is_charged_until_the_suggestion_is_accepted(client, auth, write
     body = r.json()
     assert body["original"] == SUMMARY and body["suggested"] == "• Led a sales team of 12"
     assert body["changed"] is True and body["status"] == "pending"
-    assert writer.calls == [("experience", SUMMARY, {"title": "Sales Lead", "company": "Acme"})]
+    # the fixed reply is one short bullet, so the writer is asked a second time (for 15 to 30 word bullets)
+    assert writer.calls[0] == ("experience", SUMMARY, {"title": "Sales Lead", "company": "Acme"})
+    assert "15 to 30 words" in writer.calls[1][2]["retry_note"]
     assert quota(client, h)["free_suggestion_left"] == 1  # written, not accepted: still free
     assert accept(client, h, body["id"]).status_code == 200
     assert quota(client, h)["free_suggestion_left"] == 0

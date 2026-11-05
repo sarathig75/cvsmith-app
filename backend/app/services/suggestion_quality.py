@@ -1,0 +1,86 @@
+"""Does a rewritten job or project description meet the ATS checks it is meant to improve?
+
+The checks look at the bullets of every job and project (docs/ATS_RULES.md): A9 wants 15 to 30 words per bullet,
+A10 wants no verb to open more than four bullets in the whole CV, A7 wants numbers in the achievements. A suggestion
+is written for one description, so it is told what the rest of the CV does and is checked afterwards. Found with a real
+CV: the suggestions split 15 bullets into 20 short ones, kept "Led" five times, and lowered the score.
+"""
+from collections import Counter
+from typing import Dict, List, Optional
+
+from app.services.ats import facts as facts_mod
+from app.services.ats import text as tx
+from app.services.ats.facts import bullets_of
+
+FIELDS = ("experience", "projects")
+MIN_WORDS, MAX_WORDS = 15, 30
+VERB_LIMIT = 4  # A10: a verb may open at most this many bullets in the whole CV
+GOOD_SHARE = 0.8  # A9: full marks when this share of the bullets is 15 to 30 words
+
+
+def _share_in_range(bullets: List[str]) -> float:
+    if not bullets:
+        return 1.0
+    return sum(1 for b in bullets if MIN_WORDS <= tx.word_count(b) <= MAX_WORDS) / len(bullets)
+
+
+def verbs_elsewhere(text: str, cv_content: Optional[dict]) -> Counter:
+    """How often each opening verb is used by the bullets of the rest of the CV (this description left out)."""
+    everything = Counter(tx.opening_word(b) for b in facts_mod.from_content(cv_content).bullets)
+    own = Counter(tx.opening_word(b) for b in bullets_of(text))
+    return everything - own
+
+
+def verb_note(elsewhere: Counter) -> str:
+    """The limits to give the writer: how many more bullets each over-used verb may open here."""
+    used = [(v, n) for v, n in elsewhere.most_common() if v and n >= 2]
+    if not used:
+        return ""
+    lines = [f"{v.capitalize()}: used {n} times in the rest of the CV, so at most {max(VERB_LIMIT - n, 0)} more here"
+             for v, n in used]
+    return ("<verb_limits>\nNo verb may open more than %d bullets in the whole CV. Choose other listed verbs where a "
+            "limit is reached:\n%s\n</verb_limits>" % (VERB_LIMIT, "\n".join(lines)))
+
+
+def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> List[str]:
+    """What is wrong with a rewrite for the ATS checks, as notes to give the writer. Empty when it is fine."""
+    if field not in FIELDS:
+        return []
+    old, new = bullets_of(original), bullets_of(suggested)
+    notes: List[str] = []
+    if len(new) > len(old):
+        notes.append(
+            f"You made {len(new)} bullets from {len(old)}. Do not add bullets: keep the same number or fewer.")
+    new_share, old_share = _share_in_range(new), _share_in_range(old)
+    if new_share < GOOD_SHARE and new_share <= old_share:
+        short = [b for b in new if tx.word_count(b) < MIN_WORDS]
+        long = [b for b in new if tx.word_count(b) > MAX_WORDS]
+        notes.append(
+            f"{len(short)} bullets are under {MIN_WORDS} words and {len(long)} are over {MAX_WORDS}. "
+            f"Every bullet must be {MIN_WORDS} to {MAX_WORDS} words: join a short bullet with a related one from "
+            f"this description, and "
+            f"split a long one only if both parts reach {MIN_WORDS} words."
+        )
+    mine = Counter(tx.opening_word(b) for b in new)
+    before = Counter(tx.opening_word(b) for b in old)
+    over = [v for v, n in mine.items() if v and elsewhere[v] + n > VERB_LIMIT and n >= before[v]]
+    if over:
+        notes.append("These verbs open too many bullets in the CV: " + ", ".join(v.capitalize() for v in over)
+                     + ". Open some of those bullets with other listed verbs that say the same thing.")
+    return notes
+
+
+def worse(original: str, suggested: str, field: str) -> bool:
+    """A rewrite that adds bullets or lowers the share of 15 to 30 word bullets is never offered (A9 and A7 suffer)."""
+    if field not in FIELDS:
+        return False
+    old, new = bullets_of(original), bullets_of(suggested)
+    return len(new) > len(old) or _share_in_range(new) < _share_in_range(old) - 1e-9
+
+
+def context_for(text: str, field: str, cv_content: Optional[dict]) -> Dict[str, str]:
+    """Extra context for the writer: the verb limits (job and project descriptions only)."""
+    if field not in FIELDS:
+        return {}
+    note = verb_note(verbs_elsewhere(text, cv_content))
+    return {"verb_note": note} if note else {}

@@ -573,6 +573,22 @@ Cadence: `unmatched report` weekly, `suggestions report` monthly.
   numbers 50/50, no first person 50/50, summary not longer 48/50, expected change 44/50.
   28 of 50 results were changes (22 before the fix). Only 2 of the 28 were trivial edits.
 
+## Suggestions meet the ATS checks (added 2026-11-05)
+
+Accepting suggestions must not leave the checks they target failing, or lower the score. Found with a real CV: the
+suggestions split 15 bullets into 20 (10 under 15 words), left one verb opening five bullets, and the score fell
+from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lost all its points).
+
+- For job and project descriptions the writer is given limits: every bullet 15 to 30 words, never more bullets than
+  before, keep the numbers, and the opening-verb limits for the rest of the CV (`<verb_limits>`: a verb may open at
+  most four bullets in the whole CV; the counts come from every other bullet in the saved CV).
+- The answer is checked (`suggestion_quality.py`): more bullets than the original, fewer than 80% of the bullets at
+  15 to 30 words and no better than before, or a verb pushed over the limit. Any such problem, or lost details,
+  is named to the AI in one more request. If the second answer still loses details, adds bullets or has a lower
+  share of 15 to 30 word bullets than the text, nothing is offered (`changed: false`, nothing charged). At most one
+  extra AI call.
+- On that CV: 65 to 77, all four writing checks passing, twice with the real API.
+
 ## Suggestion guard: lost details (added 2026-11-05)
 
 A suggestion must never lose what the text said (house-style rule 11). After the AI answers, a rewrite is refused when
