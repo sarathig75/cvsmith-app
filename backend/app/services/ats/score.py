@@ -171,8 +171,8 @@ def _a6(f: Facts, layout, today):
     examples = "'Led', 'Built' or 'Reduced'"
     if others:
         named = ", ".join(w.capitalize() for w in (others + weak)[:4])
-        return frac, (f"Some bullets start with words that are not on our action-verb list ({named}). Start them with "
-                      f"a verb such as {examples} where it says the same thing."), "improve_wording"
+        return frac, (f"Some bullets open with a word that does not name an action you took ({named}). Start each "
+                      f"with a verb such as {examples} where it says the same thing."), "improve_wording"
     if weak:
         named = ", ".join(w.capitalize() for w in weak[:4])
         return frac, (f"Bullets that start with a weak verb ({named}) are left as written by the suggestions, because "

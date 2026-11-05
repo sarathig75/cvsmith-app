@@ -573,6 +573,36 @@ Cadence: `unmatched report` weekly, `suggestions report` monthly.
   numbers 50/50, no first person 50/50, summary not longer 48/50, expected change 44/50.
   28 of 50 results were changes (22 before the fix). Only 2 of the 28 were trivial edits.
 
+## Suggestions meet the ATS checks (added 2026-11-05)
+
+Accepting suggestions must not leave the checks they target failing, or lower the score. Found with a real CV: the
+suggestions split 15 bullets into 20 (10 under 15 words), left one verb opening five bullets, and the score fell
+from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lost all its points).
+
+- For job and project descriptions the writer is given limits: every bullet 15 to 30 words, never more bullets than
+  before, keep the numbers, and the opening-verb limits for the rest of the CV (`<verb_limits>`: a verb may open at
+  most four bullets in the whole CV; the counts come from every other bullet in the saved CV).
+- The answer is checked (`suggestion_quality.py`): more bullets than the original, fewer than 80% of the bullets at
+  15 to 30 words and no better than before, or a verb pushed over the limit. Any such problem, or lost details,
+  is named to the AI in one more request. If the second answer still loses details, adds bullets or has a lower
+  share of 15 to 30 word bullets than the text, nothing is offered (`changed: false`, nothing charged). At most one
+  extra AI call.
+- Added 2026-11-05 (found on a second CV: 7 of 14 bullets in range after accepting): the writer is told which bullets
+  of the description are under 15 or over 30 words (`<bullet_lengths>`, numbers only). A bullet over 30 words may be
+  split in two, so a description may have one more bullet per such bullet (short ones are joined, so the CV does not
+  gain bullets). A rewrite is asked again whenever fewer than 80% of its bullets are in range, even if better than
+  before; it is still offered when better than the original.
+- A suggestion written before the server started is not reused (it was written by older rules): after an update the
+  panel asks again.
+- The Canvas, under "Bullets are 15 to 30 words" once the suggestions have run, lists the jobs and projects whose bullets
+  are still outside the range (counts only) and says they need the user's own words.
+- Canvas layout (mock approved 2026-11-05): the failing Writing checks are in two boxes. "Our suggestions fix these" lists
+  the checks of kind `improve_wording` with one "Accept N suggested improvements" button (it rewrites whole
+  descriptions, so they are fixed together; one credit per description). "Needs you" lists the rest. After accepting,
+  or when there is nothing to accept, every check still failing is under "Needs you", with one "Go to work experience"
+  button and, for bullet length, the jobs whose bullets are outside the range. The check texts never refer to our lists.
+- On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
+
 ## Suggestion guard: lost details (added 2026-11-05)
 
 A suggestion must never lose what the text said (house-style rule 11). After the AI answers, a rewrite is refused when

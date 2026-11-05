@@ -1,0 +1,31 @@
+import { lengthNotes, MAX_WORDS, MIN_WORDS } from '../../utils/bulletLengths';
+import type { CvDraft } from '../../types/cvDraft';
+
+const plural = (n: number) => `${n} bullet${n === 1 ? '' : 's'}`;
+
+/**
+ * Under "Bullets are 15 to 30 words" once the suggestions have had their turn: the jobs whose bullets are still
+ * outside the range. Suggestions only reword what is written, so a bullet of a few words needs the user's own facts.
+ */
+export function LengthNotes({ draft }: { draft: CvDraft }) {
+  const notes = lengthNotes(draft);
+  if (notes.length === 0) return null;
+  return (
+    <div className="text-sm text-slate-600" data-testid="length-notes">
+      <p>Suggestions can only reword what you wrote. These jobs need your own words:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {notes.map((n) => (
+          <li key={n.where}>
+            {n.where}:{' '}
+            {[
+              n.short > 0 && `${plural(n.short)} under ${MIN_WORDS} words (add what you delivered or achieved)`,
+              n.long > 0 && `${plural(n.long)} over ${MAX_WORDS} words (split or tighten)`,
+            ]
+              .filter(Boolean)
+              .join('; ')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

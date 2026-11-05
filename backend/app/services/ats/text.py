@@ -52,6 +52,12 @@ def first_word(bullet: str) -> str:
 _LABEL = re.compile(r"^[^:\n]{2,90}?:\s+(?=[A-Za-z])")
 
 
+# "Client: Telstra, Australia - Led the migration ...": after such a label come the client's name and place, then a
+# dash, then what was done. The words between the label and the dash are not the verb.
+_CLIENT_LABELS = ("client", "customer", "account", "engagement", "employer")
+_NAME_DASH = re.compile(r"^[^-–—\n]{1,70}?\s[-–—]\s+(?=[A-Za-z])")
+
+
 def opening_word(bullet: str) -> str:
     """The word that opens what the bullet says: the first word after a leading "Label:" if it has one, else its
     first word. "Nissan Dealer Portal: Delivered ..." opens with "delivered", not "nissan"."""
@@ -59,7 +65,11 @@ def opening_word(bullet: str) -> str:
     m = _LABEL.match(text)
     # A label is short (at most 12 words) and is not itself a sentence that ends the bullet.
     if m and len(text[: m.end()].split()) <= 12:
+        label = text[: m.end()].rstrip(": ").strip().lower()
         text = text[m.end():]
+        dash = _NAME_DASH.match(text) if label in _CLIENT_LABELS else None
+        if dash and len(text[: dash.end()].split()) <= 9:
+            text = text[dash.end():]
     word = first_word(text)
     # "Set up the factory model ..." is the verb "setup", written as two words.
     if word == "set" and re.match(r"(?i)\W*set\s+up\b", text):

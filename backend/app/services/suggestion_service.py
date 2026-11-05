@@ -17,7 +17,7 @@ from app.config import get_settings
 from app.models.suggestion import Suggestion
 from app.models.user import User, utcnow
 from app.services.cv_parser import NO_KEY_LOG, cache_system, claude_client, missing_credentials
-from app.services import credits_service, suggestion_rules
+from app.services import credits_service, suggestion_quality, suggestion_rules
 from app.services.suggestion_guard import drops_details, unlisted_capitalised
 from app.services.token_usage import TokenCounter
 from app.utils import errors
@@ -36,6 +36,13 @@ TASK = """You improve one field of a CV, following the house style above.
 - Keep the field's layout: if it has bullet points, return bullet points, one per line,
   each starting with "• ". The job title and employer, if given, are context only: do not
   repeat them in the text.
+- Bullets of a job or project: keep every bullet between 15 and 30 words (rule 16). When
+  <bullet_lengths> lists bullets, fix every one: tighten a bullet over 30 words or split it into two of at least 15
+  words, and join a bullet under 15 words with a related one from the same description (or write it out in full),
+  using only the facts already there. Never split a bullet into parts shorter than 15 words, and never make more
+  bullets than the description had, except two from one bullet over 30 words. Keep the
+  numbers in the bullets that have them. No verb may open more than four bullets in the whole CV: follow the
+  limits under <verb_limits> when they are given.
 - Only suggest a rewrite that materially improves the text: clearer structure, stronger
   action verbs, outcomes made prominent, vague phrases or first person removed. Small edits
   (an added article, a synonym, punctuation) are not worth it: then return the text unchanged
@@ -101,6 +108,10 @@ class ClaudeSuggestionWriter:
             lines.append(f"Employer (context only): {context['company']}")
         if context.get("cv_facts"):
             lines.append(f"<cv_facts>\n{context['cv_facts']}\n</cv_facts>")
+        if context.get("verb_note"):
+            lines.append(context["verb_note"])
+        if context.get("length_note"):
+            lines.append(context["length_note"])
         if context.get("retry_note"):
             lines.append(context["retry_note"])
         lines.append(f"<text>\n{text}\n</text>")
@@ -221,6 +232,33 @@ def prepare_request(
     return text, context
 
 
+# A suggestion written before this server started (so by older code, with older rules) is not reused: after an
+# update the panel asks again instead of showing what an earlier version decided.
+_STARTED = utcnow()
+
+
+def write_checked(
+    writer: SuggestionWriter, field: str, text: str, context: Dict[str, str], cv_content: Optional[dict] = None
+) -> str:
+    """The AI's rewrite, checked before it is offered. It is told what the rest of the CV already does (verb limits),
+    and a rewrite that loses details, adds bullets, or does not meet the length and verb checks is asked for once more
+    with the problems named. If the second answer is still lossy or worse than the text, the text is returned
+    unchanged: nothing is lost and nothing is charged."""
+    elsewhere = suggestion_quality.verbs_elsewhere(text, cv_content) if field in suggestion_quality.FIELDS else {}
+    context = {**context, **suggestion_quality.context_for(text, field, cv_content)}
+    suggested, _ = writer.write(field, text, context)
+    notes = [RETRY_NOTE] if drops_details(text, suggested, field) else []
+    notes += suggestion_quality.problems(text, suggested, field, elsewhere or suggestion_quality.Counter())
+    if not notes:
+        return suggested
+    logger.warning("Suggestion for %s needs another try: %d problem(s)", field, len(notes))
+    suggested, _ = writer.write(field, text, {**context, "retry_note": " ".join(notes)})
+    if drops_details(text, suggested, field) or suggestion_quality.worse(text, suggested, field):
+        logger.warning("Suggestion for %s is still lossy or worse; none is offered", field)
+        return text
+    return suggested
+
+
 def suggest(
     db: Session,
     user: User,
@@ -244,6 +282,7 @@ def suggest(
         select(Suggestion).where(
             Suggestion.user_id == user.id, Suggestion.field == field, Suggestion.entry_id == entry_id,
             Suggestion.original_text == text, Suggestion.status.in_(("pending", "unchanged")),
+            Suggestion.created_at >= _STARTED,
         ).order_by(Suggestion.created_at.desc()).limit(1)
     )
     if earlier is not None:
@@ -259,14 +298,7 @@ def suggest(
     else:
         source = "ai"
         try:
-            suggested, _ = writer.write(field, text, context)
-            if drops_details(text, suggested, field):
-                # A rewrite that lost bullets, numbers or names is never offered. Ask once more for the complete text.
-                logger.warning("Suggestion for %s dropped details; asking again", field)
-                suggested, _ = writer.write(field, text, {**context, "retry_note": RETRY_NOTE})
-                if drops_details(text, suggested, field):
-                    logger.warning("Suggestion for %s dropped details again; none is offered", field)
-                    suggested = text  # shown as "already in good shape": nothing is lost and nothing is charged
+            suggested = write_checked(writer, field, text, context, cv_content)
         except SuggestionError:
             raise errors.suggestion_failed()
     if field == "headline":

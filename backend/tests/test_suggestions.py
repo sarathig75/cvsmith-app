@@ -74,7 +74,11 @@ def test_nothing_is_charged_until_the_suggestion_is_accepted(client, auth, write
     body = r.json()
     assert body["original"] == SUMMARY and body["suggested"] == "• Led a sales team of 12"
     assert body["changed"] is True and body["status"] == "pending"
-    assert writer.calls == [("experience", SUMMARY, {"title": "Sales Lead", "company": "Acme"})]
+    # the fixed reply is one short bullet, so the writer is asked a second time (for 15 to 30 word bullets)
+    first = writer.calls[0]
+    assert first[:2] == ("experience", SUMMARY) and first[2]["title"] == "Sales Lead"
+    assert "bullet 1 has" in first[2]["length_note"]  # the writer is told which bullet is short
+    assert "15 to 30 words" in writer.calls[1][2]["retry_note"]
     assert quota(client, h)["free_suggestion_left"] == 1  # written, not accepted: still free
     assert accept(client, h, body["id"]).status_code == 200
     assert quota(client, h)["free_suggestion_left"] == 0
@@ -450,3 +454,16 @@ def test_stored_suggestions_do_not_carry_missing_details(client, auth, writer):
     sid = ask(client, auth[0], field="experience", entry_id="e1", text="Led integration").json()["id"]
     r = client.patch(f"/api/suggestions/{sid}", headers=auth[0], json={"status": "declined"})
     assert r.json()["missing_details"] == []
+
+
+def test_a_suggestion_written_before_the_server_started_is_not_reused(client, auth, writer, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.services import suggestion_service
+    h = auth[0]
+    assert ask(client, h, field="experience", entry_id="e1").status_code == 201
+    first = len(writer.calls)
+    ask(client, h, field="experience", entry_id="e1")
+    assert len(writer.calls) == first  # same server run: reused
+    monkeypatch.setattr(suggestion_service, "_STARTED", datetime.now(timezone.utc) + timedelta(minutes=1))
+    ask(client, h, field="experience", entry_id="e1")
+    assert len(writer.calls) > first  # a newer server: written again

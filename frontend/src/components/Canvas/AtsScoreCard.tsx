@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { getAtsScores } from '../../services/dashboardService';
 import type { AtsCheck, AtsPair, AtsScore } from '../../types';
 import { ScoreGroups } from '../Common/ScoreGroups';
@@ -27,6 +27,7 @@ export function AtsScoreCard({
   savedCount = 0,
   improveSlot,
   renderFix,
+  renderList,
   onFixAll,
   notice,
 }: {
@@ -36,6 +37,7 @@ export function AtsScoreCard({
   /** Extra buttons next to "Fix all" (none today: the suggestions sit under the checks they fix). */
   improveSlot?: ReactNode;
   renderFix?: (check: AtsCheck) => ReactNode;
+  renderList?: ComponentProps<typeof ScoreGroups>['renderList'];
   onFixAll?: () => void;
   /** A message under the buttons (what "Fix all" did, with its Undo). */
   notice?: ReactNode;
@@ -141,7 +143,7 @@ export function AtsScoreCard({
             </div>
           )}
           {notice}
-          {after && <ScoreGroups score={after} expandAll={!locked} renderFix={renderFix} />}
+          {after && <ScoreGroups score={after} expandAll={!locked} renderFix={renderFix} renderList={renderList} />}
           {locked && after?.teaser && <AtsTeaser teaser={after.teaser} onFreeFix={onFixAll} />}
           {!locked && after?.first_fix && (
             <p className="border-t border-slate-200 pt-3 text-sm text-slate-800">

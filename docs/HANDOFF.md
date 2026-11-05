@@ -1,8 +1,9 @@
 # CVSmith handoff
 
-Updated: 2026-11-04 · Last commit on main: f1765e6 Merge pull request #5 (credits, ATS lock and teaser).
-Open: PR #6 `claude/credits-visible` (dark navy look, credits chip, buy prompt, Dashboard/Prices changes, router flags, this note) and
-branch `claude/parse-project-sections` (parsing fix, no PR yet).
+Updated: 2026-11-05 · Last commit on main: 95f10a1 Merge pull request #12 (verb check labels, setup/progressed).
+Open: PR for `claude/suggestions-meet-the-checks` (suggestions meet the ATS checks; Writing checks in two boxes; client-name dash fix;
+CV-replace reset; `cv bullets` and `cv suggestions` admin commands; this note), set to merge when CI is green. #3 to #12 are merged;
+delete the merged `claude/*` branches when convenient.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -19,12 +20,44 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   table in `docs/CVSmith_UI_Design_System.md`). CV preview, PDF and the landing CV samples stay white. Score colours (option B):
   neutral ring, bars by level (green 80+, amber 50-79, orange under 50), never blue; each bar shows its percentage.
   CV strength and ATS cards share one layout (ring + bars for areas to improve). "Free" and the price are the same pill.
+- **Points are shown as what a fix adds ("+4"), never "7/11"** (mock https://claude.ai/artifact/GNceN9btWuTBEoEVKb1Ax9).
+  **Canvas ATS panel starts closed on every visit**: one line "ATS score 72/100 · 4 issues to fix ⌄" with the PDF preview right
+  below; opened it shows the ring, Fix all, a bar per group with its failing checks listed (like the Dashboard) with fix buttons,
+  "Recommended first fix", Check again; it stays open while fix buttons are used.
+- **CV strength** (`dashboard_service.py`): contact = name, email, phone, headline (5 each, 20); skills 10; the registration email
+  stands in when the CV has none, a CV's own email is never replaced. Each incomplete area has `issues` (label, +points, advice,
+  Canvas target); the Dashboard cards list them with "Go to ..." buttons (`/canvas?go=<section>` opens the Canvas at that section,
+  focuses the first empty field). The Dashboard ATS list has the same buttons. "Recommended next step" = first issue of the biggest area.
 - **ATS score details need credits** (balance above 0): the server withholds the checks and fix texts and sends a teaser
   (counts, first 7 words of the biggest fix, free date fix). The date fix stays free. Approved mock:
   https://claude.ai/artifact/F8Ty7fzUoMEzvmu7zDQW27. With credits the verb and filler checks show "Accept N suggested
   improvements" (suggestions written when the panel opens, charged on accept). Summary and headline keep the 💡.
 - Outside-India preview and interest button: PARKED. Release metric "Pro conversion" is now "users who buy anything" (>10%).
-- Parsing keeps the candidate's wording (`claude-sonnet-5-5`); writing rules apply to 💡 only (`.claude/skills/cv-house-style`,
+- **ATS verb check (A6, A10):** a bullet that opens with a short label ("Nissan Dealer Portal: Delivered ...") is judged by the verb
+  after the label (`opening_word` in `ats/text.py`). Verbs `setup` (also "Set up" as two words) and `progressed` were added by the user
+  on 2026-11-05; the list is in `ats/lists.py`, `docs/ATS_RULES.md` and house-style rule 15 (skill and backend copy, test-synced).
+- **Suggestions meet the ATS checks** (`suggestion_quality.py`, `write_checked` in `suggestion_service.py`; contract "Suggestions meet the
+  ATS checks"): the writer is told the verb limits (no verb opens more than four bullets in the whole CV) and which bullets are
+  under 15 or over 30 words; a bullet over 30 words may be split in two, nothing else adds bullets; a rewrite is asked again when
+  under 80% of its bullets are in range, and not offered if worse than the text. A suggestion written before the server started is
+  not reused. Real-API results: CV 1: 65 to 77; CV 2 (Thirumalairam, client-name bullets): 67 to 90. Short bullets cannot be
+  lengthened without inventing facts: the Canvas says which jobs need the user's own words.
+- **Canvas Writing checks in two boxes** (mock https://claude.ai/artifact/7rWw8gNLBNGvAthmMXobSJ): "Our suggestions fix these" with ONE
+  "Accept N suggested improvements" button (suggestions rewrite whole descriptions, so verb, filler and length are fixed together; one
+  credit per description), and "Needs you" (everything else, one "Go to work experience" button, jobs named for bullet length). After
+  accepting, checks still failing move to "Needs you". Check texts never say "our list". The suggestions reset when a CV is replaced.
+- **Client-name bullets**: "Client: Telstra, Australia - Led ..." is read past the label, the name and the dash (`opening_word`; the
+  name check in `suggestion_guard.py` treats a spaced dash as a new part).
+- **A suggestion never loses details** (`drops_details` in `suggestion_guard.py`): half or more of the numbers, a third or more of the
+  names, or under 60% of a job/project description's length are refused; the AI is asked once more for the complete text; if it still
+  loses details nothing is offered (unchanged, not charged). Born from a suggestion that kept only the first line of four bullets
+  (not reproducible with the same text, so the cause is unknown).
+- Parsing keeps the candidate's wording (`claude-sonnet-5-5`). Rules in `backend/app/services/cv_parser.py`: the summary is the
+  profile paragraph only; a section of project items ("Key project experience", "Projects") becomes one project per item (name
+  from the item's own words, text as written, nothing dropped); a career-wide section ("Service delivery leadership",
+  "Specialities") becomes `customSections` (shown under Others with its own heading); when a CV has a detailed Work Experience block
+  AND a "Positions held" list, the block sets the entries and dates, and the list is kept at the start of that employer's
+  summary as "Positions held:" (dates as written, even if reversed). Tested on two real CVs only. Writing rules apply to 💡 only (`.claude/skills/cv-house-style`,
   copy in `backend/app/prompts/`, test-synced).
 - Rule-based suggestions (`SUGGESTION_RULES_FIRST`, default off): mechanical fixes and an "already fine" gate for job and
   project descriptions run before the AI. Not yet compared with the AI's results.
@@ -34,33 +67,41 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   `parsing_finished`, `alignment_run`; `source` is `ai`, `rules` or `cached`.
 
 ## Current state
-- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 177/177 on
-  `claude/credits-visible` (172 on the parsing branch, which is cut from main), build OK (2026-11-04). CI was green on #5.
-  Logged-in pages of the dark look were checked by the user on the laptop only in part; not in a browser by me.
-- Open: PR #6 `claude/credits-visible` (see above). Branch `claude/parse-project-sections` (`13ae778`): parser fix, tested on one
-  real CV with the real Claude API; needs a PR and the user's re-upload of the CV to see it.
+- Backend: pytest all passing, flake8 clean; migrations up to 0012. Frontend: type-check clean, vitest 193/193, all re-run on
+  `claude/suggestions-meet-the-checks` (2026-11-05). CI was green on every merged PR (on the combined code where `main` had moved).
+  Not checked in a browser by me; the user has seen most screens on the laptop.
+- Parsing rules were checked against the real Claude API on two real CVs (two-column layouts); other layouts are untested.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
-- Credits only come from `python -m app.cli users grant-credits <email> --suggestions 20 --exports 1 --alignments 1`.
+- Credits only come from `python -m app.cli users grant-credits <email> --suggestions 20 --exports 1 --alignments 1`
+  (reset: `update users set suggestion_credits=0, export_tokens=0, alignment_tokens=0 ...`, see `docs/LOCAL_SETUP.md` 3.3).
 
-## Done this session (2026-11-04)
+## Done this session (2026-11-04 to 11-05)
 - #3 (304db79): token counts in events; rule-based suggestions behind a setting.
 - #4 (47fce78): pricing contract and Week 10 plan for Razorpay (docs only).
 - #5 (f1765e6): credits and tokens (migration 0012, ledger, `GET /api/billing/balance`, `PAYMENT_REQUIRED`), charge on accept,
   ATS lock and teaser, Prices page, frontend switched from Pro to credits; fixed a timing race in the ATS score tests.
-- PR #6 (open): dark navy look (option B score colours), header chip with credits, exports and alignments, "Buy …" button in the
+- #6 (eb7a92a): dark navy look (option B score colours), header chip with credits, exports and alignments, "Buy ..." button in the
   payment prompt that opens Prices with that card selected, Prices cards that highlight on hover, Dashboard cards (ring + bars,
   "Update CV" / "New CV"), "Free" tag, a fix so a locked ATS score never says "Every check passes", router v7 flags, setup guide.
-- Parsing fix (branch, no PR): found with the user's own two-column CV. "Key project experience" and "Service delivery leadership"
-  all went into a 4,924-character summary, so Projects was empty and the ATS checks saw no bullets. Now: one project per item
-  (name from the item's own words, text as written), career-wide sections as `customSections` (shown under Others with their
-  own heading), summary = profile only, project text never dropped. Result on that CV: summary 671 characters, 8 projects, strength
-  100%, ATS 85 (content checks). Contract note added. Not compared on other CVs yet.
+- #7 (ab785fe): parsing: project sections become projects, career-wide sections become custom sections, summary = profile only
+  (found with the user's own CV: 4,924-character summary, empty Projects). Summary 671 characters, 8 projects on that CV.
+- #8 (03a54f9): parsing: a "Positions held" list no longer makes extra work entries or sets their dates (3 entries instead of 8).
+- #9 (a6e6e24): CV strength says exactly what is missing; the phone number counts (contact 20, skills 10); registration email stands in.
+- #10 (ef7af63): Dashboard ATS card lists the failing checks (with credits); "Recommended first fix".
+- #11 (b2d9496): Canvas ATS panel starts closed (one line); points as "+N"; CV strength lists every issue with Go to buttons;
+  Dashboard ATS list gets Go to buttons; `/canvas?go=<section>` deep link; cards are no longer one big link.
+- #12 (95f10a1): the label-aware verb check, `setup` / `progressed`, and the suggestion guard above. Found with the user's
+  own CV (all bullets written "Project (client): Led ..."): 13 of 15 bullets counted before the new verbs, all 15 after.
+- PR (open, merging when green) `claude/suggestions-meet-the-checks`: found with two real CVs: suggestions split 15 bullets into 20, kept
+  "Led" five times and lowered the score; then the Canvas said "No improvements to suggest" because a verb after "Client: X - " was read as
+  a new name. Added `python -m app.cli cv bullets <email>` and `cv suggestions <email>` (numbers only, no CV text) to look at a user's CV.
 
 ## Next steps
-1. Merge PR #6 (CI first); open the PR for `claude/parse-project-sections`; both touch different files.
-   Then test the parsing fix on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section.
+1. Test the parsing rules on the other test CVs (Drive folder "CVSmith"), especially CVs with a "Projects" section, and say if a
+   layout still splits badly. A fixture set of synthetic CVs (real ones cannot be committed) would make this repeatable.
 2. User tests on the laptop: `git checkout main && git pull`, `docker compose restart`, grant credits, check the ATS panel in
-   both states (no credits / credits), accept suggestions, the header chip, the Align prompt.
+   both states (no credits / credits), accept suggestions, the header chip, the Align prompt, the Canvas panel (closed on load),
+   the Dashboard "Go to" buttons.
 3. Razorpay (needs the user's account): orders, verify, webhook, `purchases`, receipt email, automatic refund; then the prompt
    button opens checkout directly. Needs GST decisions below.
 4. If two-column CVs keep parsing badly, build a column-aware text extraction (or send the PDF itself to Claude); pypdf mixes
@@ -70,7 +111,10 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 6. Use the token events to cost a suggestion, a parse and an alignment; check the prices against it.
 7. Terms, refund policy, final privacy notice, grievance contact; Razorpay business verification; domain; pilot go-live.
 8. Phone layouts of the dashboard, Prices page, header chip and ATS panel.
-9. Update `cv-house-style.zip` on claude.ai if the rules change (it is untracked in the repo folder: do not commit).
+9. Re-upload `cv-house-style.zip` to claude.ai: rule 15 now lists Progressed and Setup (a fresh zip was built from `SKILL.md`; the zip itself
+   is never committed).
+10. Verify the Writing two-box layout and the CV-replace reset in the browser on the laptop; the "No filler or passive phrases" check still
+    failed after suggestions on CV 2 (cause not looked at).
 
 ## Open questions for the user
 - GST (accountant): registration, GSTIN, invoice format, foreign buyers. Which domain? Operator name, contact email, law for the privacy notice.
