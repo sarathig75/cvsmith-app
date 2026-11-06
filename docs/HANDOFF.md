@@ -14,6 +14,10 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - **A suggestion's credit is taken when the user accepts it** (free one first). Export and alignment tokens are taken
   before the work and given back if it fails. Money refunds are automatic when a paid item cannot be granted; unused items
   are refunded on request within 7 days.
+- **Guided Canvas (decided 2026-11-06, not built):** guided fix-it steps (at /canvas/guided until stage 6) replace the Canvas form (choose what to fix, we write it, the user
+  confirms; questions where we need facts; Fix a detail free; Advanced editor kept during the pilot), ONE merged score replaces CV strength and
+  ATS score, every confirmed AI correction costs a credit, summary 100 words at most. Plan and stages: `docs/GUIDED_CANVAS_PLAN.md`;
+  approved mock https://claude.ai/artifact/8VYV3dPXXZWJqYREFoikvH.
 - **Look: dark navy, always on** (approved mock https://claude.ai/artifact/RWqyTLqT9GiUYWsffFBxKc; values in `frontend/tailwind.config.js`,
   table in `docs/CVSmith_UI_Design_System.md`). CV preview, PDF and the landing CV samples stay white. Score colours (option B):
   neutral ring, bars by level (green 80+, amber 50-79, orange under 50), never blue; each bar shows its percentage.
