@@ -313,10 +313,13 @@ class ClaudeCvParser:
         if missing_credentials(self.client):
             logger.error(NO_KEY_LOG)
             raise ParseError("The CV parsing service is not available right now. Please try again later.")
+        effort = get_settings().PARSE_EFFORT
+        extra = {"output_config": {"effort": effort}} if effort else {}
         try:
             response = self.client.beta.messages.parse(
                 model=self.model,
                 max_tokens=16000,
+                **extra,
                 # The shared instructions come first and are cached, so the three parts can reuse them.
                 system=[*cache_system(SYSTEM_PROMPT), {"type": "text", "text": task}],
                 messages=[{"role": "user", "content": content}],
