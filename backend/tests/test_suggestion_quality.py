@@ -133,7 +133,7 @@ SHORT_ENOUGH = "Delivery leader with eight years in retail technology programmes
 
 def test_a_summary_over_100_words_gets_a_note_telling_the_writer_to_shorten_it():
     ctx = q.context_for(LONG_SUMMARY, "summary", None)
-    assert "128 words" in ctx["length_note"] and "100 words or fewer" in ctx["length_note"]
+    assert "128 words" in ctx["length_note"] and "never more than 100" in ctx["length_note"]
     assert q.context_for(SHORT_ENOUGH, "summary", None) == {}                 # a fine summary is not nagged
 
 
@@ -166,7 +166,21 @@ def test_a_summary_that_stays_long_is_asked_again_with_the_limit_named():
 
 def test_a_summary_that_never_gets_short_enough_is_left_as_it_was():
     w = FakeWriter(suggested=LONG_SUMMARY + " more", changed=True)
-    assert write_checked(w, "summary", LONG_SUMMARY, {}) == LONG_SUMMARY and len(w.calls) == 2
+    assert write_checked(w, "summary", LONG_SUMMARY, {}) == LONG_SUMMARY and len(w.calls) == 3
+
+
+def test_a_summary_that_lands_just_over_the_limit_twice_gets_a_third_try():
+    just_over = "Delivery leader. " + words(103)
+    answers = [just_over, just_over, SHORT_ENOUGH]
+
+    class Third(FakeWriter):
+        def write(self, field, text, context):
+            self.calls.append((field, text, context))
+            return answers[len(self.calls) - 1], True
+
+    w = Third()
+    assert write_checked(w, "summary", LONG_SUMMARY, {}) == SHORT_ENOUGH and len(w.calls) == 3
+    assert "85" in w.calls[0][2]["length_note"]                                # asked for about 85, never more than 100
 
 
 def test_shortening_a_summary_may_drop_names_and_numbers_but_a_normal_rewrite_may_not():

@@ -105,7 +105,13 @@ export function GuidedCanvasPage() {
       return;
     }
     setDone((d) => (applied > 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
-    setNote(applied === 0 ? 'Nothing was changed.' : '');
+    setNote(
+      applied === 0
+        ? how === 'unchanged' && view.option.id === 'summary'
+          ? 'We could not shorten your summary without losing important details. Try again, or shorten it yourself in the Advanced editor.'
+          : 'Nothing was changed.'
+        : '',
+    );
     setView({ kind: 'menu' });
   };
 

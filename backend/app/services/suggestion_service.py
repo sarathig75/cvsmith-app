@@ -278,15 +278,18 @@ def write_checked(
     if not notes:
         return suggested
     logger.warning("Suggestion for %s needs another try: %d problem(s)", field, len(notes))
-    suggested, _ = writer.write(field, text, {**context, "retry_note": " ".join(notes)})
-    if (
-        (not cuts and drops_details(text, suggested, field))
-        or suggestion_quality.worse(text, suggested, field)
-        or suggestion_quality.lowered_checks(text, suggested, field, entry_id, cv_content)
-    ):
-        logger.warning("Suggestion for %s is still lossy, worse or lowers the score; none is offered", field)
-        return text
-    return suggested
+    # A summary that has to lose most of its words lands just over the limit now and then: it gets a third try.
+    for _attempt in range(2 if cuts else 1):
+        suggested, _ = writer.write(field, text, {**context, "retry_note": " ".join(notes)})
+        if not (
+            (not cuts and drops_details(text, suggested, field))
+            or suggestion_quality.worse(text, suggested, field)
+            or suggestion_quality.lowered_checks(text, suggested, field, entry_id, cv_content)
+        ):
+            return suggested
+        notes = suggestion_quality.problems(text, suggested, field, elsewhere or suggestion_quality.Counter()) or notes
+    logger.warning("Suggestion for %s is still lossy, worse or lowers the score; none is offered", field)
+    return text
 
 
 ANSWER_QUESTIONS = (("did", "What I did"), ("tools", "Tools and methods"), ("numbers", "Numbers (results, team size)"))

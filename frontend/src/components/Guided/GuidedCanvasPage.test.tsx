@@ -163,6 +163,16 @@ describe('guided Canvas', () => {
     expect(await screen.findByText(/Nothing was changed/, {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
+  it('a summary we cannot shorten says so, instead of only "Nothing was changed"', async () => {
+    const long = { ...cv, content: { ...draft, summary: Array(120).fill('word').join(' ') } };
+    open({ cv: long, scores: [score(60, [check('A13', { fix_kind: 'go_summary', group: 'writing' })])],
+      suggestions: () => ({ status: 201, data: suggestion({ field: 'summary', entry_id: null, changed: false, suggested: 'x' }) }) });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Shorten your summary/ }));
+    expect(await screen.findByText(/could not shorten your summary/, {}, { timeout: 4000 })).toBeInTheDocument();
+  }, 20000);
+
   it('without a credit, the first AI step offers to buy credits', async () => {
     open({ suggestions: () => apiError(402, 'PAYMENT_REQUIRED', "You've used your free suggestion for this month.") });
     const user = userEvent.setup();
