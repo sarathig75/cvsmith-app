@@ -9,7 +9,7 @@ from app.services import cv_service, event_service
 from app.services.ats import lock as ats_lock
 from app.services.ats import service as ats_service
 from app.services.ats.facts import content_from_resume
-from app.services.dashboard_service import cv_strength, state_of
+from app.services.dashboard_service import state_of
 from app.services.pdf_service import PdfRenderer, get_pdf_renderer
 from app.utils import errors
 
@@ -26,10 +26,9 @@ def dashboard(
     cv = cv_service.get_cv(db, user)
     state = state_of(cv)
     if state in ("no_cv", "parsing", "needs_details"):
-        return {"state": state, "cv_strength": None, "ats": None, "plan": user.plan}
-    content = cv.content or content_from_resume(cv.json_resume)
+        return {"state": state, "ats": None, "plan": user.plan}
     unlocked = user.suggestion_credits > 0
-    return {"state": state, "cv_strength": cv_strength(content, user.email),
+    return {"state": state,
             "ats": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked), "plan": user.plan}
 
 
