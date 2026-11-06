@@ -1,6 +1,6 @@
 # CVSmith handoff
 
-Updated: 2026-11-06 · Last commit on main: 4213a44 Merge pull request #26 (guided Canvas stage 6). This note is on `claude/guided-polish` (stage 7).
+Updated: 2026-11-06 · Last commit on main: b48da0c Merge pull request #27 (guided Canvas stage 7). This note is on `claude/stage8-design`.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -17,8 +17,12 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   (free: contact, job title/employer/dates, degree/school, summary text). Writing from answers never refuses: names/numbers not in the
   answers or CV are shown as an alert (`missing_details`). Users without credits see the score, the issue names and "up to +N", never
   the details or fixes (`ats/lock.py`). Guide events go to `POST /api/events` (allowlist, no CV text; `docs/FUNNEL.md`).
-- **Stage 8 (not started):** store the CV as ONE extended JSON Resume (`x-cvsmith` namespace, kept `version` number; Export JSON strips
-  internal fields; one-time migration; keep the raw parse snapshot). Until then `content` (Canvas shape) and `json_resume` (parser output) both exist.
+- **One stored CV (stage 8, built on `claude/stage8-design`, not merged yet):** `cvs.resume` is the only copy, extended JSON Resume with
+  CVSmith extras under `x-cvsmith` (`app/services/resume.py` is the only converter). The API still sends and takes the Canvas draft as
+  `content` (a server-made view), so the screens did not change. The parser writes each finished part into `resume` (empty fields only);
+  a save does not wipe parts the browser has not taken (`applied_parts`, sent, not stored). No raw parse copy and no stored "before"
+  score: "+N since you started" is the score when the browser tab's session began (`sessionStorage`). Export JSON = the resume without
+  `x-cvsmith`. Migration 0013 deletes every saved CV (test data, decided 2026-11-06): **do not repeat once real users exist**.
 - Look: dark navy, always on (`frontend/tailwind.config.js`, `docs/CVSmith_UI_Design_System.md`). Points shown as "+4", never "7/11".
   Score bars: green 80+, amber 50 to 79, orange under 50. CV preview and PDF stay white.
 - Suggestions meet the ATS checks (`suggestion_quality.py`, `write_checked`): verb limits, 15 to 30 word bullets, never lose details
@@ -31,25 +35,27 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - Events hold no CV content. AI calls record token counts (numbers only).
 
 ## Current state
-- Backend: 378 tests pass, flake8 clean; migrations up to 0012 (no migration in the guided Canvas work).
-- Frontend: type-check clean, vitest 196/196 (33 files), production build passes. CI green on #25 and #26.
+- Backend: 389 tests pass, flake8 clean; migrations up to 0013 (stage 8; it deletes all saved CVs).
+- Frontend: type-check clean, vitest 191/191 (33 files), production build passes. CI green on #25 to #27; stage 8 not yet run in CI.
 - Phones: checked with Playwright screenshots at 375, 768 and 1280 px against mocked API data (no horizontal overflow; tap targets
   at least 44 px on touch; axe finds nothing on the guided Canvas, Dashboard, Prices, Settings, Align, Next and the landing page; Advanced editor
   has one moderate "landmark-unique" note). Not checked on a real phone.
-- Open branches / PRs: `claude/guided-polish` (stage 7, not yet a PR). Old merged `claude/*` branches can be deleted.
+- Open branches / PRs: `claude/stage8-design` (stage 8: design in the plan plus the build; no PR yet). Old merged `claude/*` branches can be deleted.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
 
 ## Done this session (2026-11-06)
 - Guided Canvas stages 1 to 6, merged: #19 to #26 (last: 4213a44). Found by testing with the user's CVs: ring and preview disagreeing,
   "Done" not resetting, a rewrite lowering the score, stale second confirm screen, "Done" lost when leaving for the Advanced editor,
   a 294-word summary that could not be shortened (landed at 103 words twice).
-- Stage 7 (this branch): header on phones in two rows (links no longer cut off; credits and Log out reachable); score above the guide on phones;
+- Stage 7 (#27, b48da0c): header on phones in two rows (links no longer cut off; credits and Log out reachable); score above the guide on phones;
   44 px tap targets; accessible names that contain their visible text (Download PDF, credits chip, upload box); focus moves to the new
   heading when the guide changes screen; a missing headline is offered once; menu footer layout.
+- Stage 8 (this branch): the design agreed with the user (server-side conversion, one stored copy, no data migration, before = per tab session), `resume.py`,
+  migration 0013, readers moved to the one copy, `useGuideScore` keeps the starting score per CV in `sessionStorage`.
 
 ## Next steps
-1. Open the stage 7 PR and merge when green; the user tests on the laptop and a phone.
-2. Stage 8: JSON Resume storage (plan section 6a; contract first, real-CV round trip on the test CVs).
+1. Stage 8: the user tests (`git checkout claude/stage8-design`, `docker compose up -d --build`; migration 0013 empties the CV table, so upload a CV again), then PR and merge when green. Real-API round trip was done on one CV only; run the other test CVs through `app.services.resume` too.
+2. Pilot go-live checklist item: before real users exist, any further format change needs a real conversion (stage 8 deleted the test data).
 3. Razorpay (needs the user's account): orders, verify, webhook, `purchases`, receipt email, automatic refund.
 4. Parsing speed (per-job split of the experience part) was parked by the user; revisit.
 5. Rebuild and re-upload `cv-house-style.zip` to claude.ai (rule 17 was added after the last zip; the zip is never committed).
