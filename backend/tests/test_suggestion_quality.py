@@ -119,3 +119,63 @@ def test_words_the_cv_has_joined_by_a_slash_are_not_new_names():
     from app.services.suggestion_guard import unlisted_capitalised
     assert unlisted_capitalised("• Led VB/ASP.NET support", "• Worked with VB and ASP.NET support", None) == []
     assert unlisted_capitalised("• Led support. Used Kubernetes", "• Led support", None) == ["Kubernetes"]
+
+
+# --- the professional summary: 100 words at most (stage 2) -------------------------------------------------------
+
+def words(n, word="delivered"):
+    return " ".join([word] * n)
+
+
+LONG_SUMMARY = "Delivery leader with eight years in retail technology. " + words(120)       # 128 words
+SHORT_ENOUGH = "Delivery leader with eight years in retail technology programmes, " + words(30)  # 38 words
+
+
+def test_a_summary_over_100_words_gets_a_note_telling_the_writer_to_shorten_it():
+    ctx = q.context_for(LONG_SUMMARY, "summary", None)
+    assert "128 words" in ctx["length_note"] and "100 words or fewer" in ctx["length_note"]
+    assert q.context_for(SHORT_ENOUGH, "summary", None) == {}                 # a fine summary is not nagged
+
+
+def test_a_rewritten_summary_over_100_words_is_a_problem_and_never_offered():
+    over = words(101)
+    assert any("101 words" in n for n in q.problems(LONG_SUMMARY, over, "summary", Counter()))
+    assert q.worse(LONG_SUMMARY, over, "summary") and q.worse(SHORT_ENOUGH, over, "summary")
+    assert q.problems(LONG_SUMMARY, words(100), "summary", Counter()) == []
+    assert not q.worse(LONG_SUMMARY, words(100), "summary")
+
+
+def test_shortening_may_not_empty_the_summary():
+    assert q.worse(LONG_SUMMARY, words(10), "summary")                       # lost almost everything
+    assert not q.worse(SHORT_ENOUGH, "Delivery leader in retail technology.", "summary")  # short may stay short
+
+
+class ShortensOnRetry(FakeWriter):
+    def write(self, field, text, context):
+        self.calls.append((field, text, context))
+        return (SHORT_ENOUGH if context.get("retry_note") else LONG_SUMMARY), True
+
+
+def test_a_summary_that_stays_long_is_asked_again_with_the_limit_named():
+    w = ShortensOnRetry()
+    out = write_checked(w, "summary", LONG_SUMMARY, {})
+    assert out == SHORT_ENOUGH and len(w.calls) == 2
+    assert "length_note" in w.calls[0][2]                                     # told before the first try
+    assert "100 or fewer" in w.calls[1][2]["retry_note"]
+
+
+def test_a_summary_that_never_gets_short_enough_is_left_as_it_was():
+    w = FakeWriter(suggested=LONG_SUMMARY + " more", changed=True)
+    assert write_checked(w, "summary", LONG_SUMMARY, {}) == LONG_SUMMARY and len(w.calls) == 2
+
+
+def test_shortening_a_summary_may_drop_names_and_numbers_but_a_normal_rewrite_may_not():
+    facts = "Led programs for Telstra, Etihad, AMP and Tabcorp worth 4 million, 3 million and 2 million. "
+    original = facts + words(110)
+    shortened = "Led programs for Telstra worth 4 million."
+    shorter_but_ok = shortened + " " + words(30)
+    w = FakeWriter(suggested=shorter_but_ok, changed=True)
+    assert write_checked(w, "summary", original, {}) == shorter_but_ok       # over the limit: details may go
+    fine = facts + words(20)
+    w2 = FakeWriter(suggested=shorter_but_ok, changed=True)
+    assert write_checked(w2, "summary", fine, {}) == fine                    # within the limit: the guard refuses

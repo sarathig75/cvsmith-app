@@ -28,6 +28,8 @@ reject.
     short bullets that describe the same work, or write a short bullet out in full, using only facts already in
     the same description. Never add a fact, number or tool to reach the length: if there are too few facts, leave
     the bullet short.
+17. Keep the professional summary to 100 words or fewer (3 to 5 lines). When a summary is longer, leave out the least
+    important details and keep the candidate's strongest claims, names and numbers. Never add a fact to a summary.
 
 For a finished document (PDF or Word), also keep it ATS-readable: real text only, one reading
 order, no text inside images, graphics or tables.
@@ -45,7 +47,8 @@ order, no text inside images, graphics or tables.
   If ownership is unclear, keep the weaker verb.
 - **An existing summary keeps its content.** It may be a positioning statement for the role
   the candidate is aiming for rather than an account of their past, so improve only its
-  wording: keep its intent and claims, and add nothing. Write a new summary only when there is
+  wording: keep its intent and claims, and add nothing, except that when it is over 100 words the least
+  important details may be left out (rule 17). Write a new summary only when there is
   none, from the candidate's experience in the rest of the CV.
 - **Re-ordering is allowed** as a suggestion: sections (e.g. projects before work experience
   for a fresher) or bullets (strongest outcome first).

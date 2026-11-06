@@ -23,6 +23,7 @@ import { AtsScoreCard } from './AtsScoreCard';
 import { CanvasGroup } from './CanvasGroup';
 import { useSuggestedImprovements } from './useSuggestedImprovements';
 import { writingChecks } from './WritingChecks';
+import { SummaryCount } from './SummaryCount';
 import type { PreviewTarget } from './CanvasGroup';
 import { CvStatus } from './CvStatus';
 import { EntryListSection } from './EntryListSection';
@@ -506,6 +507,7 @@ export function CanvasPage() {
               </div>
               <textarea
                 id="summary"
+                aria-describedby="summary-count"
                 rows={4}
                 className="field-input"
                 placeholder="Brief overview of your experience..."
@@ -514,6 +516,7 @@ export function CanvasPage() {
                 onFocus={() => setSummaryNames([])}
                 onBlur={() => setSummaryNames(unlistedNames(draft.summary, { ...draft, summary: '' }))}
               />
+              <SummaryCount id="summary-count" text={draft.summary} />
               {summaryNames.length > 0 && (
                 <p role="note" className="mt-2 text-sm text-warning-text">
                   Not in your CV yet: {summaryNames.join(', ')}. Add {summaryNames.length > 1 ? 'them' : 'it'} to your

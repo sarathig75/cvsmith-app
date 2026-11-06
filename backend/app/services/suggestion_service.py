@@ -56,11 +56,14 @@ TASK = """You improve one field of a CV, following the house style above.
   candidate owned the work.
 - A positioning statement (it says where the candidate is heading and states facts about their
   experience) keeps its content and claims: improve its wording only, and add nothing to it.
+- A summary has at most 100 words (rule 17). When the summary in <text> is longer, shortening it is a
+  material improvement: leave out the least important details, keep the strongest claims, names and
+  numbers, and add nothing. Follow <summary_length> when it is given.
 - An objective (it says what the candidate wants, e.g. "Seeking a role...", "Looking for...") is
   replaced by a factual statement from <cv_facts>, as house-style rule 14 says. If there are no
   facts, return it unchanged.
-- If the summary in <text> is empty, write a short professional summary (2-4 sentences, no
-  first person) of who the candidate is, using only the facts under <cv_facts>: roles, scope,
+- If the summary in <text> is empty, write a short professional summary (2-4 sentences, at most
+  100 words, no first person) of who the candidate is, using only the facts under <cv_facts>: roles, scope,
   domain and main achievements. If there are too few facts for that, return the text
   unchanged and set changed to false.
 - A headline is one line of at most 12 words, not a sentence: role identity first, then the
@@ -252,14 +255,16 @@ def write_checked(
     unchanged: nothing is lost and nothing is charged."""
     elsewhere = suggestion_quality.verbs_elsewhere(text, cv_content) if field in suggestion_quality.FIELDS else {}
     context = {**context, **suggestion_quality.context_for(text, field, cv_content)}
+    # A summary over the limit has to lose details, so the lost-details guard does not apply to it (the user confirms).
+    cuts = suggestion_quality.shortening(text, field)
     suggested, _ = writer.write(field, text, context)
-    notes = [RETRY_NOTE] if drops_details(text, suggested, field) else []
+    notes = [RETRY_NOTE] if (not cuts and drops_details(text, suggested, field)) else []
     notes += suggestion_quality.problems(text, suggested, field, elsewhere or suggestion_quality.Counter())
     if not notes:
         return suggested
     logger.warning("Suggestion for %s needs another try: %d problem(s)", field, len(notes))
     suggested, _ = writer.write(field, text, {**context, "retry_note": " ".join(notes)})
-    if drops_details(text, suggested, field) or suggestion_quality.worse(text, suggested, field):
+    if (not cuts and drops_details(text, suggested, field)) or suggestion_quality.worse(text, suggested, field):
         logger.warning("Suggestion for %s is still lossy or worse; none is offered", field)
         return text
     return suggested

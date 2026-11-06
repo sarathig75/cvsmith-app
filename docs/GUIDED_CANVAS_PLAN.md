@@ -134,7 +134,7 @@ written when chosen.
 |---|---|---|---|
 | 0 | This plan and the contract text in `docs/API_CONTRACT.md` | S | Contract first |
 | 1 | **Merged score** (framework v3; BUILT 2026-11-06, see `docs/API_CONTRACT.md`): completeness checks, `completeness` group, `before` recomputed, tests, v2 against v3 on 5 real CVs | M | Everything else shows this number |
-| 2 | **Summary limit** (A13, writer rule, quality guard, house-style rule, "Shorten your summary" works in today's Canvas) | S | Valuable alone, no UI change |
+| 2 | **Summary limit** (BUILT 2026-11-06) (A13, writer rule, quality guard, house-style rule, "Shorten your summary" works in today's Canvas) | S | Valuable alone, no UI change |
 | 3 | **Refactor the Canvas** into a shared draft hook; add `/canvas/advanced`; no visible change | M | Lets the guided screen reuse draft, autosave, download |
 | 4 | **Guided shell** at `/canvas/guided`: options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
 | 5 | **Needs you and Fix a detail**: question sets, from-answers endpoint and guard, detail list, events | L | The only new AI function |

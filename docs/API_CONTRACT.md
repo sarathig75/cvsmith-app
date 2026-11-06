@@ -654,6 +654,15 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
 - The Canvas panel's "Before your edits" is the uploaded file's score until suggestions are accepted. From then on it reads
   "Before the suggestions" and is the score just before the latest accept (kept in the page; a reload goes back to the
   upload's score).
+- **The professional summary: 100 words at most** (added 2026-11-06, stage 2 of `docs/GUIDED_CANVAS_PLAN.md`; house-style rule 17,
+  check A13). A summary over 100 words is sent to the writer with `<summary_length>` ("shorten it, leave out the least
+  important details, keep the strongest claims, names and numbers, add nothing"). A rewrite over 100 words is asked again
+  once with the limit named; if it is still over, or under 25 words for a summary that had to be shortened, nothing is offered
+  (the text is returned unchanged, nothing is charged). A summary that must be shortened is exempt from the lost-details guard
+  (it has to lose details; the user confirms). A new summary (empty field) is also at most 100 words. Real API: a 116-word
+  summary became 79 words keeping its numbers and certifications and dropping "passionate" and "looking for"; an 89-word summary
+  became 80; an empty summary was written at 76 words from the CV's facts; each took 2 to 3 s. The Canvas shows "N of 100
+  words" under the summary (it warns, never blocks).
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)
