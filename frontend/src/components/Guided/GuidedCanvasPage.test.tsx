@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { useUploadStore } from '../../store/uploadStore';
@@ -87,6 +87,8 @@ function open(
 const waitMenu = () => screen.findByText(/Where should we start\?/, {}, { timeout: 4000 });
 
 describe('guided Canvas', () => {
+  beforeEach(() => sessionStorage.clear());
+
   it('shows the one score with its areas, and the options with the most each could add', async () => {
     open();
     expect(await waitMenu()).toHaveTextContent('Your CV is at 60');
@@ -127,6 +129,20 @@ describe('guided Canvas', () => {
     expect(screen.getByText('Done')).toBeInTheDocument();
     expect(screen.getByTestId('score-note')).toHaveTextContent('+11 since you started');
   }, 20000);
+
+  it('keeps "Done" when the user leaves for the Advanced editor and comes back', async () => {
+    open({ scores: [score(60, failing), score(71, failing)] });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    cleanup(); // the page is left (new mount on return)
+    open({ scores: [score(71, failing)] });
+    expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Rewrite your job descriptions/ })).not.toBeInTheDocument();
+  }, 30000);
 
   it('Skip declines it, changes nothing and goes back to the options', async () => {
     const calls = open();

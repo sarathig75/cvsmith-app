@@ -24,6 +24,7 @@ import { fetchSuggestion } from './suggestionCache';
 import type { SuggestionCache } from './suggestionCache';
 import { useGuideScore } from './useGuideScore';
 
+type Done = { id: string; title: string };
 type View =
   | { kind: 'menu' }
   | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
@@ -42,7 +43,28 @@ export function GuidedCanvasPage() {
   const { score, started, failed, refresh } = useGuideScore(ready, c.flush, c.savedCount, c.cvVersion);
 
   const [view, setView] = useState<View>({ kind: 'menu' });
-  const [done, setDone] = useState<GuideOption[]>([]);
+  const [done, setDone] = useState<Done[]>([]);
+  // "Done" is remembered for this CV for the browser session, so leaving for the Advanced editor and coming back keeps it.
+  const doneKey = cv ? `cvsmith-guide-done:${cv.id}` : null;
+  const loadedKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!doneKey || loadedKey.current === doneKey) return;
+    loadedKey.current = doneKey;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(doneKey) ?? '[]');
+      if (Array.isArray(saved)) setDone(saved.filter((d): d is Done => typeof d?.id === 'string' && typeof d?.title === 'string'));
+    } catch {
+      /* no storage: Done lasts only while this page is open */
+    }
+  }, [doneKey]);
+  useEffect(() => {
+    if (!doneKey || loadedKey.current !== doneKey) return;
+    try {
+      sessionStorage.setItem(doneKey, JSON.stringify(done));
+    } catch {
+      /* ignore */
+    }
+  }, [doneKey, done]);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [note, setNote] = useState('');
   const cache = useRef<SuggestionCache>(new Map());
@@ -82,7 +104,7 @@ export function GuidedCanvasPage() {
       setView(view.kind === 'answers' ? { ...view, index: view.index + 1, applied, typed: null, last: NOTHING } : { ...view, index: view.index + 1, applied });
       return;
     }
-    setDone((d) => (applied > 0 ? [...d, view.option] : d));
+    setDone((d) => (applied > 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
     setNote(applied === 0 ? 'Nothing was changed.' : '');
     setView({ kind: 'menu' });
   };
@@ -255,7 +277,7 @@ function Menu({
 }: {
   score: number;
   options: GuideOption[];
-  done: GuideOption[];
+  done: Done[];
   note: string;
   credits: string;
   first: boolean;
