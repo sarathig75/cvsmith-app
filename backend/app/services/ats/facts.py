@@ -180,3 +180,21 @@ def content_from_resume(resume: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "others": [{"kind": "x"} for k in ("languages", "awards", "volunteer", "interests", "customSections")
                    for _ in _list(r.get(k))],
     }
+
+
+def apply_texts(content: Dict[str, Any], changes: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """A copy of the canvas content with the changed texts in place of the saved ones. A change names its field
+    (summary, headline, experience or projects), the entry id for the last two, and the new text."""
+    import copy
+
+    out = copy.deepcopy(content)
+    for ch in changes:
+        if ch["field"] == "summary":
+            out["summary"] = ch["text"]
+        elif ch["field"] == "headline":
+            out.setdefault("personal", {})["headline"] = ch["text"]
+        else:
+            for entry in out.get(ch["field"]) or []:
+                if isinstance(entry, dict) and entry.get("id") == ch.get("entry_id"):
+                    entry["description"] = ch["text"]
+    return out

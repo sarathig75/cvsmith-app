@@ -10,7 +10,8 @@ from typing import Dict, List, Optional
 
 from app.services.ats import facts as facts_mod
 from app.services.ats import text as tx
-from app.services.ats.score import SUMMARY_MAX_WORDS
+from app.services.ats import facts as ats_facts
+from app.services.ats.score import LABELS, SUMMARY_MAX_WORDS, score_mode_a
 from app.services.ats.facts import bullets_of
 
 FIELDS = ("experience", "projects")
@@ -151,3 +152,26 @@ def context_for(text: str, field: str, cv_content: Optional[dict]) -> Dict[str, 
     if lengths:
         context["length_note"] = lengths
     return context
+
+
+def lowered_checks(
+    original: str, suggested: str, field: str, entry_id: Optional[str], cv_content: Optional[dict]
+) -> List[str]:
+    """The ATS checks a rewrite would make worse, when it makes the score lower overall (the names of the checks that
+    went down); empty when the score stays or goes up, or when it cannot be worked out (no saved CV, or no such entry).
+
+    Found by testing: a rewrite that improved the wording of one job dropped numbers from its bullets and the score
+    went from 83 to 82, yet it was offered. Compared on points, with no layout, the same for both texts."""
+    if not isinstance(cv_content, dict) or original.strip() == suggested.strip():
+        return []
+    try:
+        def points(text: str) -> Dict[str, float]:
+            content = ats_facts.apply_texts(cv_content, [{"field": field, "entry_id": entry_id, "text": text}])
+            return {c["id"]: c["points"] for c in score_mode_a(ats_facts.from_content(content), None).checks}
+
+        before, after = points(original), points(suggested)
+    except Exception:  # noqa: BLE001 - never block a suggestion because the check itself failed
+        return []
+    if sum(after.values()) >= sum(before.values()) - 0.05:
+        return []
+    return [LABELS.get(i, i) for i in before if after.get(i, 0) < before[i] - 0.05]

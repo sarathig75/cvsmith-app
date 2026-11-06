@@ -663,6 +663,12 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   summary became 79 words keeping its numbers and certifications and dropping "passionate" and "looking for"; an 89-word summary
   became 80; an empty summary was written at 76 words from the CV's facts; each took 2 to 3 s. The Canvas shows "N of 100
   words" under the summary (it warns, never blocks).
+- **A rewrite never lowers the score** (found by testing 2026-11-06: "Score if you apply: 83 to 82" and the rewrite was offered; it had
+  dropped numbers from bullets). After the other checks, `write_checked` puts the rewrite into a copy of the saved CV
+  (`ats/facts.apply_texts`) and compares the points of every check with and without it (no layout, the same for both). If the total
+  goes down, the rewrite is asked for once more with the checks that got worse named (`LOWERED_NOTE`); if it still lowers the
+  score it is not offered (text unchanged, nothing charged). Not applied when the CV is not saved or the entry is unknown. Real
+  API on two CVs (8 jobs): no rewrite lowered the points; two came back unchanged.
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)

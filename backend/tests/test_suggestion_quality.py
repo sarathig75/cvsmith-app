@@ -179,3 +179,62 @@ def test_shortening_a_summary_may_drop_names_and_numbers_but_a_normal_rewrite_ma
     fine = facts + words(20)
     w2 = FakeWriter(suggested=shorter_but_ok, changed=True)
     assert write_checked(w2, "summary", fine, {}) == fine                    # within the limit: the guard refuses
+
+
+# --- a rewrite must not lower the score (found by testing: 83 to 82, and it was offered) ------------------------
+
+def bullet(verb, market, numbers=True):
+    tail = " and cut costs by 20 percent across 5 regional teams" if numbers else " across several regional teams"
+    return f"• {verb} the delivery programme for the retail platform in the {market} market{tail} during the year"
+
+
+def job_cv(description):
+    personal = {"name": "A B", "email": "a@b.co", "phone": "1", "headline": "Manager"}
+    return {"summary": "Delivery manager.", "personal": personal,
+            "experience": [{"id": "e1", "title": "Manager", "company": "Acme", "start": "2020-01", "end": "2021-01",
+                            "description": description}],
+            "skills": ["a", "b", "c", "d", "e"], "education": [{"start": "2010", "end": "2014"}]}
+
+
+MARKETS = ["northern", "southern", "eastern", "western", "central"]
+WITH_NUMBERS = "\n".join([bullet("Led", MARKETS[0]), bullet("Built", MARKETS[1]), bullet("Ran", MARKETS[2], False),
+                          bullet("Drove", MARKETS[3], False), bullet("Owned", MARKETS[4], False)])
+LOSES_NUMBERS = "\n".join([bullet("Directed", MARKETS[0], False), bullet("Built", MARKETS[1], False),
+                           bullet("Ran", MARKETS[2], False), bullet("Drove", MARKETS[3], False),
+                           bullet("Owned", MARKETS[4], False)])
+KEEPS_NUMBERS = WITH_NUMBERS.replace("Led", "Directed", 1)
+
+
+def test_a_rewrite_that_drops_the_numbers_is_named_as_lowering_the_score():
+    cv = job_cv(WITH_NUMBERS)
+    lowered = q.lowered_checks(WITH_NUMBERS, LOSES_NUMBERS, "experience", "e1", cv)
+    assert lowered == ["Achievements have numbers"]
+    assert q.lowered_checks(WITH_NUMBERS, KEEPS_NUMBERS, "experience", "e1", cv) == []
+    assert q.lowered_checks(WITH_NUMBERS, LOSES_NUMBERS, "experience", "e1", None) == []  # no saved CV: cannot tell
+    assert q.lowered_checks(WITH_NUMBERS, LOSES_NUMBERS, "experience", "nope", cv) == []  # no such entry: cannot tell
+
+
+class DropsNumbersThenKeepsThem(FakeWriter):
+    def write(self, field, text, context):
+        self.calls.append((field, text, context))
+        return (KEEPS_NUMBERS if context.get("retry_note") else LOSES_NUMBERS), True
+
+
+def test_a_rewrite_that_would_lower_the_score_is_asked_again_with_the_checks_named():
+    w = DropsNumbersThenKeepsThem()
+    out = write_checked(w, "experience", WITH_NUMBERS, {}, job_cv(WITH_NUMBERS), "e1")
+    assert out == KEEPS_NUMBERS and len(w.calls) == 2
+    note = w.calls[1][2]["retry_note"]
+    assert "lower the ATS score" in note and "Achievements have numbers" in note
+
+
+def test_a_rewrite_that_still_lowers_the_score_is_not_offered():
+    w = FakeWriter(suggested=LOSES_NUMBERS, changed=True)
+    assert write_checked(w, "experience", WITH_NUMBERS, {}, job_cv(WITH_NUMBERS), "e1") == WITH_NUMBERS
+    assert len(w.calls) == 2
+
+
+def test_a_rewrite_that_does_not_lower_the_score_costs_one_call():
+    w = FakeWriter(suggested=KEEPS_NUMBERS, changed=True)
+    assert write_checked(w, "experience", WITH_NUMBERS, {}, job_cv(WITH_NUMBERS), "e1") == KEEPS_NUMBERS
+    assert len(w.calls) == 1
