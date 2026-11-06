@@ -173,6 +173,57 @@ What the stage has to settle and build:
   checked: whether the official JSON Resume schema allows extra keys everywhere; the export removes ours either way.
 - Contract first (`docs/API_CONTRACT.md`), then code, with a real-CV round trip on the test CVs.
 
+#### Design for approval (2026-11-06, replaces the loose ends above)
+
+Decisions from the user: the parsed result becomes the working CV **on the server, as each part finishes**; the stored CV is **one
+JSON Resume with an `x-cvsmith` extension**; **no data migration**: the app is in test, every saved CV is test data and is dropped.
+
+**Storage (`cvs` table)**
+- `resume` (new, JSON): the working CV, extended JSON Resume, `x-cvsmith.version = 1`. The only copy the screens, the score, the
+  PDF, suggestions, Align and Export read. Replaces `content`, `applied_parts` and `content_updated_at` (now `resume_updated_at`).
+- `json_resume` stays, renamed in meaning only: the raw parser output, written once per upload, never edited. Used for the "before"
+  score and for debugging. It is never sent to the browser.
+- Migration 0013 adds `resume`, drops `content` and `applied_parts`, and deletes every row of `cvs` (test data). **Before the pilot
+  has real users this must not be repeated**: after that, every format change needs a real conversion.
+
+**One conversion, on the server (`app/services/resume.py`, new)**
+- `parse_to_resume(fragment)`: parser output to working-CV sections: dates kept only as `YYYY-MM` or `YYYY` (never invent a month),
+  summary + `highlights` joined into one description block, skills flattened (a group's keywords become the skills), `studyType` +
+  `area` joined as the degree, entry ids created here (uuid), "Others" mapped by kind. This is the Python port of the browser's
+  `resumeToDraft.ts`; the browser copy is deleted.
+- Each finished part is written into `resume` only for sections the user has not edited (`x-cvsmith.edited`: the list of sections
+  the user has saved a change to). This replaces `applied_parts` and the merge in `mergeParsedIntoDraft`.
+- The "before" score converts `json_resume` with the same function, so `ats/facts.content_from_resume` (a second, partial copy)
+  is deleted. One reader: `facts.from_resume(resume)`.
+
+**Shape of `resume` (what is stored)**
+| Canvas draft | JSON Resume | extension |
+|---|---|---|
+| name, headline, email, phone, portfolio | `basics.name, label, email, phone, url` | |
+| location (one text) | `basics.location.address` | |
+| LinkedIn | `basics.profiles[network=LinkedIn].url` | |
+| summary | `basics.summary` | |
+| job: title, company, dates | `work[].position, name, startDate, endDate` | `x-cvsmith.id`, `current` (true: no end date) |
+| job description (text with "•" lines) | `work[].summary` (lines without a bullet) + `highlights` (bullet lines) | |
+| project | `projects[].name, url, startDate, endDate, description, highlights` | `id` |
+| education | `education[].institution, studyType, score, startDate, endDate` | `id` |
+| skills | `skills[].name` (one per skill) | |
+| certifications | `certificates[].name, issuer, date` | `id` |
+| languages, awards, volunteer, interests | the matching JSON Resume sections | `id` |
+| custom sections and other items | `x-cvsmith.customSections[]` | |
+The "years only" flag is no longer stored: a date written as `YYYY` is year-only.
+
+**API change (contract first)**: `GET /api/cv` returns `resume` (and the parsing fields) and no longer `json_resume` or `content`;
+`PATCH /api/cv` takes `{resume}` and marks the sections that changed as edited. `GET /api/cv/export` strips `x-cvsmith` and the
+ids and returns plain JSON Resume. Everything that read `cv.content` now reads `cv.resume` through one reader.
+
+**Browser**: `useCvDraft` keeps the draft shape for the screens and adds a thin pure adapter, `resume <-> draft` (description text to
+`summary` + `highlights` and back). Round-trip tests: text and bullets must come back byte for byte. The screens do not change.
+
+**Order of work (one PR)**: contract text; `resume.py` with round-trip and parse tests on synthetic CVs; migration 0013; readers
+(`ats/facts.py`, scoring and preview, `dashboard`, suggestions `cv_facts`, alignment, export, PDF route, CLI, evals); browser
+adapter; delete `resumeToDraft.ts`, `content_from_resume`, `applied_parts`; real-API run on the test CVs (never committed); handoff.
+
 ## 7. Retired by the end
 
 - `cv_strength` field and `StrengthAreas`, the Dashboard CV strength card, `NextPage` strength references.
