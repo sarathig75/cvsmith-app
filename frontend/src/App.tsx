@@ -27,6 +27,8 @@ export default function App() {
         <Route path="/align" element={<AlignStartPage />} />
         <Route path="/align/:id" element={<AlignResultPage />} />
         <Route path="/canvas" element={<CanvasPage />} />
+        {/* The form Canvas stays reachable here when /canvas becomes the guided screen (docs/GUIDED_CANVAS_PLAN.md, stage 6). */}
+        <Route path="/canvas/advanced" element={<CanvasPage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
