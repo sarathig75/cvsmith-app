@@ -746,3 +746,21 @@ def test_a_before_score_stored_under_an_older_framework_is_worked_out_again(clie
     body = client.get("/api/ats", headers=auth[0]).json()
     assert body["before"]["framework"] == "ats-framework-v3" and body["before"]["score"] > 1
     assert {"C1", "C2", "C3", "C4"} <= {c["id"] for c in body["before"]["checks"]}   # the same framework as "after"
+
+
+def test_preview_now_is_the_score_shown_even_when_the_stored_layout_belongs_to_older_content(client, auth, renderer):
+    """Found by testing: the ring said 77 and "Score if you apply" started from 80. The CV had changed since the stored
+    layout was made; the score shown re-read the layout of the current content, the preview used the stored one."""
+    from tests.conftest import grant
+    content = cv_content()
+    content["experience"][0]["id"] = "e1"
+    assert client.patch("/api/cv", headers=auth[0], json={"content": content}).status_code == 200
+    grant(client, "suggestion", 1)
+    client.get("/api/ats", headers=auth[0])                                 # layout stored for this content
+    renderer.pdf = make_text_pdf("Jane")                                    # the CV changes, and so does its layout
+    content["summary"] = "Engineer with a new summary."
+    assert client.patch("/api/cv", headers=auth[0], json={"content": content}).status_code == 200
+    r = client.post("/api/ats/preview", headers=auth[0], json={"changes": []}).json()
+    shown = client.get("/api/ats", headers=auth[0]).json()["after"]["score"]
+    assert r["score_now"] == shown and r["score_after"] == shown
+    assert shown < 80                                                       # unreadable text in the PDF: a real change

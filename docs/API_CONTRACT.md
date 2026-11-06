@@ -737,3 +737,10 @@ endpoint: it uses `GET /api/cv` (via the shared `useCvDraft`), `GET /api/ats`, `
 - **Score panel**: the one score as a ring with a bar per area, and "+N since you started"; the CV preview updates as
   corrections are applied.
 - Not in this stage: "Needs you" questions and Fix a detail (stage 5), the date-format correction, a Dashboard link.
+
+Fixes after the first test of the guided screen (2026-11-06): (1) the ring said 77 and "Score if you apply" started from 80. Two causes: the
+ring was only worked out when the page opened, so it did not follow the CV once it had been autosaved (it is now worked out again
+about 1.5 s after each finished save); and `POST /api/ats/preview` took its layout facts from a stored copy that could belong to older
+content, where the score shown re-read them for the current content (the preview now finds the layout the same way,
+`ats_service.after_layout`, so its "now" is the score shown). (2) "Done" and the "+N since you started" note stayed after a new CV was
+uploaded: the guide, its score and its written-ahead suggestions now start again when the CV is replaced.

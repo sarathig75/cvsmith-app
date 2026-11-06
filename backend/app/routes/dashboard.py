@@ -53,6 +53,7 @@ def ats_preview(
     body: PreviewIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    renderer: PdfRenderer = Depends(get_pdf_renderer),
 ):
     """The score of the saved CV with these texts in place of the saved ones: what accepting suggestions would do. Needs
     credits, like the details of the score. Nothing is saved and nothing is charged."""
@@ -62,7 +63,9 @@ def ats_preview(
     content = (cv.content or content_from_resume(cv.json_resume)) if cv and (cv.content or cv.json_resume) else None
     if not content:
         raise errors.not_found("You have no CV yet.")
-    layout = ((cv.ats_layout_after or {}).get("layout")) or ((cv.ats_before or {}).get("layout"))
+    # The layout of the CV as it is now, found the same way the score shown on screen finds it (a stored one is only
+    # used when it belongs to the current content), so "now" here is that score and not a nearby number.
+    layout = ats_service.after_layout(db, cv, renderer)
     return ats_service.preview(content, [c.model_dump() for c in body.changes], layout)
 
 

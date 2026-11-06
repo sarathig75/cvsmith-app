@@ -29,7 +29,7 @@ export function GuidedCanvasPage() {
   const c = useCvDraft();
   const { draft, load, cv } = c;
   const ready = load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress';
-  const { score, started, failed, refresh } = useGuideScore(ready, c.flush);
+  const { score, started, failed, refresh } = useGuideScore(ready, c.flush, c.savedCount, c.cvVersion);
 
   const [view, setView] = useState<View>({ kind: 'menu' });
   const [done, setDone] = useState<GuideOption[]>([]);
@@ -38,6 +38,18 @@ export function GuidedCanvasPage() {
   const cache = useRef<SuggestionCache>(new Map());
 
   const options = guideOptions(score, draft).filter((o) => !done.some((d) => d.id === o.id));
+
+  // A new CV starts the guide again: nothing is "Done", no screen is open, and nothing written for the old CV is reused.
+  const lastVersion = useRef(c.cvVersion);
+  useEffect(() => {
+    if (lastVersion.current === c.cvVersion) return;
+    lastVersion.current = c.cvVersion;
+    setView({ kind: 'menu' });
+    setDone([]);
+    setNote('');
+    cache.current = new Map();
+    prefetched.current = null;
+  }, [c.cvVersion]);
 
   // The first option is written in the background, so its confirm screen is there when the user opens it (no charge).
   const prefetched = useRef<string | null>(null);

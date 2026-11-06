@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { useUploadStore } from '../../store/uploadStore';
 import { GuidedCanvasPage } from './GuidedCanvasPage';
 import { apiError, mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
@@ -47,9 +48,11 @@ function Where() {
   return <p data-testid="where">{l.pathname + l.search}</p>;
 }
 
-function open(handlers: { suggestions?: () => { status: number; data?: unknown }; scores?: AtsScore[] } = {}) {
+function open(handlers: { suggestions?: () => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV } = {}) {
   useAuthStore.getState().setAuth('t', sampleUser);
+  useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
   let asked = 0;
+  let current: CV = cv;
   const scores = handlers.scores ?? [score(60, failing)];
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
@@ -59,7 +62,11 @@ function open(handlers: { suggestions?: () => { status: number; data?: unknown }
       return { status: 200, data: { score_now: 60, score_after: 70, checks_now: [], checks_after: [] } };
     }
     if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: {} };
-    return { status: 200, data: cv };
+    if (req.method === 'post' && req.url === '/api/cv/upload' && handlers.afterUpload) {
+      current = handlers.afterUpload;
+      return { status: 201, data: current };
+    }
+    return { status: 200, data: current };
   });
   render(
     <MemoryRouter initialEntries={['/canvas/guided']}>
@@ -150,4 +157,28 @@ describe('guided Canvas', () => {
     await user.click(screen.getByRole('link', { name: /Add what is missing/ }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/canvas/advanced?go=skills');
   });
+
+  it('a new CV starts the guide again: nothing stays "Done", and the score is the new CV\'s', async () => {
+    const other: CV = {
+      ...cv, id: 'cv2', title: 'Another CV',
+      content: { ...draft, personal: { ...draft.personal, name: 'Someone Else' }, experience: [{ ...draft.experience[0], id: 'x1', description: '• Ran it' }] },
+    };
+    open({ scores: [score(60, failing), score(71, [failing[2]]), score(48, failing)], afterUpload: other });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Upload new CV' }));
+    const dialog = screen.getByRole('dialog', { name: 'Upload a new CV' });
+    await user.upload(within(dialog).getByTestId('replace-cv-input'), new File(['%PDF-1.4'], 'new.pdf', { type: 'application/pdf' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Upload and replace' }));
+
+    expect(await screen.findByText(/Where should we start\?/, {}, { timeout: 8000 })).toHaveTextContent('Your CV is at 48');
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    expect(screen.getByTestId('score-note')).toBeEmptyDOMElement(); // no "+N since you started" carried over
+    expect(screen.getByRole('button', { name: /Rewrite your job descriptions/ })).toBeInTheDocument();
+  }, 30000);
 });
