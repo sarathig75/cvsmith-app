@@ -1,12 +1,13 @@
-# ATS score framework (agreed 2026-10-28, changed 2026-10-31; framework id `ats-framework-v2`)
+# CV score framework (agreed 2026-10-28, changed 2026-10-31 and 2026-11-06; framework id `ats-framework-v3`)
 
-The ATS score measures how well the CV is written for applicant tracking systems. It is CVSmith's own
-checklist, not a real ATS's score, and it is never called "compliance". CV strength (completeness) is a
-separate score.
+The CV score measures how complete the CV is and how well it is written for applicant tracking systems. It is
+CVSmith's own checklist, not a real ATS's score, and it is never called "compliance". Since v3 it is the ONE score:
+completeness (what used to be "CV strength") is its first area (see "Changes", 2026-11-06, and
+`docs/GUIDED_CANVAS_PLAN.md`).
 
 Two modes on one 100-point scale:
-- **Mode A, CV only (dashboard):** 100 points, checks A1 to A12.
-- **Mode B, with a job spec (job alignment):** 60 points from checks A1 to A12 (scaled down), plus
+- **Mode A, CV only (dashboard):** checks A1 to A13 and C1 to C4 (v3: 125 points, shown on a 100 scale).
+- **Mode B, with a job spec (job alignment):** the CV checks at reduced points (v3: 75), plus
   40 points from job-match checks B1 to B7.
 
 Word lists (action verbs, passive phrases, aliases, title ladders, sector terms) are in `docs/ATS_RULES.md`.
@@ -70,6 +71,21 @@ Total: 60 + 40 = 100.
   Added A12 (job title and employer on every role) and a header/footer contact penalty in A4. To keep 100
   points: A1 14 to 12, A2 14 to 12, A6 11 to 10, A7 11 to 10, A12 6 (Mode B: A1 9 to 8, A2 8 to 7, A11 6 to 4,
   A12 4). The point split is Claude's proposal; change it here first if you want a different one.
+- **2026-11-06 (v3, the merged score; approved by the user, weights checked on real CVs first, see
+  `docs/API_CONTRACT.md`, "One score (framework v3)").** Added five checks; none of the existing points changed. The score
+  is always earned / applicable maximum * 100, so adding checks keeps the 100 scale.
+
+  | # | Check | Mode A | Mode B | Rule |
+  |---|---|---|---|---|
+  | C1 | Summary present | 6 | 4 | 6 if the CV has a professional summary, else 0 |
+  | C2 | At least 5 skills | 6 | 4 | 6 x (skills up to 5) / 5 |
+  | C3 | Education present | 5 | 3 | 5 if there is at least one education entry, else 0 |
+  | C4 | Headline present | 4 | 2 | 4 if the line under the name that says what you do is filled in, else 0 |
+  | A13 | Summary is concise | 4 | 2 | 4 if the summary has 100 words or fewer, else 0; left out when there is no summary (C1 covers it) |
+
+  Groups (areas): **Completeness** (C1 to C4), **Searchability** (A1 to A5, A11, A12), **Writing** (A6 to A10, A13),
+  then Hard skills and Job fit in Mode B. Contact name, email and phone are already counted in A3, so they are not counted
+  twice. Projects, certifications, languages and awards no longer count (they were part of CV strength; they stay optional).
 
 ## Build status
 Built 2026-10-29: the word lists (`backend/app/services/ats/lists.py`), Mode A and Mode B scoring
