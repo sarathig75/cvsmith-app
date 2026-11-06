@@ -3,6 +3,11 @@ import type { CvDraft } from '../types/cvDraft';
 const MARK = /^\s*[•\-*·▪–]\s*/;
 export const MIN_WORDS = 15;
 export const MAX_WORDS = 30;
+/** A professional summary has this many words at most (check A13, house-style rule 17). */
+export const MAX_SUMMARY_WORDS = 100;
+
+/** Words the way the checks count them: split on white space. */
+export const wordCount = (text: string | undefined): number => (text ?? '').split(/\s+/).filter(Boolean).length;
 
 /** The bullets of a description, as the ATS check reads them: marked lines, or every line if none is marked. */
 export function bulletsOf(text: string | undefined): string[] {

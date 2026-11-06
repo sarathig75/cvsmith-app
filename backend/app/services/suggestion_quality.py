@@ -10,12 +10,25 @@ from typing import Dict, List, Optional
 
 from app.services.ats import facts as facts_mod
 from app.services.ats import text as tx
+from app.services.ats.score import SUMMARY_MAX_WORDS
 from app.services.ats.facts import bullets_of
 
 FIELDS = ("experience", "projects")
 MIN_WORDS, MAX_WORDS = 15, 30
 VERB_LIMIT = 4  # A10: a verb may open at most this many bullets in the whole CV
 GOOD_SHARE = 0.8  # A9: full marks when this share of the bullets is 15 to 30 words
+
+
+SUMMARY_MIN_WORDS = 25  # a shortened summary that is shorter than this has lost too much
+
+
+def summary_words(text: str) -> int:
+    return tx.word_count(text or "")
+
+
+def shortening(original: str, field: str) -> bool:
+    """True for a summary that is over the limit: the rewrite has to be shorter, so it may leave details out."""
+    return field == "summary" and summary_words(original) > SUMMARY_MAX_WORDS
 
 
 def _share_in_range(bullets: List[str]) -> float:
@@ -67,6 +80,15 @@ def verb_note(elsewhere: Counter) -> str:
 
 def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> List[str]:
     """What is wrong with a rewrite for the ATS checks, as notes to give the writer. Empty when it is fine."""
+    if field == "summary":
+        n = summary_words(suggested)
+        if n > SUMMARY_MAX_WORDS:
+            return [f"The summary has {n} words. It must have {SUMMARY_MAX_WORDS} or fewer: leave out the least "
+                    f"important details, keep the strongest claims, names and numbers, and add nothing."]
+        if shortening(original, field) and n < SUMMARY_MIN_WORDS:
+            return [f"The summary has only {n} words. Keep the strongest claims, names and numbers: use up to "
+                    f"{SUMMARY_MAX_WORDS} words."]
+        return []
     if field not in FIELDS:
         return []
     old, new = bullets_of(original), bullets_of(suggested)
@@ -100,14 +122,25 @@ def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> L
 
 def worse(original: str, suggested: str, field: str) -> bool:
     """A rewrite that adds bullets or lowers the share of 15 to 30 word bullets is never offered (A9 and A7 suffer)."""
+    if field == "summary":
+        n = summary_words(suggested)
+        return n > SUMMARY_MAX_WORDS or (shortening(original, field) and n < SUMMARY_MIN_WORDS)
     if field not in FIELDS:
         return False
     old, new = bullets_of(original), bullets_of(suggested)
     return len(new) > allowed_bullets(old) or _share_in_range(new) < _share_in_range(old) - 1e-9
 
 
+def summary_note(text: str) -> str:
+    return ("<summary_length>\nThis summary has %d words. Shorten it to %d words or fewer: leave out the least "
+            "important details, keep the strongest claims, names and numbers, and add nothing.\n</summary_length>"
+            % (summary_words(text), SUMMARY_MAX_WORDS))
+
+
 def context_for(text: str, field: str, cv_content: Optional[dict]) -> Dict[str, str]:
     """Extra context for the writer: verb limits and bullets outside 15 to 30 words (jobs and projects only)."""
+    if field == "summary":
+        return {"length_note": summary_note(text)} if shortening(text, field) else {}
     if field not in FIELDS:
         return {}
     context = {}
