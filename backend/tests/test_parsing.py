@@ -335,6 +335,24 @@ def test_claude_parser_request_and_result():
         assert "cache_control" not in kw["system"][1]  # the part's own task is not cached
 
 
+def test_claude_parser_sets_the_thinking_effort(monkeypatch):
+    """Without it the model thinks as long as it likes: 12 s typical, 28 s once, for a CV that takes 8.5 s at medium."""
+    from app.config import get_settings
+    output = ParsedResume.model_validate({"basics": {}})
+    client, messages = fake_client(SimpleNamespace(stop_reason="end_turn", parsed_output=output, _request_id="r"))
+    collect(ClaudeCvParser(client=client, model="m").parse_text("x"))
+    assert {kw["output_config"]["effort"] for kw in messages.calls} == {"medium"}
+    monkeypatch.setenv("PARSE_EFFORT", "")
+    get_settings.cache_clear()
+    try:
+        client, messages = fake_client(SimpleNamespace(stop_reason="end_turn", parsed_output=output, _request_id="r"))
+        collect(ClaudeCvParser(client=client, model="m").parse_text("x"))
+        assert all("output_config" not in kw for kw in messages.calls)  # empty: the model's own default
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
 def test_claude_parser_sends_scanned_pdf_as_document():
     output = ParsedResume.model_validate({"basics": {}})
     client, messages = fake_client(SimpleNamespace(stop_reason="end_turn", parsed_output=output, _request_id="r"))

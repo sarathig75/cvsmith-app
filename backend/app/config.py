@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     CLAUDE_MODEL: str = "claude-sonnet-5-5"
     # How hard the model thinks reading a CV (low, medium, high; empty = the model default, slower).
-    PARSE_EFFORT: str = ""
+    PARSE_EFFORT: str = "medium"
     # Model that writes field suggestions (house style). Changeable without code changes.
     SUGGESTION_MODEL: str = "claude-sonnet-5-5"
     # How hard the model thinks before a suggestion (low, medium, high; empty = the model default, slower). Thinking
