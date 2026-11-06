@@ -1,6 +1,6 @@
 # Guided Canvas: build plan
 
-Status: DRAFT for review, 2026-11-06. Nothing is built yet. Decisions below were made by the user in the session of 2026-11-05/06.
+Status: plan approved on 2026-11-06 except D3 (section 11); nothing is built yet. Nothing is built yet. Decisions below were made by the user in the session of 2026-11-05/06.
 Mock (approved, version 2): https://claude.ai/artifact/8VYV3dPXXZWJqYREFoikvH
 Rule of this repo: change `docs/API_CONTRACT.md` first, then the code. Each stage below is its own pull request.
 
@@ -177,17 +177,24 @@ committed), the contract updated, the handoff updated, and CI green before merge
 | Largest page in the app is rewritten | Shared hook first (stage 3), guided screen behind a flag (stage 4), old form kept |
 | Users without credits see little | Score and options are visible; the payment prompt appears on the first AI step |
 
-## 11. Decisions I need before stage 1
+## 11. Decisions before stage 1
 
-| # | Question | My recommendation |
+Approved by the user on 2026-11-06 except D3. (There is no D4: it was folded into decision 5 of section 1.)
+
+| # | Question | Decision |
 |---|---|---|
-| D1 | Score weights (section 3.1) | Use the proposal, then check on 5 real CVs |
-| D2 | Do projects and certifications still count? | No, they stay optional options |
-| D3 | Flag or hard switch at stage 4 | A flag (`VITE_GUIDED_CANVAS`), default off until stage 6 |
-| D5 | Date-format fix becomes a normal credit fix | Yes (decision 5) |
-| D6 | "Up to +N" before choosing, exact on the confirm screen | Yes |
-| D7 | Write the top option in the background after parsing | Yes |
-| D8 | Event names (section 9) | Use them |
+| D1 | Score weights (section 3.1) | **Approved**: use the proposal, then check on 5 real CVs in stage 1 |
+| D2 | Do projects and certifications still count? | **Approved**: no, they stay optional options |
+| D3 | How the guided screen is reached while stages 4 and 5 are unfinished | **OPEN**: environment flag, a separate route, or a hard switch (see below) |
+| D5 | Date-format fix becomes a normal credit fix | **Approved** |
+| D6 | "Up to +N" before choosing, exact on the confirm screen | **Approved** |
+| D7 | Write the top option in the background after parsing | **Approved** |
+| D8 | Event names (section 9) | **Approved** |
+
+D3 options. (a) An environment flag (`VITE_GUIDED_CANVAS`): the guided screen is hidden until it is switched on; needs a restart
+to change. (b) A separate route (`/canvas/guided`) until stage 6: nothing to configure, the old `/canvas` stays the default,
+and stage 6 swaps them. (c) A hard switch: `/canvas` is the guided screen as soon as stage 4 merges; least code, but the app is
+half-built until stage 5 and 6. My recommendation after thinking about it again: (b).
 
 ## 12. Not in scope
 
