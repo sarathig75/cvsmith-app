@@ -18,6 +18,8 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   confirms; questions where we need facts; Fix a detail free; Advanced editor kept during the pilot), ONE merged score replaces CV strength and
   ATS score, every confirmed AI correction costs a credit, summary 100 words at most. Plan and stages: `docs/GUIDED_CANVAS_PLAN.md`;
   approved mock https://claude.ai/artifact/8VYV3dPXXZWJqYREFoikvH.
+  Stage 8 (after the guided Canvas): store the CV as ONE extended JSON Resume (always current, loaded on login, Export JSON strips
+  internal fields); until then `content` (Canvas shape) and `json_resume` (parser output) both exist.
 - **Look: dark navy, always on** (approved mock https://claude.ai/artifact/RWqyTLqT9GiUYWsffFBxKc; values in `frontend/tailwind.config.js`,
   table in `docs/CVSmith_UI_Design_System.md`). CV preview, PDF and the landing CV samples stay white. Score colours (option B):
   neutral ring, bars by level (green 80+, amber 50-79, orange under 50), never blue; each bar shows its percentage.
