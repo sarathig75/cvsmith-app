@@ -23,9 +23,9 @@ export function CreditsChip() {
     <Link
       to="/settings"
       title={detail}
-      aria-label={`Your credits: ${detail}`}
+      aria-label={`${n} credit${n === 1 ? '' : 's'}. ${detail}`}
       data-testid="credits-chip"
-      className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-medium text-slate-800 hover:border-brand"
+      className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium md:py-1 text-slate-800 hover:border-brand"
     >
       <span className="font-mono">{n}</span> <span>credit{n === 1 ? '' : 's'}</span>
       {/* The exports and alignments are on the wider screens; the hover text lists everything on any screen. */}

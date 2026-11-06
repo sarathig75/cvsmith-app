@@ -137,7 +137,7 @@ export function DashboardPage() {
                         <li key={i.label} className="text-sm text-slate-800">
                           <span aria-hidden="true">🔒 </span>
                           {i.label}
-                          <span className="block text-xs italic text-slate-600">Which bullets, and the fix: with a credit</span>
+                          <span className="block text-xs italic text-slate-600">The exact details and the fix: with a credit</span>
                         </li>
                       ))}
                     </ul>
@@ -179,7 +179,7 @@ export function DashboardPage() {
               <div className="text-sm text-slate-600">Download PDF and JSON</div>
               <p className="text-sm text-slate-800">Your CV as a PDF, or as JSON Resume data for other tools.</p>
               <div className="mt-auto flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')} aria-label="Download PDF (free)">
+                <Button size="sm" variant="secondary" loading={busy === 'pdf'} disabled={busy !== null} onClick={() => download('pdf')}>
                   Download PDF <span className={tagClass}>Free</span>
                 </Button>
                 <Button size="sm" variant="secondary" loading={busy === 'json'} disabled={busy !== null} onClick={() => download('json')}>
@@ -202,7 +202,7 @@ export function DashboardPage() {
               <div className="mt-auto">
                 <Link
                   to="/align"
-                  className="inline-flex min-h-[32px] items-center rounded-sm bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-dark"
+                  className="inline-flex min-h-[44px] items-center rounded-sm bg-brand px-3 py-1 text-xs md:min-h-[32px] font-semibold text-white hover:bg-brand-dark"
                 >
                   Align to a job
                 </Link>

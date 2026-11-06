@@ -68,6 +68,21 @@ export function GuidedCanvasPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [note, setNote] = useState('');
   const cache = useRef<SuggestionCache>(new Map());
+  // When the screen inside the guide changes (an option opens, a step ends), a screen reader would hear nothing: move the
+  // focus to the new heading. Not on the first render, so opening the page does not steal the focus.
+  const guideRef = useRef<HTMLElement>(null);
+  const seen = useRef<string | null>(null);
+  const stepKey = view.kind === 'menu' ? 'menu' : `${view.kind}:${'option' in view ? view.option.id : ''}:${'index' in view ? view.index : 0}:${'typed' in view && view.typed ? 'w' : 'q'}`;
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== stepKey) {
+      const h = guideRef.current?.querySelector<HTMLElement>('h2');
+      if (h) {
+        h.tabIndex = -1;
+        h.focus({ preventScroll: false });
+      }
+    }
+    seen.current = stepKey;
+  }, [stepKey]);
 
   const options = guideOptions(score, draft).filter((o) => !done.some((d) => d.id === o.id));
 
@@ -166,9 +181,10 @@ export function GuidedCanvasPage() {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="flex flex-col gap-6 lg:col-span-2">
-          <section className="card" aria-label="What to improve" aria-live="polite">
+      {/* On a phone the score comes first, then the guide, then the preview (the mock); on a wide screen the guide is the left column. */}
+      <div className="grid gap-6 lg:grid-cols-5 lg:grid-rows-[auto_1fr]">
+        <div className="order-2 flex flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <section ref={guideRef} className="card [&_h2:focus]:outline-none" aria-label="What to improve">
             <CvStatus onLoaded={c.onCvLoaded} onError={c.onCvError} onUpload={() => setUploadOpen(true)} />
             {c.uploadStatus === 'confirm' && c.pendingFile && (
               <div role="alertdialog" aria-labelledby="g-replace" className="mb-4 rounded-sm border border-warning-text/30 bg-warning-bg p-4 text-sm">
@@ -264,8 +280,10 @@ export function GuidedCanvasPage() {
             )}
           </section>
         </div>
-        <div className="flex flex-col gap-6 lg:col-span-3">
+        <div className="order-1 lg:col-span-3 lg:col-start-3 lg:row-start-1">
           <ScorePanel score={score} started={started} />
+        </div>
+        <div className="order-3 lg:col-span-3 lg:col-start-3 lg:row-start-2">
           <PreviewPanel draft={draft} />
         </div>
       </div>
@@ -336,10 +354,11 @@ function Menu({
         })}
       </ul>
       {credits && <p className="mt-3 text-xs text-slate-500">{credits}</p>}
-      <p className="mt-4 text-xs text-slate-500">
-        Something wrong in your CV?{' '}
-        <button type="button" onClick={onDetail} className="underline">Fix a detail</button> (free), or{' '}
-        <Link to="/canvas/advanced" className="underline" onClick={() => recordGuideEvent('advanced_editor_opened', 'menu')}>use the Advanced editor</Link>.
+      <p className="mt-4 flex flex-wrap items-center gap-x-1 text-xs text-slate-500">
+        Something wrong in your CV?
+        <button type="button" onClick={onDetail} className="inline-flex min-h-[44px] items-center underline">Fix a detail</button>
+        (free), or
+        <Link to="/canvas/advanced" className="inline-flex min-h-[44px] items-center underline" onClick={() => recordGuideEvent('advanced_editor_opened', 'menu')}>use the Advanced editor</Link>.
       </p>
     </div>
   );

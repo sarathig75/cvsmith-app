@@ -144,6 +144,16 @@ describe('guided Canvas', () => {
     expect(screen.queryByRole('button', { name: /Rewrite your job descriptions/ })).not.toBeInTheDocument();
   }, 30000);
 
+  it('moves the focus to the new heading when the guide goes to another screen, but not when the page opens', async () => {
+    open();
+    const user = userEvent.setup();
+    await waitMenu();
+    expect(document.activeElement?.tagName).not.toBe('H2'); // the page load does not take the focus
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rewrite' }));
+  }, 20000);
+
   it('Skip declines it, changes nothing and goes back to the options', async () => {
     const calls = open();
     const user = userEvent.setup();

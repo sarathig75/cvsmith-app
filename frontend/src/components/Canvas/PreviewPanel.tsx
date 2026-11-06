@@ -43,7 +43,7 @@ export function PreviewPanel({ draft, focusTarget = null }: { draft: CvDraft; fo
         <button
           type="button"
           onClick={() => setFullView(true)}
-          className="inline-flex min-h-[36px] items-center rounded-sm border border-slate-200 bg-white px-3 text-sm font-medium text-brand hover:bg-brand-light"
+          className="inline-flex min-h-[44px] items-center rounded-sm border border-slate-200 bg-white px-3 text-sm font-medium text-brand hover:bg-brand-light"
         >
           View full CV
         </button>

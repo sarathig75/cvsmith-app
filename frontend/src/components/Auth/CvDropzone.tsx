@@ -46,8 +46,7 @@ export function CvDropzone() {
       <div
         role="button"
         tabIndex={0}
-        aria-labelledby={labelId}
-        aria-describedby={error ? errId : undefined}
+        aria-describedby={error ? `${labelId} ${errId}` : labelId}
         onClick={() => inputRef.current?.click()}
         onKeyDown={onKey}
         onDragOver={(e) => {

@@ -4,7 +4,7 @@ import type { usePageZoom } from './usePageZoom';
 type Zoom = ReturnType<typeof usePageZoom>;
 
 const btn =
-  'inline-flex h-8 min-w-[32px] items-center justify-center rounded-sm border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex h-11 min-w-[44px] md:h-8 md:min-w-[32px] items-center justify-center rounded-sm border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40';
 
 /** − Fit + for a page preview, with the current size as a percentage. */
 export function ZoomControls({ z, label }: { z: Zoom; label: string }) {
