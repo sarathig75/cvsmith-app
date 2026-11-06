@@ -13,6 +13,25 @@ const cv: CV = {
   content: emptyDraft('a@b.co'), applied_parts: [], content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
 };
 
+describe('guided route', () => {
+  it('/canvas/guided shows the guided screen, not the form', async () => {
+    useAuthStore.getState().setAuth('t', sampleUser);
+    mockHttp((req) => {
+      if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
+      if (req.url === '/api/auth/refresh') return { status: 200, data: { access_token: 't', token_type: 'bearer', user: sampleUser } };
+      if (req.url === '/api/ats') return { status: 200, data: { before: null, after: null } };
+      return { status: 200, data: cv };
+    });
+    render(
+      <MemoryRouter initialEntries={['/canvas/guided']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByRole('region', { name: 'What to improve' })).toBeInTheDocument(), { timeout: 4000 });
+    expect(screen.queryByLabelText('Professional Summary')).not.toBeInTheDocument();
+  });
+});
+
 describe('routes', () => {
   it.each(['/canvas', '/canvas/advanced'])('%s shows the form Canvas', async (path) => {
     useAuthStore.getState().setAuth('t', sampleUser);

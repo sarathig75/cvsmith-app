@@ -7,6 +7,7 @@ import { AlignResultPage } from './components/Align/AlignResultPage';
 import { AlignStartPage } from './components/Align/AlignStartPage';
 import { CanvasPage } from './components/Canvas/CanvasPage';
 import { DashboardPage } from './components/Dashboard/DashboardPage';
+import { GuidedCanvasPage } from './components/Guided/GuidedCanvasPage';
 import { NextPage } from './components/Dashboard/NextPage';
 import { ProtectedRoute, PublicOnlyRoute } from './components/Common/ProtectedRoute';
 import { SettingsPage } from './components/Settings/SettingsPage';
@@ -29,6 +30,8 @@ export default function App() {
         <Route path="/canvas" element={<CanvasPage />} />
         {/* The form Canvas stays reachable here when /canvas becomes the guided screen (docs/GUIDED_CANVAS_PLAN.md, stage 6). */}
         <Route path="/canvas/advanced" element={<CanvasPage />} />
+        {/* The guided Canvas, reached here until stage 6 makes it /canvas (docs/GUIDED_CANVAS_PLAN.md). */}
+        <Route path="/canvas/guided" element={<GuidedCanvasPage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>

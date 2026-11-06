@@ -663,6 +663,12 @@ from 65 to 58 (the new bullets had no numbers, so "Achievements have numbers" lo
   summary became 79 words keeping its numbers and certifications and dropping "passionate" and "looking for"; an 89-word summary
   became 80; an empty summary was written at 76 words from the CV's facts; each took 2 to 3 s. The Canvas shows "N of 100
   words" under the summary (it warns, never blocks).
+- **A rewrite never lowers the score** (found by testing 2026-11-06: "Score if you apply: 83 to 82" and the rewrite was offered; it had
+  dropped numbers from bullets). After the other checks, `write_checked` puts the rewrite into a copy of the saved CV
+  (`ats/facts.apply_texts`) and compares the points of every check with and without it (no layout, the same for both). If the total
+  goes down, the rewrite is asked for once more with the checks that got worse named (`LOWERED_NOTE`); if it still lowers the
+  score it is not offered (text unchanged, nothing charged). Not applied when the CV is not saved or the entry is unknown. Real
+  API on two CVs (8 jobs): no rewrite lowered the points; two came back unchanged.
 - On the first CV: 65 to 77, all four writing checks passing, twice with the real API.
 
 ## Suggestion guard: lost details (added 2026-11-05)
@@ -714,3 +720,39 @@ entries sometimes differs by one on an ambiguous "Earlier Career" block at every
 `claude-haiku-5-5` was slower (11.6 s) and did not keep the candidate's wording (2 of 17 bullets identical), so it is not used.
 Not part of the wait: the layout facts and the before score are worked out after the CV is shown. Text extraction from the PDF
 takes about 1.2 s. Per-part times are in the worker log (`docker compose logs celery`: "part ... saved after N s").
+
+
+## Guided Canvas (stage 4 of `docs/GUIDED_CANVAS_PLAN.md`, built 2026-11-06)
+
+Screen at `/canvas/guided` (no link to it yet; the form Canvas stays at `/canvas` and `/canvas/advanced` until stage 6). No new
+endpoint: it uses `GET /api/cv` (via the shared `useCvDraft`), `GET /api/ats`, `POST /api/suggestions`, `PATCH
+/api/suggestions/:id`, `POST /api/ats/preview` and `PATCH /api/cv` (autosave).
+
+- **Options** (`guideOptions.ts`), biggest first, from the CV and, when the score has details, from its failing checks:
+  Rewrite your job descriptions (A6, A8, A9, A10), Shorten your summary (A13) or Write your professional summary (C1),
+  Write your headline (C4), and "Add what is missing" (C2, C3, A5, A7, A12, ...; stage 5 turns this into questions, for now it
+  opens the Advanced editor at the first section). Each shows "up to +N", the most its checks could add; the exact figure
+  appears on the confirm screen ("Score if you apply: A to B", from the preview endpoint).
+- **Confirm screen**: the text now and as proposed (bullets with word counts), what it would give, Apply (1 credit) or Skip. Apply
+  takes the credit (`PATCH /api/suggestions/:id` accepted; `PAYMENT_REQUIRED` shows the payment prompt), puts the text in the
+  CV, saves, works the score out again and goes to the next text or back to the options, where the option shows Done. Skip
+  declines it. A text that is already fine is skipped without a screen and is not charged. A proposal that mentions a name
+  not in the CV says so (as the 💡 dialog does) and can be skipped or applied.
+- The first option (job descriptions) is written in the background when the options appear, for users with credits, so its first
+  confirm screen is ready; nothing is charged for writing it.
+- **Score panel**: the one score as a ring with a bar per area, and "+N since you started"; the CV preview updates as
+  corrections are applied.
+- Not in this stage: "Needs you" questions and Fix a detail (stage 5), the date-format correction, a Dashboard link.
+
+Fixes after the first test of the guided screen (2026-11-06): (1) the ring said 77 and "Score if you apply" started from 80. Two causes: the
+ring was only worked out when the page opened, so it did not follow the CV once it had been autosaved (it is now worked out again
+about 1.5 s after each finished save); and `POST /api/ats/preview` took its layout facts from a stored copy that could belong to older
+content, where the score shown re-read them for the current content (the preview now finds the layout the same way,
+`ats_service.after_layout`, so its "now" is the score shown). (2) "Done" and the "+N since you started" note stayed after a new CV was
+uploaded: the guide, its score and its written-ahead suggestions now start again when the CV is replaced.
+
+Second fix after testing (2026-11-06): with another CV the first load showed "+39 since you started". Before a CV has been saved,
+`GET /api/ats` scores the parse with the layout of the UPLOADED FILE; once it is saved it scores the CV rendered in our template, the
+one that is downloaded. On a file with a messy layout those differ a lot (on two clean test CVs by 5 to 6 points; the user's CV,
+not available here, by 39). The guided Canvas now saves first and then scores, so its first number, "started" and every later
+one are of the saved CV. (The Dashboard still scores an unsaved parse with the file's layout until the first save.)

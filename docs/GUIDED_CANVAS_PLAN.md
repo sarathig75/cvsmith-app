@@ -136,7 +136,7 @@ written when chosen.
 | 1 | **Merged score** (framework v3; BUILT 2026-11-06, see `docs/API_CONTRACT.md`): completeness checks, `completeness` group, `before` recomputed, tests, v2 against v3 on 5 real CVs | M | Everything else shows this number |
 | 2 | **Summary limit** (BUILT 2026-11-06) (A13, writer rule, quality guard, house-style rule, "Shorten your summary" works in today's Canvas) | S | Valuable alone, no UI change |
 | 3 | **Refactor the Canvas** (BUILT 2026-11-06: `useCvDraft`, `/canvas/advanced`) into a shared draft hook; add `/canvas/advanced`; no visible change | M | Lets the guided screen reuse draft, autosave, download |
-| 4 | **Guided shell** at `/canvas/guided`: options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
+| 4 | **Guided shell** at `/canvas/guided` (BUILT 2026-11-06): options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
 | 5 | **Needs you and Fix a detail**: question sets, from-answers endpoint and guard, detail list, events | L | The only new AI function |
 | 6 | **Journey and Dashboard**: guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |

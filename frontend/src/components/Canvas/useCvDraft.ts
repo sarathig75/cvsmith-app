@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useUploadStore } from '../../store/uploadStore';
@@ -55,15 +56,18 @@ export function useCvDraft() {
     pendingEdits.current.set(key, { id: suggestionId, text, field: request.field, entryId: request.entry_id ?? undefined });
     setFieldText(request, text);
   };
-  // Puts the text of one field (the one a suggestion is for) into the canvas.
+  // Puts the text of one field (the one a suggestion is for) into the canvas. The change is rendered at once (flushSync), so a
+  // save asked for straight afterwards (the guided Canvas saves, then scores) sees the new text and not the old draft.
   const setFieldText = (request: SuggestionRequest, text: string) =>
-    setDraft((d) => {
-      if (request.field === 'summary') return { ...d, summary: text };
-      if (request.field === 'headline') return { ...d, personal: { ...d.personal, headline: text } };
-      const list = request.field === 'experience' ? d.experience : d.projects;
-      const next = list.map((e) => (e.id === request.entry_id ? { ...e, description: text } : e));
-      return request.field === 'experience' ? { ...d, experience: next } : { ...d, projects: next };
-    });
+    flushSync(() =>
+      setDraft((d) => {
+        if (request.field === 'summary') return { ...d, summary: text };
+        if (request.field === 'headline') return { ...d, personal: { ...d.personal, headline: text } };
+        const list = request.field === 'experience' ? d.experience : d.projects;
+        const next = list.map((e) => (e.id === request.entry_id ? { ...e, description: text } : e));
+        return request.field === 'experience' ? { ...d, experience: next } : { ...d, projects: next };
+      }),
+    );
   // "Undo all" after "Improve all": the earlier text goes back, and is not counted as the user editing it.
   const restoreSuggestion = (request: SuggestionRequest, oldText: string) => {
     userEdited.current = true;
