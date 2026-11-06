@@ -19,14 +19,18 @@ const baseCv: CV = {
   parsing_status: 'pending',
   parsing_error: null,
   parsing_parts: { basics: 'pending', experience: 'pending', extras: 'pending' },
-  json_resume: {},
   content: null,
-  applied_parts: [],
   content_updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
 };
 const allComplete = { basics: 'complete', experience: 'complete', extras: 'complete' } as const;
-const parsed = { basics: { name: 'Jane From CV', email: 'jobs@jane.dev', phone: '+44 1234', summary: 'Parsed summary.' } };
+/** What the server sends as `content` while parsing: the parsed parts as a Canvas draft (docs/API_CONTRACT.md, "One stored CV"). */
+const draftWith = (personal: Partial<ReturnType<typeof emptyDraft>['personal']>, summary = '') => ({
+  ...emptyDraft(),
+  personal: { ...emptyDraft().personal, ...personal },
+  summary,
+});
+const parsed = draftWith({ name: 'Jane From CV', email: 'jobs@jane.dev', phone: '+44 1234' }, 'Parsed summary.');
 
 function renderCanvas() {
   render(
@@ -57,7 +61,7 @@ describe('CanvasPage with background CV parsing', () => {
     // The canvas is usable straight away: the user types their own name.
     await user.type(screen.getByLabelText('Full Name'), 'Jane Typed');
 
-    cv = { ...baseCv, parsing_status: 'complete', parsing_parts: allComplete, json_resume: parsed };
+    cv = { ...baseCv, parsing_status: 'complete', parsing_parts: allComplete, content: parsed };
     await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
 
     expect(await screen.findByText(/We filled in details from your CV/)).toBeInTheDocument();
@@ -84,7 +88,7 @@ describe('CanvasPage with background CV parsing', () => {
     cv = {
       ...cv,
       parsing_parts: { basics: 'complete', experience: 'pending', extras: 'pending' },
-      json_resume: { basics: { name: 'Jane From CV' } },
+      content: draftWith({ name: 'Jane From CV' }),
     };
     await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
     expect(await screen.findByDisplayValue('Jane From CV')).toBeInTheDocument();
@@ -103,7 +107,7 @@ describe('CanvasPage with background CV parsing', () => {
       ...cv,
       parsing_status: 'complete',
       parsing_parts: { basics: 'complete', experience: 'complete', extras: 'failed' },
-      json_resume: { basics: { name: 'Jane From CV', summary: 'Parsed summary.' } },
+      content: draftWith({ name: 'Jane From CV' }, 'Parsed summary.'),
     };
     await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
     expect(await screen.findByDisplayValue('Parsed summary.')).toBeInTheDocument();
@@ -121,7 +125,7 @@ describe('CanvasPage with background CV parsing', () => {
     cv = {
       ...cv,
       parsing_parts: { contact: 'complete', basics: 'pending', experience: 'pending', extras: 'pending' },
-      json_resume: { basics: { email: 'jobs@jane.dev', phone: '+44 1234' } },
+      content: draftWith({ email: 'jobs@jane.dev', phone: '+44 1234' }),
     };
     await act(() => vi.advanceTimersByTimeAsync(FAST_POLL_MS));
     expect(await screen.findByDisplayValue('+44 1234')).toBeInTheDocument();
@@ -131,7 +135,7 @@ describe('CanvasPage with background CV parsing', () => {
     cv = {
       ...cv,
       parsing_parts: { contact: 'complete', basics: 'complete', experience: 'pending', extras: 'pending' },
-      json_resume: { basics: { name: 'Jane From CV', email: 'other@jane.dev', phone: '+44 1234' } },
+      content: draftWith({ name: 'Jane From CV', email: 'other@jane.dev', phone: '+44 1234' }),
     };
     await act(() => vi.advanceTimersByTimeAsync(FAST_POLL_MS));
     expect(await screen.findByDisplayValue('Jane From CV')).toBeInTheDocument();
@@ -171,23 +175,20 @@ describe('CanvasPage saving', () => {
   const saves = (calls: { method: string; data: unknown }[]) =>
     calls.filter((c) => c.method === 'patch').map((c) => c.data as { content: { personal: { name: string } }; applied_parts: string[]; edited: boolean });
 
-  it('restores the saved canvas and does not re-apply parts it already merged', async () => {
+  it('restores the saved canvas: the parts that had finished are already in it, so nothing is merged again', async () => {
     const content = { ...emptyDraft(), personal: { ...emptyDraft().personal, name: 'Saved Name' } };
     const cv: CV = {
       ...baseCv,
       parsing_status: 'complete',
       parsing_parts: allComplete,
-      json_resume: { basics: { name: 'Parsed Name', phone: '+44 1' } },
       content,
-      applied_parts: ['basics'],
     };
     const calls = mockHttp(() => ({ status: 200, data: cv }));
     renderCanvas();
     expect(await screen.findByDisplayValue('Saved Name')).toBeInTheDocument();
-    expect(screen.getByLabelText('Phone')).toHaveValue(''); // basics was already applied: the user's version stands
+    expect(screen.getByLabelText('Phone')).toHaveValue(''); // the user's version stands
     await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS * 2));
-    // the other parts were merged (no data for them here); that is saved, but it is not a user edit
-    expect(saves(calls).map((b) => [b.applied_parts, b.edited])).toEqual([[['basics', 'experience', 'extras'], false]]);
+    expect(saves(calls)).toEqual([]); // nothing was merged or edited: nothing to save
   });
 
   it('saves about two seconds after the user stops typing and says so', async () => {

@@ -206,6 +206,8 @@ CV     = { id: string, title: string, privacy: "private"|"public",
            created_at: string }
 ParsePart  = "basics" | "experience" | "extras"
 CVSave     = { content: object,            // the canvas draft as the frontend keeps it
+               applied_parts?: ParsePart[], // the parsed parts the browser has taken so far (a save does not wipe the
+                                           // sections of parts it has not seen yet); not stored
                edited?: boolean }          // true if the change includes a user edit (not only parsed data)
 PartStatus = "pending" | "complete" | "failed"
 SuggestionField = "summary" | "experience" | "projects" | "headline"
@@ -243,7 +245,7 @@ SuggestionRequest = { field: SuggestionField, entry_id?: string, text: string,  
 | GET | /api/billing/balance | yes | - | 200 `Balance` (replaces `GET /api/suggestions/quota`) |
 | POST | /api/suggestions | yes | `SuggestionRequest` | 201 `Suggestion`. 402 `PAYMENT_REQUIRED` when the free suggestion and the credits are used up (checked before any AI call; nothing is charged by this call, a suggestion for the same undecided text is returned as it is). 422 `VALIDATION_ERROR` for empty text (except `headline` and `summary`, which may be empty: a headline is then written from the CV's current roles and summary, 422 if the saved CV has neither; a summary is written from the CV's roles, education, skills and job/project descriptions, 422 if the saved CV has none of these. A non-empty summary is only reworded: its content is kept, as it may be a positioning statement for the next role) or text over 5,000 characters. 503 `SUGGESTION_FAILED` if the AI call fails (not counted) |
 | PATCH | /api/suggestions/{id} | yes | `{status: "accepted" \| "declined"}` | 200 `Suggestion`; 404 `NOT_FOUND` if it is not the user's |
-| PATCH | /api/cv | yes | `CVSave` | 200 `CV`. Creates the CV (parsing_status "not_uploaded") if the user has none. While parsing runs, a section whose part has not finished is not replaced by an empty value from the client (a non-empty value typed meanwhile is kept). 422 `VALIDATION_ERROR` if `content` is not an object or is larger than 256 KB as JSON |
+| PATCH | /api/cv | yes | `CVSave` | 200 `CV`. Creates the CV (parsing_status "not_uploaded") if the user has none. A section whose parse part is still pending, or has finished but is not in `applied_parts`, is not replaced by an empty value from the client (a non-empty value typed meanwhile is kept); every other section is replaced by the client's. 422 `VALIDATION_ERROR` if `content` is not an object, is larger than 256 KB as JSON, or `applied_parts` has unknown values |
 | PATCH | /api/cv/privacy | yes | `{privacy: "private" \| "public"}` | 200 `CV`. Creates the CV (like PATCH /api/cv) if the user has none. 422 `VALIDATION_ERROR` for other values |
 | DELETE | /api/cv | yes | - | 204. Deletes the CV (canvas, parsed data, uploaded file); the account stays and suggestions keep counting toward the month. 404 `NOT_FOUND` if there is no CV |
 | GET | /api/cv/download | yes | - | 200 `application/pdf` of the saved `content` in the Classic template, `Content-Disposition: attachment` ("<Name> CV.pdf"). All plans. 404 `NOT_FOUND` if nothing is saved yet. 503 `PDF_FAILED` if the PDF cannot be made |
@@ -318,7 +320,7 @@ Dashboard = { state: "no_cv" | "parsing" | "ready" | "needs_details",
 | Method | Path | Auth | Body | Response |
 |---|---|---|---|---|
 | GET | /api/dashboard | yes | - | 200 `Dashboard`. `state` is "no_cv" when the user has no CV (404 is not used here); "parsing" while there is no saved canvas and `parsing_status` is pending or in_progress; "needs_details" when there is no saved canvas and parsing failed; "ready" otherwise. `cv_strength` and `ats` are null unless "ready". `ats` is also null if scoring failed (logged), never a made-up number |
-| GET | /api/ats | yes | - | 200 `{ before: AtsScore \| null, after: AtsScore \| null }` for the Canvas. `before`: the uploaded file, scored when parsing finished (null if there was no upload, or it was uploaded before this existed). `after`: the saved CV (before the first save: the parsed upload). No CV: both null |
+| GET | /api/ats | yes | - | 200 `{ after: AtsScore \| null }`: the working CV as the Classic PDF (the parsed CV until the user edits it). No CV: `after` is null. The "before" number of a session is kept by the browser (stage 8) |
 | POST | /api/next/viewed | yes | - | 204. Funnel step `next_viewed` (step only), sent when the "what next" page opens |
 
 Rules:
@@ -797,7 +799,9 @@ summary text, grouped as in the mock.
 ## One stored CV (stage 8)
 
 - **Storage:** `cvs.resume` (JSON) is the only stored copy of the CV: extended JSON Resume, with the CVSmith extras under
-  the key `x-cvsmith` (`version`: 1 at the top level; per entry `id`, `current`, `yearOnly`; `customSections`, `others`).
+  the key `x-cvsmith` (`version`: 1 at the top level; per entry `id`, `current`, `yearOnly` and any other draft key; at the top `customSections`,
+  `othersOrder`, `extra`). A description the user typed that splitting into `summary` + `highlights` would change (other bullet
+  marks, blank lines) is also kept as typed under the entry's `x-cvsmith.description`.
   `content`, `json_resume`, `applied_parts` and `ats_before` are removed. Migration 0013 deletes every saved CV: the app is in
   test and nothing is converted (decided 2026-11-06; **not to be repeated once real users exist**).
 - **Conversion in one place** (`app/services/resume.py`): parser fragment to working CV, working CV to the Canvas draft
@@ -809,3 +813,5 @@ summary text, grouped as in the mock.
 - **Scores:** `GET /api/ats` returns `{ after: AtsScore | null }` only (`before` is removed). The "before" number is the
   score when the browser session began, kept in the browser per CV; the guided screen shows "+N since you started".
   The unmatched terms are still recorded once per upload, when parsing finishes.
+- **Applied parts:** the browser sends `applied_parts` (the parsed parts it has taken) with each save, and takes every
+  part that is `complete` on load, because `content` already holds it. Not stored.

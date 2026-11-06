@@ -21,15 +21,11 @@ export type CV = {
   /** "not_uploaded": the CV was created by saving the canvas, without a file. */
   parsing_status: 'not_uploaded' | 'pending' | 'in_progress' | 'complete' | 'failed';
   parsing_error: string | null;
-  /** Parsing runs in three parts; each part's data appears in json_resume as soon as it is "complete". */
+  /** Parsing runs in three parts; each part's data appears in `content` as soon as it is "complete". */
   /** `contact` is absent on CVs parsed before it existed. */
   parsing_parts: Record<Exclude<ParsePart, 'contact'>, PartStatus> & { contact?: PartStatus };
-  /** Parser output only. */
-  json_resume: JsonResume;
-  /** The user's canvas as last saved (PATCH /api/cv); null until the first save. */
+  /** The working CV as the Canvas draft (a view of the one stored resume): parsed parts as they finish, then the user's saves. */
   content: Record<string, unknown> | null;
-  /** Parsed parts already merged into `content`. */
-  applied_parts: ParsePart[];
   content_updated_at: string | null;
   created_at: string;
 };
@@ -39,47 +35,6 @@ export type CVSave = { content: Record<string, unknown>; applied_parts: ParsePar
 /** "contact": email, phone and LinkedIn found by pattern (instant, no AI); the others are AI parts. */
 export type ParsePart = 'contact' | 'basics' | 'experience' | 'extras';
 export type PartStatus = 'pending' | 'complete' | 'failed';
-
-/** The JSON Resume subset the backend fills when parsing completes ({} before that). Every field is optional. */
-export type JsonResume = {
-  basics?: {
-    name?: string;
-    label?: string;
-    email?: string;
-    phone?: string;
-    url?: string;
-    summary?: string;
-    location?: { city?: string; region?: string; countryCode?: string };
-    profiles?: { network?: string; url?: string; username?: string }[];
-  };
-  work?: {
-    name?: string;
-    position?: string;
-    location?: string;
-    startDate?: string;
-    endDate?: string;
-    current?: boolean; // CVSmith extension: true only when the CV says the role is ongoing
-    summary?: string;
-    highlights?: string[];
-  }[];
-  education?: { institution?: string; area?: string; studyType?: string; startDate?: string; endDate?: string; score?: string }[];
-  skills?: { name?: string; keywords?: string[] }[];
-  certificates?: { name?: string; issuer?: string; date?: string; url?: string }[];
-  languages?: { language?: string; fluency?: string }[];
-  awards?: { title?: string; awarder?: string; date?: string; summary?: string }[];
-  volunteer?: {
-    organization?: string;
-    position?: string;
-    startDate?: string;
-    endDate?: string;
-    summary?: string;
-    highlights?: string[];
-  }[];
-  projects?: { name?: string; description?: string; startDate?: string; endDate?: string; url?: string; highlights?: string[] }[];
-  interests?: { name?: string; keywords?: string[] }[];
-  /** Extension: sections of the CV's own that describe the career as a whole (heading and text as written). */
-  customSections?: { title?: string; text?: string }[];
-};
 
 /** CV fields that can get an AI suggestion (💡 Improve). */
 export type SuggestionField = 'summary' | 'experience' | 'projects' | 'headline';
@@ -148,7 +103,7 @@ export type AtsScore = {
   teaser?: AtsTeaser | null;
 };
 /** before: the uploaded file; after: the saved CV as the Classic PDF. Either can be null. */
-export type AtsPair = { before: AtsScore | null; after: AtsScore | null };
+export type AtsPair = { after: AtsScore | null };
 
 export type Dashboard = {
   state: 'no_cv' | 'parsing' | 'ready' | 'needs_details';

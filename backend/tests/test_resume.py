@@ -162,3 +162,25 @@ def test_the_export_is_plain_json_resume():
     assert out["skills"] == [{"name": "Excel"}, {"name": "SQL"}, {"name": "Stakeholder management"}]
     assert out["meta"]["cvsmith"]["privacy"] == "public" and out["meta"]["cvsmith"]["customSections"][0]["description"]
     assert out["$schema"].endswith("schema.json") and "projects" in out and "volunteer" in out
+
+
+def test_year_only_dates_and_ongoing_roles_are_read_as_the_browser_used_to():
+    d = rs.fragment_to_canvas({
+        "work": [{"name": "A", "position": "P", "startDate": "2018", "endDate": "2020"},
+                 {"name": "B", "position": "Q", "startDate": "2020-05", "current": True, "endDate": "2021"}],
+        "education": [{"institution": "U", "startDate": "2010", "endDate": "2014-06"}],
+        "awards": [{"title": "Prize", "date": "2019"}],
+    })
+    assert d["experience"][0]["yearOnly"] == "true"                                  # only years given
+    assert d["experience"][1]["current"] == "true" and d["experience"][1]["end"] == ""   # ongoing: no end date kept
+    assert d["experience"][1]["yearOnly"] == ""
+    assert d["education"][0]["yearOnly"] == ""                                       # one date has a month
+    assert d["others"][0]["kind"] == "award" and d["others"][0]["yearOnly"] == "true"
+
+
+def test_dates_that_cannot_be_understood_are_dropped_and_an_empty_fragment_is_an_empty_draft():
+    d = rs.fragment_to_canvas({"work": [{"name": "A", "position": "P", "startDate": "Spring", "endDate": "2020-13"}]})
+    assert d["experience"][0]["start"] == "" and d["experience"][0]["end"] == "2020"
+    empty = rs.fragment_to_canvas({})
+    rest = {k: v for k, v in empty.items() if k != "personal"}
+    assert rest == {k: v for k, v in rs.empty_canvas().items() if k != "personal"}

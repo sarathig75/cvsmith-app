@@ -141,7 +141,7 @@ written when chosen.
 | 6 | **Journey and Dashboard** (BUILT 2026-11-06: `/canvas` is guided, Dashboard has one score card, `cv_strength` and the old panels removed, teaser shows issue names): guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |
 
-| 8 | **Store the CV as one extended JSON Resume** (decided 2026-11-06, after the guided Canvas): see section 6a | L | A wide change to the data format; the guided screens must not change with it |
+| 8 | **Store the CV as one extended JSON Resume** (BUILT 2026-11-06; design and deviations in section 6a): see section 6a | L | A wide change to the data format; the guided screens must not change with it |
 
 Sizes are relative (S under a day of work, M a few days, L about a week); they are my estimate, not measured.
 
@@ -288,3 +288,14 @@ screen and the old form stays only at `/canvas/advanced`.
 
 Chat agent, job search, auto-apply, templates, the mobile app, cover letters, payments (Razorpay is still its own track), the
 Dashboard redesign (revisited after stage 6).
+
+#### What was built for stage 8 (differences from the design above)
+
+- The API keeps the **Canvas draft** as `content` (a view of the stored resume, converted on the server), so the screens, the
+  autosave and the tests did not change, and there is **one conversion, in Python** (`app/services/resume.py`). The browser
+  adapter proposed above was not needed; `resumeToDraft.ts` was deleted and only the "fill what is empty" merge stayed (`mergeParsed.ts`).
+- Not editing what the user changed is done by `applied_parts` (sent with each save, not stored) instead of an `x-cvsmith.edited` list:
+  a section whose part is pending, or finished but not yet taken by the browser, is not wiped by an empty value from the browser.
+- The "years only" flag and every other draft key are kept per entry under `x-cvsmith`, so a draft comes back exactly as saved.
+- Migration 0013 deletes all saved CVs (test data). Real-API check: one real CV parsed, stored, read back and exported with the
+  stored copy and the draft identical after a round trip (the other test CVs were not at hand in this session).
