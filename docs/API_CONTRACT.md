@@ -656,3 +656,14 @@ note is shown on leaving the field, and hidden when the field is focused again.
 - The "known" words are the rest of the CV: the summary itself is not evidence.
 - Only the summary for now. Experience and project descriptions can get the same note later if wanted.
 - No API call, no stored data.
+
+
+## CV parsing speed (2026-11-06)
+
+Measured with the real API on two test CVs (text of the upload, three parts in parallel; the experience part is the slowest):
+the model's default thinking took about 12 s typically and 28 s once for one CV; `PARSE_EFFORT=medium` (new setting, default
+`medium`; empty means the model's own default) took 8.4 to 8.6 s every time, with the same jobs, dates and bullets. The number of
+entries sometimes differs by one on an ambiguous "Earlier Career" block at every setting, so it is not caused by the effort.
+`claude-haiku-5-5` was slower (11.6 s) and did not keep the candidate's wording (2 of 17 bullets identical), so it is not used.
+Not part of the wait: the layout facts and the before score are worked out after the CV is shown. Text extraction from the PDF
+takes about 1.2 s. Per-part times are in the worker log (`docker compose logs celery`: "part ... saved after N s").
