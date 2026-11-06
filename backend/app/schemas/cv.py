@@ -19,9 +19,8 @@ class CVOut(BaseModel):
     parsing_status: Literal["not_uploaded", "pending", "in_progress", "complete", "failed"]
     parsing_error: Optional[str] = None
     parsing_parts: Dict[str, Literal["pending", "complete", "failed"]]
-    json_resume: Dict[str, Any] = {}
+    # The working CV as the Canvas draft: a view of the stored resume (CV.content), None before anything is in it.
     content: Optional[Dict[str, Any]] = None
-    applied_parts: List[ParsePart] = []
     content_updated_at: Optional[datetime] = None
     created_at: datetime
 
@@ -38,7 +37,8 @@ MAX_CONTENT_BYTES = 256 * 1024
 
 
 class CVSave(BaseModel):
-    """Body of PATCH /api/cv: the canvas exactly as the frontend keeps it (opaque to the server)."""
+    """Body of PATCH /api/cv: the canvas as the frontend keeps it, and the parsed parts it has taken so far (a save does
+    not wipe the parts it has not seen yet)."""
 
     model_config = ConfigDict(extra="forbid")
 

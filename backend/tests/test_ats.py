@@ -344,35 +344,32 @@ def test_a_failed_render_leaves_the_layout_checks_out(client, auth):
     assert {c["id"] for c in body["ats"]["checks"]}.isdisjoint({"A1", "A2", "A4", "A11"})
 
 
-def test_ats_endpoint_has_no_before_score_without_an_upload(client, auth, renderer):
+def test_ats_endpoint_returns_only_the_current_score(client, auth, renderer):
     client.patch("/api/cv", headers=auth[0], json={"content": CONTENT})
     body = client.get("/api/ats", headers=auth[0]).json()
-    assert body["before"] is None and body["after"]["score"] > 0
+    assert set(body) == {"after"} and body["after"]["score"] > 0     # the "before" of a session is kept by the browser
 
 
 def test_ats_endpoint_without_a_cv(client, auth):
-    assert client.get("/api/ats", headers=auth[0]).json() == {"before": None, "after": None}
+    assert client.get("/api/ats", headers=auth[0]).json() == {"after": None}
 
 
-def test_parsing_keeps_the_before_score_and_records_unmatched_terms(client, auth, renderer):
+def test_parsing_fills_the_working_cv_and_records_unmatched_terms(client, auth, renderer):
     storage = LocalStorage(str(client.upload_dir))
     client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", GOOD_PDF, PDF_MIME)})
     cv_id, key = client.queued_parse_jobs[-1]
     with client.session_factory() as db:
         parsing_service.run_parsing(db, storage, FakeParser(), cv_id, key)
         cv = db.get(CV, cv_id)
-        before = cv.ats_before
-        assert before["framework"] == "ats-framework-v3" and before["layout"]["headings"] == 3
-        assert "layout" in before and before["checks"]
+        assert cv.resume["basics"]["name"] and cv.content["experience"]      # the parse is the working CV
+        assert not hasattr(cv, "ats_before") and not hasattr(cv, "json_resume")
         assert ({t.kind for t in db.scalars(select(UnmatchedTerm))} - {"verb", "skill", "title"}) == set()
     assert not list(client.upload_dir.rglob("*.pdf"))          # the file itself is still deleted
     body = client.get("/api/ats", headers=auth[0]).json()
-    assert body["before"]["score"] == before["score"] and "layout" not in body["before"]
-    # no saved canvas yet: the current score is the parsed upload's
-    assert body["after"]["score"] > 0
+    assert set(body) == {"after"} and body["after"]["score"] > 0   # scored from the parsed CV, before any save
 
 
-def test_a_new_upload_clears_the_old_scores(client, auth, renderer):
+def test_a_new_upload_clears_the_working_cv(client, auth, renderer):
     storage = LocalStorage(str(client.upload_dir))
     client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", GOOD_PDF, PDF_MIME)})
     cv_id, key = client.queued_parse_jobs[-1]
@@ -380,7 +377,8 @@ def test_a_new_upload_clears_the_old_scores(client, auth, renderer):
         parsing_service.run_parsing(db, storage, FakeParser(), cv_id, key)
     client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv2.pdf", GOOD_PDF, PDF_MIME)})
     with client.session_factory() as db:
-        assert db.get(CV, cv_id).ats_before is None
+        cv = db.get(CV, cv_id)
+        assert cv.resume is None and cv.ats_layout_after is None
 
 
 def test_next_viewed_is_recorded_once_per_visit_without_content(client, auth):
@@ -633,24 +631,6 @@ def test_the_new_checks_count_in_job_alignment_at_reduced_points():
     result = score.score_mode_b(_facts(), GOOD_LAYOUT, req, TODAY)
     c = {x["id"]: x for x in result.checks}
     assert (c["C1"]["max"], c["C2"]["max"], c["C3"]["max"], c["C4"]["max"], c["A13"]["max"]) == (4, 4, 3, 2, 2)
-
-
-def test_a_before_score_stored_under_an_older_framework_is_worked_out_again(client, auth, renderer):
-    storage = LocalStorage(str(client.upload_dir))
-    client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", GOOD_PDF, PDF_MIME)})
-    cv_id, key = client.queued_parse_jobs[-1]
-    with client.session_factory() as db:
-        parsing_service.run_parsing(db, storage, FakeParser(), cv_id, key)
-        cv = db.get(CV, cv_id)
-        old = {**cv.ats_before, "framework": "ats-framework-v2", "score": 1,
-               "checks": [c for c in cv.ats_before["checks"] if not c["id"].startswith("C") and c["id"] != "A13"]}
-        cv.ats_before = old
-        db.commit()
-    from tests.conftest import grant
-    grant(client, "suggestion", 1)  # without credits the checks are withheld
-    body = client.get("/api/ats", headers=auth[0]).json()
-    assert body["before"]["framework"] == "ats-framework-v3" and body["before"]["score"] > 1
-    assert {"C1", "C2", "C3", "C4"} <= {c["id"] for c in body["before"]["checks"]}   # the same framework as "after"
 
 
 def test_preview_now_is_the_score_shown_even_when_the_stored_layout_belongs_to_older_content(client, auth, renderer):

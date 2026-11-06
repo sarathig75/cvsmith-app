@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models.cv import CV, pending_parts
 from app.models.user import User, utcnow
+from app.services import resume as resume_service
 from app.services.storage_service import StorageService
 from app.utils import errors
 from app.utils.security import sanitize_filename_stem
@@ -75,15 +76,12 @@ def save_upload(
         old_key = cv.raw_upload_path
         cv.title = title
         cv.raw_upload_path = key
-        cv.json_resume = {}
         cv.parsing_status = "pending"
         cv.parsing_error = None
         cv.parsing_parts = pending_parts()
         # The new file replaces the CV, including the user's edits (the frontend confirms first).
-        cv.content = None
-        cv.applied_parts = []
+        cv.resume = None
         cv.content_updated_at = None
-        cv.ats_before = None
         cv.ats_layout_after = None
     try:
         db.commit()
@@ -119,8 +117,11 @@ def set_privacy(db: Session, user: User, privacy: str) -> CV:
 def save_content(db: Session, user: User, content: dict, applied_parts: List[str]) -> CV:
     """Save the user's canvas. Creates the CV for a user who never uploaded a file."""
     cv = _get_or_create(db, user)
-    cv.content = content
-    cv.applied_parts = applied_parts
+    # Sections the browser has not caught up with (a parse part still running, or finished but not yet taken by it) keep
+    # what the parser wrote unless the user typed something there.
+    waiting = resume_service.waiting_sections(
+        cv.parsing_parts or {}, cv.parsing_status in ("pending", "in_progress"), applied_parts)
+    cv.resume = resume_service.merge_save(cv.resume, content, waiting)
     cv.content_updated_at = utcnow()
     try:
         db.commit()

@@ -157,7 +157,10 @@ def test_text_pdf_is_parsed_and_stored(stored_cv):
     body, parser = stored_cv(make_text_pdf(CV_TEXT))
     assert body["parsing_status"] == "complete" and body["parsing_error"] is None
     # the email comes from the instant pattern step; the (fake) AI parts add the rest
-    assert body["json_resume"] == {**PARSED, "basics": {"name": "Jane Doe", "email": "jane@example.com"}}
+    c = body["content"]
+    assert c["personal"]["name"] == "Jane Doe" and c["personal"]["email"] == "jane@example.com"
+    assert [(e["company"], e["title"]) for e in c["experience"]] == [("Acme Ltd", "Data Analyst")]
+    assert "json_resume" not in body and "applied_parts" not in body              # one stored copy
     assert body["parsing_parts"] == parts()
     assert parser.calls[0][0] == "text" and "Acme Ltd" in parser.calls[0][1]
 
@@ -190,7 +193,7 @@ def test_parser_error_message_is_shown(stored_cv):
     body, _ = stored_cv(make_text_pdf(CV_TEXT), parser=FakeParser(error=ParseError("Service down.")))
     assert body["parsing_status"] == "failed" and body["parsing_error"] == "Service down."
     # the instant contact step still saved what it found, but without an AI part the parse failed
-    assert body["json_resume"] == {"basics": {"email": "jane@example.com"}}
+    assert body["content"]["personal"]["email"] == "jane@example.com" and body["content"]["experience"] == []
     assert body["parsing_parts"] == parts(basics="failed", experience="failed", extras="failed")
 
 
@@ -198,7 +201,7 @@ def test_a_failed_part_keeps_the_others(stored_cv):
     body, _ = stored_cv(make_text_pdf(CV_TEXT), parser=FakeParser(fail_parts={"experience"}))
     assert body["parsing_status"] == "complete" and body["parsing_error"] is None
     assert body["parsing_parts"] == parts(experience="failed")
-    assert body["json_resume"] == {"basics": {"email": "jane@example.com", "name": "Jane Doe"}}
+    assert body["content"]["personal"]["name"] == "Jane Doe" and body["content"]["experience"] == []
 
 
 def test_all_parts_failed_is_a_failed_parse(stored_cv):
@@ -225,10 +228,10 @@ def test_each_part_is_visible_as_soon_as_it_is_saved(client, auth):
     # the pattern step comes first: email on screen before any AI part has finished
     first, second = seen[0], seen[1]
     assert first["parsing_parts"] == parts(basics="pending", experience="pending", extras="pending")
-    assert first["json_resume"] == {"basics": {"email": "jane@example.com"}}
+    assert first["content"]["personal"]["email"] == "jane@example.com" and not first["content"]["personal"]["name"]
     assert second["parsing_status"] == "in_progress"
     assert second["parsing_parts"] == parts(experience="pending", extras="pending")
-    assert second["json_resume"] == {"basics": {"email": "jane@example.com", "name": "Jane Doe"}}
+    assert second["content"]["personal"]["name"] == "Jane Doe"
 
 
 def test_unexpected_error_shows_generic_message(stored_cv):
@@ -266,7 +269,7 @@ def test_result_discarded_if_cv_replaced_while_parsing(client, auth):
     with client.session_factory() as db:
         parsing_service.run_parsing(db, storage, ReplacingParser(), cv_id, key)
     body = client.get("/api/cv", headers=auth[0]).json()
-    assert body["parsing_status"] == "pending" and body["json_resume"] == {}
+    assert body["parsing_status"] == "pending" and body["content"] is None
 
 
 def test_queue_failure_marks_cv_failed_but_upload_succeeds(client, auth):
@@ -286,7 +289,7 @@ def test_queue_failure_marks_cv_failed_but_upload_succeeds(client, auth):
 def test_new_upload_resets_previous_result(stored_cv, client, auth):
     stored_cv(make_text_pdf(CV_TEXT))
     r = client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", make_pdf(), PDF_MIME)})
-    assert r.json()["parsing_status"] == "pending" and r.json()["json_resume"] == {}
+    assert r.json()["parsing_status"] == "pending" and r.json()["content"] is None
     assert set(r.json()["parsing_parts"].values()) == {"pending"}
 
 
@@ -387,7 +390,7 @@ def test_cv_row_defaults(client, auth):
     client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", make_pdf(), PDF_MIME)})
     with client.session_factory() as db:
         cv = db.query(CV).one()
-        assert cv.json_resume == {} and cv.parsing_error is None
+        assert cv.resume is None and cv.content is None and cv.parsing_error is None
 
 
 def test_current_role_is_explicit_in_schema_and_prompt():
@@ -570,8 +573,8 @@ def make_docx_with_header(body, header):
 def test_contact_details_in_a_word_header_are_found(stored_cv):
     data = make_docx_with_header(CV_TEXT.split("\n")[1:], "Jane Doe | header@example.com | +44 7700 900123")
     body, _ = stored_cv(data, "cv.docx", DOCX_MIME)
-    basics = body["json_resume"]["basics"]
-    assert basics["email"] == "header@example.com" and basics["phone"] == "+44 7700 900123"
+    personal = body["content"]["personal"]
+    assert personal["email"] == "header@example.com" and personal["phone"] == "+44 7700 900123"
 
 
 def test_header_text_is_not_sent_to_the_ai(stored_cv):

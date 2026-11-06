@@ -136,52 +136,6 @@ def from_content(content: Optional[Dict[str, Any]]) -> Facts:
     return facts
 
 
-def content_from_resume(resume: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The canvas shape from parser output (JSON Resume); the same mapping as the frontend's
-    resumeToDraft, with only the fields the checks read."""
-    r = resume if isinstance(resume, dict) else {}
-    b = r.get("basics") if isinstance(r.get("basics"), dict) else {}
-    loc = b.get("location") if isinstance(b.get("location"), dict) else {}
-    linkedin = ""
-    for pr in _list(b.get("profiles")):
-        if _s(pr.get("network")).lower() == "linkedin":
-            linkedin = _s(pr.get("url"))
-
-    def text(summary: Any, highlights: Any) -> str:
-        lines = [_s(summary)] + [f"• {_s(h)}" for h in (highlights if isinstance(highlights, list) else [])]
-        return "\n".join(x for x in lines if x and x != "•")
-
-    skills: List[str] = []
-    for s in _list(r.get("skills")):
-        kws = [k for k in (s.get("keywords") or []) if isinstance(k, str)]
-        skills.extend(kws if kws else [_s(s.get("name"))])
-    return {
-        "personal": {
-            "name": _s(b.get("name")), "headline": _s(b.get("label")), "email": _s(b.get("email")),
-            "phone": _s(b.get("phone")), "linkedin": linkedin, "portfolio": _s(b.get("url")),
-            "location": ", ".join(x for x in (_s(loc.get("city")), _s(loc.get("region")),
-                                              _s(loc.get("countryCode"))) if x),
-        },
-        "summary": _s(b.get("summary")),
-        "experience": [
-            {"title": _s(w.get("position")), "company": _s(w.get("name")), "start": _s(w.get("startDate")),
-             "end": "" if w.get("current") else _s(w.get("endDate")),
-             "current": "true" if w.get("current") else "", "description": text(w.get("summary"), w.get("highlights"))}
-            for w in _list(r.get("work"))
-        ],
-        "projects": [
-            {"name": _s(p.get("name")), "description": text(p.get("description"), p.get("highlights"))}
-            for p in _list(r.get("projects"))
-        ],
-        "education": [{"start": _s(e.get("startDate")), "end": _s(e.get("endDate"))}
-                      for e in _list(r.get("education"))],
-        "skills": skills,
-        "certifications": [{"name": _s(c.get("name"))} for c in _list(r.get("certificates"))],
-        "others": [{"kind": "x"} for k in ("languages", "awards", "volunteer", "interests", "customSections")
-                   for _ in _list(r.get(k))],
-    }
-
-
 def apply_texts(content: Dict[str, Any], changes: List[Dict[str, Any]]) -> Dict[str, Any]:
     """A copy of the canvas content with the changed texts in place of the saved ones. A change names its field
     (summary, headline, experience, projects, skills or education), the entry id for experience and projects, and

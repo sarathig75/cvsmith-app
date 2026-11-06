@@ -3,6 +3,7 @@ import json
 import pytest
 
 from app.services import export_service, suggestion_service
+from app.services import resume as resume_service
 from app.services.pdf_service import ChromiumPdfRenderer, PdfError, get_pdf_renderer
 from app.services.suggestion_service import get_writer
 from tests.conftest import grant, signup
@@ -88,7 +89,9 @@ def test_download_renders_the_saved_canvas_for_free_users(client, auth, renderer
     assert r.headers["content-type"] == "application/pdf" and r.content == b"%PDF-1.7 fake"
     cd = r.headers["content-disposition"]
     assert cd.startswith('attachment; filename="Jane ngstrm CV.pdf"') and "Jane%20%C3%85ngstr%C3%B6m%20CV.pdf" in cd
-    assert renderer.drafts == [CONTENT]
+    stored_as_draft = resume_service.to_canvas(resume_service.from_canvas(CONTENT))
+    assert renderer.drafts == [stored_as_draft]
+    assert renderer.drafts[0]["experience"][0]["title"] == CONTENT["experience"][0]["title"]
     assert events(client, "pdf_downloaded") == [("pdf_downloaded", {})]
 
 

@@ -59,8 +59,7 @@ class DashboardOut(BaseModel):
 
 
 class AtsOut(BaseModel):
-    """before: the uploaded file (kept when it was parsed); after: the saved CV as the Classic PDF."""
-    before: Optional[AtsScoreOut] = None
+    """The working CV as the Classic PDF. (The "before" number of a session is kept by the browser.)"""
     after: Optional[AtsScoreOut] = None
 
 

@@ -200,14 +200,12 @@ CV     = { id: string, title: string, privacy: "private"|"public",
            parsing_status: "not_uploaded"|"pending"|"in_progress"|"complete"|"failed",
            parsing_error: string | null,   // user-facing message when parsing_status is "failed"
            parsing_parts: { contact: PartStatus, basics: PartStatus, experience: PartStatus, extras: PartStatus },
-           json_resume: object,            // parser output only; JSON Resume subset; grows as parts complete ({} at first)
-           content: object | null,         // the user's canvas, saved by PATCH /api/cv; null until first save
-           applied_parts: ParsePart[],     // parsed parts already merged into content (client-managed)
+           content: object | null,         // the working CV as the Canvas draft (a view of the stored JSON Resume, see
+                                           // "One stored CV"); grows as parts complete; null before the first part or save
            content_updated_at: string | null,
            created_at: string }
 ParsePart  = "basics" | "experience" | "extras"
-CVSave     = { content: object,            // the canvas draft as the frontend keeps it (opaque to the server)
-               applied_parts: ParsePart[],
+CVSave     = { content: object,            // the canvas draft as the frontend keeps it
                edited?: boolean }          // true if the change includes a user edit (not only parsed data)
 PartStatus = "pending" | "complete" | "failed"
 SuggestionField = "summary" | "experience" | "projects" | "headline"
@@ -218,7 +216,7 @@ Suggestion = { id: string, field: SuggestionField, entry_id: string | null,  // 
 SuggestionRequest = { field: SuggestionField, entry_id?: string, text: string,   // text: the field as it is now
                       context?: { title?: string, company?: string } }          // helps for job/project descriptions
 // Quota was replaced by Balance (see "Pricing and payments").
-// Parts of json_resume each status covers:
+// Parts of the parsed CV each status covers (the parser's JSON Resume fragments are written into the working CV):
 //   contact    -> basics.email, basics.phone, basics.profiles (LinkedIn) found by pattern in the text,
 //                 without AI, within about a second; overwritten by basics when that arrives.
 //                 "complete" even if nothing was found (e.g. a scanned PDF). Absent on CVs parsed before it existed.
@@ -245,7 +243,7 @@ SuggestionRequest = { field: SuggestionField, entry_id?: string, text: string,  
 | GET | /api/billing/balance | yes | - | 200 `Balance` (replaces `GET /api/suggestions/quota`) |
 | POST | /api/suggestions | yes | `SuggestionRequest` | 201 `Suggestion`. 402 `PAYMENT_REQUIRED` when the free suggestion and the credits are used up (checked before any AI call; nothing is charged by this call, a suggestion for the same undecided text is returned as it is). 422 `VALIDATION_ERROR` for empty text (except `headline` and `summary`, which may be empty: a headline is then written from the CV's current roles and summary, 422 if the saved CV has neither; a summary is written from the CV's roles, education, skills and job/project descriptions, 422 if the saved CV has none of these. A non-empty summary is only reworded: its content is kept, as it may be a positioning statement for the next role) or text over 5,000 characters. 503 `SUGGESTION_FAILED` if the AI call fails (not counted) |
 | PATCH | /api/suggestions/{id} | yes | `{status: "accepted" \| "declined"}` | 200 `Suggestion`; 404 `NOT_FOUND` if it is not the user's |
-| PATCH | /api/cv | yes | `CVSave` | 200 `CV`. Creates the CV (parsing_status "not_uploaded") if the user has none. 422 `VALIDATION_ERROR` if `content` is not an object, is larger than 256 KB as JSON, or `applied_parts` has unknown values |
+| PATCH | /api/cv | yes | `CVSave` | 200 `CV`. Creates the CV (parsing_status "not_uploaded") if the user has none. While parsing runs, a section whose part has not finished is not replaced by an empty value from the client (a non-empty value typed meanwhile is kept). 422 `VALIDATION_ERROR` if `content` is not an object or is larger than 256 KB as JSON |
 | PATCH | /api/cv/privacy | yes | `{privacy: "private" \| "public"}` | 200 `CV`. Creates the CV (like PATCH /api/cv) if the user has none. 422 `VALIDATION_ERROR` for other values |
 | DELETE | /api/cv | yes | - | 204. Deletes the CV (canvas, parsed data, uploaded file); the account stays and suggestions keep counting toward the month. 404 `NOT_FOUND` if there is no CV |
 | GET | /api/cv/download | yes | - | 200 `application/pdf` of the saved `content` in the Classic template, `Content-Disposition: attachment` ("<Name> CV.pdf"). All plans. 404 `NOT_FOUND` if nothing is saved yet. 503 `PDF_FAILED` if the PDF cannot be made |
@@ -263,13 +261,12 @@ SuggestionRequest = { field: SuggestionField, entry_id?: string, text: string,  
 - Passwords hashed with bcrypt; users signed up via Google have null password_hash; login with password for such users returns `INVALID_CREDENTIALS`.
 - Google sign-in with an email that already has an account links to that account (Google must report the email as verified). If that account's email was never verified, its password is removed on linking, so only the Google owner can sign in; a verified account keeps its password.
 - CV parsing is asynchronous: pending -> in_progress -> complete | failed. The upload never waits for it. Parsing first saves the `contact` part (pattern-based, instant), then runs three AI parts in parallel; each part's data is saved to `json_resume` and its `parsing_parts` entry set as soon as it finishes, while `parsing_status` is still `in_progress`, so clients can show parts early. `complete` = every part finished and at least one AI part (basics, experience, extras) succeeded (failed parts are `failed` in `parsing_parts`; `parsing_error` stays null). `failed` = no part succeeded, or the file could not be read (all parts `failed`, `parsing_error` set). `json_resume` uses JSON Resume field names for: basics (incl. location, profiles), work, education, skills, certificates, languages (`language`, `fluency`), awards (`title`, `awarder`, `date`, `summary`), volunteer (`organization`, `position`, `startDate`, `endDate`, `summary`, `highlights`), projects (`name`, `description`, `startDate`, `endDate`, `url`, `highlights`), interests (`name`, `keywords`). Empty fields are omitted; list sections are always present once parsed. Extension: `work[].current` (boolean) is true only when the CV states the role is ongoing. Extension (2026-11-04): `customSections` = `[{title, text}]`, sections of the CV's own that describe the career as a whole (e.g. "Service delivery leadership", "Specialities"), heading and text as written; the Canvas shows each under Others as a custom section with that title. A section of project items ("Key project experience", "Projects") becomes one `projects` entry per item (name from the item's own words, description as written); the summary is the profile paragraph only. When a CV has a detailed work experience section and also a list of positions held at the same employers ("Positions held"), the detailed section sets the work entries (employer, title and dates as written there) and the list is kept at the start of that employer's `summary` as "Positions held:" plus one position per line, dates as written; no extra entries are made from it.
-- One CV per user in R1 (new upload replaces the existing record). A new upload also clears `content` and
-  `applied_parts`: the new CV replaces the user's edits (the frontend asks the user to confirm first when
-  `content` is not null).
-- Saving: the frontend auto-saves about 2 s after the user stops editing. `json_resume` is written only by the
-  parser and `content` only by PATCH, so a save and a finishing parse never overwrite each other. On load the
-  frontend restores `content`, then merges parsed parts not in `applied_parts` (filling empty fields only).
-  Last write wins between two open tabs. New CVs default `privacy = "public"`.
+- One CV per user in R1 (new upload replaces the existing record). A new upload also clears the working CV: the new
+  CV replaces the user's edits (the frontend asks the user to confirm first when `content` is not null).
+- Saving: the frontend auto-saves about 2 s after the user stops editing. The parser writes each finished part into the
+  working CV (only into fields and lists that are still empty, so it never overwrites what the user typed); PATCH replaces
+  the sections whose parts have finished. On load the frontend takes `content` and, while parsing runs, adopts each part
+  that finishes (filling empty fields only). Last write wins between two open tabs. New CVs default `privacy = "public"`.
 - "Accept N suggested improvements" (Canvas ATS panel, users with credits) replaced "Improve all". It is client-side:
   when the panel opens it asks `POST /api/suggestions` once per job and project description (the server reuses a
   suggestion it already wrote for the same undecided text), skips any with `missing_details`, and N is the number
@@ -796,3 +793,19 @@ summary text, grouped as in the mock.
   free, or by a normal correction).
 - **Retired screens:** the collapsed ATS panel, its Writing boxes ("Accept N suggested improvements") and the teaser
   component are gone from the Advanced editor; the per-field suggestion buttons stay. The "Show years only" date fix is gone.
+
+## One stored CV (stage 8)
+
+- **Storage:** `cvs.resume` (JSON) is the only stored copy of the CV: extended JSON Resume, with the CVSmith extras under
+  the key `x-cvsmith` (`version`: 1 at the top level; per entry `id`, `current`, `yearOnly`; `customSections`, `others`).
+  `content`, `json_resume`, `applied_parts` and `ats_before` are removed. Migration 0013 deletes every saved CV: the app is in
+  test and nothing is converted (decided 2026-11-06; **not to be repeated once real users exist**).
+- **Conversion in one place** (`app/services/resume.py`): parser fragment to working CV, working CV to the Canvas draft
+  (`content` in the API) and back, and the plain export. Nothing else converts: the browser conversion and the second,
+  partial copy in the ATS code are removed.
+- **`content`** in `GET /api/cv` and `PATCH /api/cv` is the Canvas draft view of the stored resume. A save converts it back
+  (keeping the extras of entries that still exist). The draft shape did not change, so the screens did not.
+- **`GET /api/cv/export`** returns the stored resume without `x-cvsmith` and the ids: plain JSON Resume.
+- **Scores:** `GET /api/ats` returns `{ after: AtsScore | null }` only (`before` is removed). The "before" number is the
+  score when the browser session began, kept in the browser per CV; the guided screen shows "+N since you started".
+  The unmatched terms are still recorded once per upload, when parsing finishes.

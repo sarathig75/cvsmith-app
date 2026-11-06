@@ -8,7 +8,6 @@ from app.schemas.dashboard import AtsOut, DashboardOut, PreviewIn, PreviewOut
 from app.services import cv_service, event_service
 from app.services.ats import lock as ats_lock
 from app.services.ats import service as ats_service
-from app.services.ats.facts import content_from_resume
 from app.services.dashboard_service import state_of
 from app.services.pdf_service import PdfRenderer, get_pdf_renderer
 from app.utils import errors
@@ -38,13 +37,12 @@ def ats(
     db: Session = Depends(get_db),
     renderer: PdfRenderer = Depends(get_pdf_renderer),
 ):
-    """The ATS format score before (uploaded file) and after (saved CV as PDF) for the Canvas."""
+    """The ATS score of the working CV as a PDF. (The "before" number of a session is kept by the browser.)"""
     cv = cv_service.get_cv(db, user)
     if cv is None:
-        return {"before": None, "after": None}
+        return {"after": None}
     unlocked = user.suggestion_credits > 0
-    return {"before": ats_lock.apply(ats_service.before_score(cv), unlocked),
-            "after": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked)}
+    return {"after": ats_lock.apply(ats_service.current_score(db, cv, renderer), unlocked)}
 
 
 @router.post("/ats/preview", response_model=PreviewOut)
@@ -59,7 +57,7 @@ def ats_preview(
     if user.suggestion_credits <= 0:
         raise errors.payment_required("suggestion")
     cv = cv_service.get_cv(db, user)
-    content = (cv.content or content_from_resume(cv.json_resume)) if cv and (cv.content or cv.json_resume) else None
+    content = cv.content if cv else None
     if not content:
         raise errors.not_found("You have no CV yet.")
     # The layout of the CV as it is now, found the same way the score shown on screen finds it (a stored one is only
