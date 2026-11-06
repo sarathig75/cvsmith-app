@@ -115,7 +115,7 @@ export function RewriteStep({
   const many = option.targets.length > 1;
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-2 text-sm font-medium text-brand hover:underline">
+      <button type="button" onClick={onBack} className="mb-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand hover:underline">
         ← All options
       </button>
       <h2 className="text-xl font-semibold">{option.id === 'jobs' ? 'Rewrite' : answers ? 'Here is what we wrote from your answers' : option.title}</h2>

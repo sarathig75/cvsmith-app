@@ -15,7 +15,7 @@ const variants = {
   ghost: 'bg-transparent text-brand hover:bg-brand-light',
   danger: 'bg-error-bg text-error-text border border-error-border hover:bg-error-border/60',
 };
-const sizes = { sm: 'px-3 py-1 text-xs min-h-[32px]', md: 'px-6 py-3 text-base min-h-[44px]', lg: 'px-8 py-4 text-lg min-h-[52px]' };
+const sizes = { sm: 'px-3 py-1 text-xs min-h-[44px] md:min-h-[32px]', md: 'px-6 py-3 text-base min-h-[44px]', lg: 'px-8 py-4 text-lg min-h-[52px]' };
 
 export function Button({ variant = 'primary', size = 'md', loading, fullWidth, disabled, className, children, type = 'button', ...rest }: Props) {
   return (

@@ -10,7 +10,7 @@ export function ProtectedRoute() {
   return (
     <>
       <Header showNav />
-      <main className="pt-14 md:pt-16">
+      <main className="pt-[5.75rem] md:pt-16">
         <Outlet />
       </main>
     </>

@@ -46,7 +46,7 @@ export function AnswerStep({
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (ready) onSubmit(t); }}>
-      <button type="button" onClick={onBack} className="mb-2 text-sm font-medium text-brand hover:underline">
+      <button type="button" onClick={onBack} className="mb-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand hover:underline">
         ← All options
       </button>
       <h2 className="text-xl font-semibold">{target ? `Tell us about ${target.label}` : 'Add what is missing'}</h2>

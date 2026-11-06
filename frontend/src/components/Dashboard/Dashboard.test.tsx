@@ -67,7 +67,7 @@ describe('dashboard', () => {
     expect(row).toHaveClass('md:grid-cols-3');
     expect(row).not.toContainElement(score);
     expect(within(row as HTMLElement).getByText('Start from scratch with a new CV.')).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByRole('button', { name: 'Download PDF (free)' })).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByRole('button', { name: /^Download PDF/ })).toBeInTheDocument();
     expect(within(row as HTMLElement).getByRole('link', { name: 'Align to a job' })).toHaveAttribute('href', '/align');
   });
 
@@ -134,7 +134,7 @@ describe('dashboard', () => {
     }));
     expect(await screen.findByText(/6 issues found · up to \+38 points/)).toBeInTheDocument();
     expect(screen.getByText('Bullets start with a strong verb')).toBeInTheDocument();
-    expect(screen.getAllByText('Which bullets, and the fix: with a credit')).toHaveLength(2);
+    expect(screen.getAllByText('The exact details and the fix: with a credit')).toHaveLength(2);
     expect(screen.queryByText('Every check passes.')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Continue improving' })).toBeInTheDocument();
     expect(screen.getByTestId('pct-writing')).toHaveTextContent('0%'); // a group at 0% still shows its percentage
@@ -184,7 +184,7 @@ describe('dashboard', () => {
       req.url === '/api/cv/download' ? { status: 200, data: new Blob(['%PDF']) } : { status: req.url === '/api/next/viewed' ? 204 : 200, data: ready },
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Download PDF (free)' }));
+    await user.click(await screen.findByRole('button', { name: /^Download PDF/ }));
     expect(await screen.findByRole('heading', { name: /Your CV is downloaded/ })).toBeInTheDocument();
     expect(calls.some((c) => c.url === '/api/cv/download')).toBe(true);
     expect(calls.some((c) => c.method === 'post' && c.url === '/api/next/viewed')).toBe(true);

@@ -67,6 +67,15 @@ describe('guideOptions', () => {
     expect(o[0].description).toBe('Check C2, Check C3.');
   });
 
+  it('a missing headline is offered once, as "Write your headline", not again under other details', () => {
+    const d = draft();
+    d.personal.headline = '';
+    d.skills = ['SQL'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
+    const o = guideOptions(score([check('C4', { group: 'completeness', fix_kind: 'go_contact', max: 4 })]), d);
+    expect(o.map((x) => x.id)).toEqual(['headline']);
+  });
+
   it('sorts the biggest gain first', () => {
     const d = draft();
     d.summary = words(120);

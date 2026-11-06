@@ -84,7 +84,7 @@ export function DetailFixer({
 
   return (
     <div>
-      <button type="button" onClick={item ? () => setPicked(null) : onBack} className="mb-2 text-sm font-medium text-brand hover:underline">
+      <button type="button" onClick={item ? () => setPicked(null) : onBack} className="mb-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand hover:underline">
         {item ? '← All details' : '← All options'}
       </button>
       <h2 className="text-xl font-semibold">Fix a detail <span className="ml-1 font-mono text-xs text-success-text">Free</span></h2>

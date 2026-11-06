@@ -142,7 +142,11 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
   }
 
   const handled = [asksSkills && 'go_skills', asksEducation && 'go_education'].filter(Boolean) as string[];
-  const needs = (checks ?? []).filter((c) => c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? ''));
+  // A missing headline has its own option (we write it), so it is not also listed as something only the user knows.
+  const headlineOffered = options.some((o) => o.id === 'headline');
+  const needs = (checks ?? []).filter(
+    (c) => c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? '') && !(headlineOffered && c.id === 'C4'),
+  );
   if (needs.length > 0) {
     options.push({
       id: 'needs', kind: 'needs', title: 'Other details only you know',

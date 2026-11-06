@@ -124,7 +124,7 @@ export function CanvasPage() {
       >
         <div>
           <h1 className="text-2xl font-semibold">Your CV</h1>
-          <Link to="/canvas" className="text-sm font-medium text-brand hover:underline">
+          <Link to="/canvas" className="inline-flex min-h-[44px] items-center text-sm font-medium text-brand hover:underline">
             ← Back to the guided Canvas
           </Link>
           <span className="mt-1 inline-block rounded-full bg-brand-light px-3 py-0.5 text-sm font-medium text-brand-dark">
