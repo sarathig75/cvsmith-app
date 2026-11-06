@@ -744,3 +744,9 @@ about 1.5 s after each finished save); and `POST /api/ats/preview` took its layo
 content, where the score shown re-read them for the current content (the preview now finds the layout the same way,
 `ats_service.after_layout`, so its "now" is the score shown). (2) "Done" and the "+N since you started" note stayed after a new CV was
 uploaded: the guide, its score and its written-ahead suggestions now start again when the CV is replaced.
+
+Second fix after testing (2026-11-06): with another CV the first load showed "+39 since you started". Before a CV has been saved,
+`GET /api/ats` scores the parse with the layout of the UPLOADED FILE; once it is saved it scores the CV rendered in our template, the
+one that is downloaded. On a file with a messy layout those differ a lot (on two clean test CVs by 5 to 6 points; the user's CV,
+not available here, by 39). The guided Canvas now saves first and then scores, so its first number, "started" and every later
+one are of the saved CV. (The Dashboard still scores an unsaved parse with the file's layout until the first save.)

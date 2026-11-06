@@ -29,8 +29,12 @@ export function useGuideScore(ready: boolean, flush: () => Promise<unknown>, sav
     }
   }, []);
 
+  // The first score is of the SAVED CV, never of what the server can read before the first save: until then it scores the
+  // parse with the layout of the uploaded file (a different, often lower, number than the CV in our template, which is the
+  // one downloaded). So the page saves first, then scores.
   useEffect(() => {
-    if (ready) void load();
+    if (ready) void flush().then(load, load);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, load]);
 
   // After every finished save (savedCount stays 0 until the first one).

@@ -16,8 +16,8 @@ function serve(scores: number[]) {
 }
 
 type Props = { ready: boolean; saved: number; key: number };
-const run = (initial: Props) =>
-  renderHook((p: Props) => useGuideScore(p.ready, vi.fn(async () => true), p.saved, p.key), { initialProps: initial });
+const run = (initial: Props, flush: () => Promise<unknown> = vi.fn(async () => true)) =>
+  renderHook((p: Props) => useGuideScore(p.ready, flush, p.saved, p.key), { initialProps: initial });
 
 describe('useGuideScore', () => {
   it('works the score out once the CV is ready, and again after each finished save', async () => {
@@ -41,5 +41,21 @@ describe('useGuideScore', () => {
     rerender({ ready: true, saved: 0, key: 1 });
     await waitFor(() => expect(result.current.score?.score).toBe(55));
     expect(result.current.started).toBe(55); // not 77
+  });
+
+  it('saves the CV before the first score, so the first number is the saved CV\'s and not the raw parse\'s', async () => {
+    const order: string[] = [];
+    mockHttp((req) => {
+      if (req.url === '/api/ats') order.push('score');
+      return { status: 200, data: { before: null, after: score(83) } };
+    });
+    const flush = async () => {
+      await new Promise((r) => setTimeout(r, 50));
+      order.push('saved');
+      return true;
+    };
+    const { result } = run({ ready: true, saved: 0, key: 0 }, flush);
+    await waitFor(() => expect(result.current.score?.score).toBe(83));
+    expect(order.slice(0, 2)).toEqual(['saved', 'score']);
   });
 });
