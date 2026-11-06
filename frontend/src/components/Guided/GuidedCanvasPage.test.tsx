@@ -186,6 +186,22 @@ describe('guided Canvas', () => {
     expect(await screen.findByText(/could not shorten your summary/, {}, { timeout: 4000 })).toBeInTheDocument();
   }, 20000);
 
+  it('a headline or a summary is one question in the same frame: no counter, the cost, a progress bar, and Skip', async () => {
+    const noHeadline: CV = { ...cv, content: { ...draft, personal: { ...draft.personal, headline: '' } } };
+    open({
+      cv: noHeadline, scores: [score(60, [check('C4', { group: 'completeness', fix_kind: 'go_contact', max: 4 })])],
+      suggestions: () => ({ status: 201, data: suggestion({ field: 'headline', entry_id: null, original: '', suggested: 'Delivery Manager · Retail' }) }),
+    });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Write your headline/ }));
+    await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
+    expect(screen.queryByText(/^Question /)).not.toBeInTheDocument();
+    expect(screen.getByText('1 credit, after you confirm')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Progress' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+  }, 20000);
+
   it('without a credit, the first AI step offers to buy credits', async () => {
     open({ suggestions: () => apiError(402, 'PAYMENT_REQUIRED', "You've used your free suggestion for this month.") });
     const user = userEvent.setup();
@@ -248,7 +264,8 @@ describe('guided Canvas', () => {
     await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     // the second screen is the second job
-    expect(await screen.findByText(/Lead at Harbor · 2 of 2/, {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(await screen.findByText('Question 2 of 2', {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getByText(/Lead at Harbor/)).toBeInTheDocument();
     await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
     await waitFor(() => expect(screen.getByTestId('predicted')).not.toBeEmptyDOMElement());
     const saved = calls.findIndex((c) => c.method === 'patch' && c.url === '/api/cv' && JSON.stringify(c.data).includes('replatforming'));
@@ -262,44 +279,63 @@ describe('guided Canvas', () => {
       ...cv,
       content: { ...draft, experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: '' }], skills: [], education: [] },
     };
+    const onlyRole: CV = { ...emptyRole, content: { ...emptyRole.content, skills: ['SQL'], education: [{ id: 'd1', degree: 'BSc', school: 'X' }] } };
     const wanting = [check('A6'), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 5 }), check('C3', { group: 'completeness', fix_kind: 'go_education', max: 4 })];
 
-    it('asks three questions for a role without a description, writes it from the answers and applies it on confirm', async () => {
+    it('"Add what is missing" is a run of separate questions: skills and education free, then each empty role written from answers (1 credit)', async () => {
       const calls = open({ cv: emptyRole, scores: [score(50, wanting), score(62, [])] });
       const user = userEvent.setup();
       await waitMenu();
       const names = screen.getAllByRole('button').map((b) => b.textContent ?? '');
       expect(names.find((n) => /^(Add what is missing|Rewrite|Write|Shorten)/.test(n))).toMatch(/^Add what is missing/); // first option
       await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
-      expect(screen.getByRole('heading', { name: 'Tell us about Manager at Northwind' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add to my CV (free)' })).toBeDisabled(); // nothing typed yet
-      await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the delivery team');
-      await user.type(screen.getByLabelText('Tools or methods you used'), 'Jira');
-      await user.type(screen.getByLabelText(/Skills to add/), 'Excel, SQL');
+
+      // 1. skills (free)
+      expect(screen.getByText('Question 1 of 3')).toBeInTheDocument();
+      expect(screen.getByText('Free')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute('aria-valuenow', '0');
+      expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled(); // nothing typed yet
+      await user.type(screen.getByLabelText('Skills to add'), 'Excel, SQL');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      // 2. education (free)
+      expect(await screen.findByText('Question 2 of 3')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Your education' })).toHaveFocus();
+      expect(screen.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute('aria-valuenow', '1');
       await user.type(screen.getByLabelText('Degree'), 'BSc Computer Science');
       await user.type(screen.getByLabelText('School or university'), 'Pune University');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      // 3. the role (1 credit, after the confirm)
+      expect(await screen.findByText('Question 3 of 3')).toBeInTheDocument();
+      expect(screen.getByText('1 credit, after you confirm')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Tell us about Manager at Northwind' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Write it for me' })).toBeDisabled();
+      await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the delivery team');
+      await user.type(screen.getByLabelText('Tools or methods you used'), 'Jira');
       await user.click(screen.getByRole('button', { name: 'Write it for me' }));
       expect(await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 })).toHaveTextContent('replatforming');
+      expect(screen.getByText('Question 3 of 3')).toBeInTheDocument(); // the confirm screen keeps the same frame
       expect(calls.find((c) => c.url === '/api/suggestions/from-answers')?.data).toMatchObject({
         field: 'experience', entry_id: 'e1', did: 'Ran the delivery team', tools: 'Jira', numbers: '',
         context: { title: 'Manager', company: 'Northwind' },
       });
-      expect(screen.getByRole('region', { name: 'Added to Skills' })).toHaveTextContent('Excel, SQL');
-      expect(screen.getByRole('region', { name: 'Added to Education' })).toHaveTextContent('BSc Computer Science, Pune University');
-      const preview = calls.find((c) => c.url === '/api/ats/preview')?.data as { changes: { field: string; text: string }[] };
-      expect(preview.changes.map((x) => x.field)).toEqual(['experience', 'skills', 'education']); // one prediction for everything
       expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged yet
       await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
-      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming'), { timeout: 5000 });
-      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Pune University'); // added with the role
+      expect(await screen.findByText(/Done\. Your CV is at 62/, {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.getByText(/It was 50 when you started this session/)).toBeInTheDocument();
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming');
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Pune University');
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Excel');
       expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
-      expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('guide_correction_applied'))?.data).toEqual({
-        event: 'guide_correction_applied', option: 'missing', source: 'answers',
-      });
-    }, 30000);
+      const events = calls.filter((c) => c.url === '/api/events').map((c) => JSON.stringify(c.data));
+      expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'skills', source: 'free' }));
+      expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'education', source: 'free' }));
+      expect(events).toContain(JSON.stringify({ event: 'guide_correction_applied', option: 'missing', source: 'answers' }));
+    }, 40000);
 
     it('alerts, and still allows applying, when the text has names or numbers the answers lack', async () => {
-      open({ cv: emptyRole, scores: [score(50, wanting)], answers: () => ({ status: 201, data: suggestion({ original: '', missing_details: ['Tableau', '40'] }) }) });
+      open({ cv: onlyRole, scores: [score(50, wanting)], answers: () => ({ status: 201, data: suggestion({ original: '', missing_details: ['Tableau', '40'] }) }) });
       const user = userEvent.setup();
       await waitMenu();
       await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
@@ -310,7 +346,7 @@ describe('guided Canvas', () => {
     }, 20000);
 
     it('"Change my answers" goes back to the questions with the answers kept', async () => {
-      open({ cv: emptyRole, scores: [score(50, wanting)] });
+      open({ cv: onlyRole, scores: [score(50, wanting)] });
       const user = userEvent.setup();
       await waitMenu();
       await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
@@ -320,19 +356,18 @@ describe('guided Canvas', () => {
       expect(screen.getByLabelText('What did you do in this role?')).toHaveValue('Ran the team');
     }, 20000);
 
-    it('adds only skills for free when no role needs writing: no credit, no AI call, and the CV changes', async () => {
-      const skillsOnly: CV = { ...emptyRole, content: { ...emptyRole.content, experience: [{ ...(emptyRole.content as typeof draft).experience[0], description: '• Led it' }] } };
-      const calls = open({ cv: skillsOnly, scores: [score(50, wanting)] });
+    it('a single question has no counter, but the same frame; skipping it changes nothing and charges nothing', async () => {
+      const skillsOnly: CV = { ...emptyRole, content: { ...emptyRole.content, education: [{ id: 'd1', degree: 'BSc', school: 'X' }], experience: [{ ...(emptyRole.content as typeof draft).experience[0], description: '• Led it' }] } };
+      const calls = open({ cv: skillsOnly, scores: [score(50, [wanting[1]])] });
       const user = userEvent.setup();
       await waitMenu();
       await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
-      await user.type(screen.getByLabelText(/Skills to add/), 'Excel, SQL');
-      await user.click(screen.getByRole('button', { name: 'Add to my CV (free)' }));
-      expect(await screen.findByText(/What next\?/)).toBeInTheDocument();
-      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Excel');
-      // no credit taken and nothing written from answers (the next option is only prefetched, uncharged)
-      expect(calls.some((c) => c.url === '/api/suggestions/from-answers' || (c.method === 'patch' && c.url.startsWith('/api/suggestions')))).toBe(false);
-      expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('"source":"free"'))).toBeTruthy();
+      expect(screen.queryByText(/^Question /)).not.toBeInTheDocument();          // one question: no "1 of 1"
+      expect(screen.getByRole('progressbar', { name: 'Progress' })).toBeInTheDocument();
+      expect(screen.getByText('Free')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(await screen.findByRole('heading', { name: 'Nothing was changed' })).toBeInTheDocument();
+      expect(calls.some((c) => c.url.startsWith('/api/suggestions') && c.method !== 'post')).toBe(false);
     }, 20000);
 
     it('Fix a detail shows the current value, before and after, and applies it free', async () => {

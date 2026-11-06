@@ -836,3 +836,9 @@ summary text, grouped as in the mock.
 - **Events:** `guide_option_chosen` with `option: "details"`; `detail_fixed` per free step with `option` `contact`, `role` or
   `dates` and `source: "free"`; `guide_correction_applied` / `guide_correction_skipped` with `source: "facts"` for numbers.
   `POST /api/events` now also accepts `source: "facts"`.
+
+- **One frame (stage 9):** "Add what is missing" now uses the same session as the details (`steps`: `skills`, `education`, then
+  one `role` per role with no description); skills and education are free and save through the autosave; a role description
+  uses `POST /api/suggestions/from-answers` as before (1 credit, on accept, event source `answers`). `detail_fixed` options
+  also include `skills` and `education`. The earlier combined confirm (role plus skills plus education, one credit) and the
+  `skills` and `education` change fields of `POST /api/ats/preview` are no longer used by the app (the endpoint still accepts them).

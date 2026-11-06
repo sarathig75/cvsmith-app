@@ -12,16 +12,14 @@ export type GuideOption = {
   description: string;
   /** The most the checks it fixes could add ("up to +N"); null when the details of the score are not available. */
   gain: number | null;
-  /** 'rewrite': we write it and the user confirms. 'answers' ("Add what is missing"): questions about roles with no description, plus skills and education to type in. 'needs': the rest, in the Advanced editor. */
-  kind: 'rewrite' | 'answers' | 'session' | 'needs';
+  /** 'rewrite': we write it and the user confirms. 'session': a run of short questions ("Add what is missing", "the details only you know"). 'needs': the rest, in the Advanced editor. */
+  kind: 'rewrite' | 'session' | 'needs';
   /** For a rewrite: the texts to rewrite, one confirm screen each. */
   targets: Target[];
   /** For 'needs': the failing checks and the Canvas section to open for the first. */
   checks: AtsCheck[];
   goTo?: string;
-  /** For 'answers': the free additions to ask for on the first screen. */
-  extras?: { skills: boolean; education: boolean };
-  /** For 'session' ("the details only you know"): the short questions, free except adding numbers. */
+  /** For 'session': the short questions, in order (free unless they write something: a role description, numbers). */
   steps?: DetailStep[];
 };
 
@@ -137,11 +135,16 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
     ].filter(Boolean) as string[];
     const text = gaps.join(' and ');
     const handledChecks = [...(asksRoles ? roleFail : []), ...(asksSkills ? skillsFail : []), ...(asksEducation ? eduFail : [])];
+    const missingSteps: DetailStep[] = [
+      ...(asksSkills ? [{ kind: 'skills' } as DetailStep] : []),
+      ...(asksEducation ? [{ kind: 'education' } as DetailStep] : []),
+      ...(asksRoles ? empty.map((t) => ({ kind: 'role', label: t.label, target: t }) as DetailStep) : []),
+    ];
     options.push({
-      id: 'missing', kind: 'answers', title: 'Add what is missing',
-      description: `${text.charAt(0).toUpperCase()}${text.slice(1)}. We will ask you a few questions.`,
-      gain: checks ? sum(handledChecks) : null, targets: empty, checks: handledChecks,
-      extras: { skills: asksSkills, education: asksEducation },
+      id: 'missing', kind: 'session', title: 'Add what is missing',
+      description: `${text.charAt(0).toUpperCase()}${text.slice(1)}. We will ask you a few questions.`
+        + (asksRoles ? ' Skills and education are free; each role description uses 1 credit after you confirm it.' : ' All free.'),
+      gain: checks ? sum(handledChecks) : null, targets: [], checks: handledChecks, steps: missingSteps,
     });
   }
 

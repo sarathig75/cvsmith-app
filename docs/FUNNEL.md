@@ -23,7 +23,7 @@ time, the user id and small metadata; never CV content, names, emails or file na
 | `guide_option_chosen` | the user picked an option in the guided Canvas | `option` (`jobs`, `summary`, `headline`, `missing`, `details`, `detail`) |
 | `guide_correction_applied` | a correction was applied (credit used unless `source` is `free`) | `option`, `source` (`ai`, `answers`, `facts`, `free`) |
 | `guide_correction_skipped` | the user skipped a proposed correction | `option`, `source` |
-| `detail_fixed` | a detail was fixed in "Fix a detail" (free) | `option` (`contact`, `role`, `dates`, `education`, `summary`), `source: free` |
+| `detail_fixed` | a detail was fixed in "Fix a detail" (free) | `option` (`contact`, `role`, `dates`, `skills`, `education`, `summary`), `source: free` |
 | `advanced_editor_opened` | the user left the guide for the Advanced editor | `option` (`menu`, `missing`) |
 | `summary_shortened` | a summary over 100 words was shortened | `option: summary` |
 

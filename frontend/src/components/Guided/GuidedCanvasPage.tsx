@@ -12,8 +12,6 @@ import { CvStatus } from '../Canvas/CvStatus';
 import { PreviewPanel } from '../Canvas/PreviewPanel';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 import { useCvDraft } from '../Canvas/useCvDraft';
-import { AnswerStep, extrasOf, NOTHING } from './AnswerStep';
-import type { Typed } from './AnswerStep';
 import { DetailFixer } from './DetailFixer';
 import { DetailsSession } from './DetailsSession';
 import { guideOptions } from './guideOptions';
@@ -29,7 +27,6 @@ type Done = { id: string; title: string };
 type View =
   | { kind: 'menu' }
   | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
-  | { kind: 'answers'; option: GuideOption; index: number; applied: number; typed: Typed | null; last: Typed }
   | { kind: 'session'; option: GuideOption; startScore: number | null }
   | { kind: 'detail' };
 
@@ -74,7 +71,7 @@ export function GuidedCanvasPage() {
   // focus to the new heading. Not on the first render, so opening the page does not steal the focus.
   const guideRef = useRef<HTMLElement>(null);
   const seen = useRef<string | null>(null);
-  const stepKey = view.kind === 'menu' ? 'menu' : `${view.kind}:${'option' in view ? view.option.id : ''}:${'index' in view ? view.index : 0}:${'typed' in view && view.typed ? 'w' : 'q'}`;
+  const stepKey = view.kind === 'menu' ? 'menu' : `${view.kind}:${'option' in view ? view.option.id : ''}:${'index' in view ? view.index : 0}`;
   useEffect(() => {
     if (seen.current !== null && seen.current !== stepKey) {
       const h = guideRef.current?.querySelector<HTMLElement>('h2');
@@ -111,14 +108,14 @@ export function GuidedCanvasPage() {
   });
 
   const end = async (how: StepEnd) => {
-    if (view.kind !== 'rewrite' && view.kind !== 'answers') return;
+    if (view.kind !== 'rewrite') return;
     const applied = view.applied + (how === 'applied' ? 1 : 0);
     if (how === 'applied') {
-      if (view.kind === 'rewrite' && view.shortened) recordGuideEvent('summary_shortened', 'summary');
+      if (view.shortened) recordGuideEvent('summary_shortened', 'summary');
       await refresh();
     }
     if (view.index + 1 < view.option.targets.length) {
-      setView(view.kind === 'answers' ? { ...view, index: view.index + 1, applied, typed: null, last: NOTHING } : { ...view, index: view.index + 1, applied });
+      setView({ ...view, index: view.index + 1, applied });
       return;
     }
     setDone((d) => (applied > 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
@@ -136,17 +133,7 @@ export function GuidedCanvasPage() {
     setNote('');
     recordGuideEvent('guide_option_chosen', o.id);
     if (o.kind === 'session') setView({ kind: 'session', option: o, startScore: score?.score ?? null });
-    else if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, typed: null, last: NOTHING });
     else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
-  };
-
-  /** Skills and education typed in: added to the CV, free. */
-  const addExtras = (typed: Typed) => {
-    const ex = extrasOf(typed);
-    const fresh = ex.skills.filter((x) => !draft.skills.includes(x));
-    if (fresh.length) c.patch({ skills: [...draft.skills, ...fresh] });
-    if (ex.education) c.patch({ education: [...draft.education, { id: crypto.randomUUID(), degree: ex.education.degree, school: ex.education.school, start: '', end: '', score: '' }] });
-    return fresh.length > 0 || !!ex.education;
   };
 
   const uploadNewCv = async (file: File) => {
@@ -223,43 +210,6 @@ export function GuidedCanvasPage() {
               <Menu score={score.score} options={options} done={done} note={note} credits={credits} first={done.length === 0}
                 onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
             )}
-            {ready && score && view.kind === 'answers' && !view.typed && (
-              <AnswerStep
-                key={`a:${view.option.id}:${view.index}`}
-                option={view.option}
-                index={view.index}
-                initial={view.last}
-                onSubmit={(typed) => {
-                  const target = view.option.targets[view.index];
-                  if (target && typed.answers.did.trim()) {
-                    setView({ ...view, typed, last: typed }); // AI writes the role: confirm screen next
-                    return;
-                  }
-                  // nothing to write (skills or education only): add them, free
-                  const added = view.index === 0 && addExtras(typed);
-                  if (added) recordGuideEvent('guide_correction_applied', 'missing', 'free');
-                  void end(added ? 'applied' : 'skipped');
-                }}
-                onBack={() => setView({ kind: 'menu' })}
-              />
-            )}
-            {ready && score && view.kind === 'answers' && view.typed && (
-              <RewriteStep
-                key={`w:${view.option.id}:${view.index}:${JSON.stringify(view.typed)}`}
-                option={view.option}
-                index={view.index}
-                cache={cache.current}
-                flush={c.flush}
-                accept={c.acceptSuggestion}
-                onUsed={c.refreshBalance}
-                onEnd={end}
-                onBack={() => setView({ kind: 'menu' })}
-                answers={view.typed.answers}
-                onChangeAnswers={() => setView({ ...view, typed: null })}
-                extras={view.index === 0 ? extrasOf(view.typed) : undefined}
-                applyExtras={view.index === 0 ? () => addExtras(view.typed!) : undefined}
-              />
-            )}
             {ready && score && view.kind === 'session' && (
               <DetailsSession
                 option={view.option}
@@ -274,7 +224,7 @@ export function GuidedCanvasPage() {
                 refresh={refresh}
                 onBack={() => setView({ kind: 'menu' })}
                 onFinish={(applied) => {
-                  if (applied > 0) setDone((d) => [...d.filter((x) => x.id !== 'details'), { id: 'details', title: view.option.title }]);
+                  if (applied > 0) setDone((d) => [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }]);
                   setNote(applied === 0 ? 'Nothing was changed.' : '');
                   setView({ kind: 'menu' });
                 }}

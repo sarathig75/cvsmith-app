@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { recordGuideEvent } from '../../services/suggestionService';
-import type { Fact } from '../../services/suggestionService';
+import type { Answers, Fact } from '../../services/suggestionService';
 import type { SuggestionRequest } from '../../types';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { Button } from '../Common/Button';
@@ -10,6 +10,7 @@ import type { ContactField, DetailStep } from './detailSteps';
 import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
 import type { StepEnd } from './RewriteStep';
+import { StepFrame } from './StepFrame';
 import type { SuggestionCache } from './suggestionCache';
 
 type Result = { text: string; how: 'free' | 'credit' | 'skipped' };
@@ -24,9 +25,10 @@ const withScheme = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`)
 const digits = (v: string) => v.replace(/\D/g, '').length;
 
 /**
- * "The details only you know" (docs/GUIDED_CANVAS_PLAN.md, stage 9): one short screen per thing a check is missing. Contact, jobs
- * and dates are typed in and free; numbers are written into the bullets by the AI from the user's own figures (1 credit, after
- * the user confirms). Every step can be skipped. The steps are fixed when the session starts, so they do not move while it runs.
+ * A run of short questions, one screen each, in the same frame (docs/GUIDED_CANVAS_PLAN.md, stage 9): "the details only you know"
+ * (contact, jobs, dates, numbers) and "Add what is missing" (skills, education, a description for each empty role). What is typed
+ * in is free; what the AI writes (numbers into bullets, a description from answers) is 1 credit, after the user confirms. Every
+ * step can be skipped. The steps are fixed when the session starts, so they do not move while it runs.
  */
 export function DetailsSession({
   option, draft, patch, score, startScore, flush, accept, onUsed, cache, refresh, onFinish, onBack,
@@ -49,13 +51,17 @@ export function DetailsSession({
   const [results, setResults] = useState<Result[]>([]);
   const [facts, setFacts] = useState<Fact[] | null>(null); // numbers step: set once the user asks for the result
   const [typed, setTyped] = useState<Record<number, string>>({});
+  const [answers, setAnswers] = useState<Answers | null>(null); // role step: set once the user asks for the result
+  const [draftAnswers, setDraftAnswers] = useState<Answers>({ did: '', tools: '', numbers: '' });
   const step = steps[index];
   const total = steps.length;
 
   const next = (r: Result) => {
     setResults((all) => [...all, r]);
     setFacts(null);
+    setAnswers(null);
     setTyped({});
+    setDraftAnswers({ did: '', tools: '', numbers: '' });
     setIndex((i) => i + 1);
   };
   const free = (text: string, kind: string) => {
@@ -110,41 +116,29 @@ export function DetailsSession({
     );
   }
 
-  const paid = step.kind === 'numbers';
-  const header = (
-    <>
-      <button type="button" onClick={onBack} className="mb-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand hover:underline">
-        ← All options
-      </button>
-      <div className="mb-1 flex items-center justify-between font-mono text-[11px] uppercase tracking-wider text-slate-500">
-        <span>Question {index + 1} of {total}</span>
-        <span className={`rounded-full px-2 py-0.5 ${paid ? 'bg-brand-light text-brand-dark' : 'bg-success-bg text-success-text'}`}>
-          {paid ? '1 credit, after you confirm' : 'Free'}
-        </span>
-      </div>
-      <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Progress" aria-valuenow={index} aria-valuemin={0} aria-valuemax={total}>
-        <div className="h-1.5 rounded-full bg-brand" style={{ width: `${(index / total) * 100}%` }} />
-      </div>
-    </>
-  );
-
-  if (step.kind === 'numbers' && facts) {
+  const paid = step.kind === 'numbers' || step.kind === 'role';
+  const header = <StepFrame index={index} total={total} cost={paid ? 'credit' : 'free'} onBack={onBack} />;
+  if ((step.kind === 'numbers' && facts) || (step.kind === 'role' && answers)) {
+    const target = step.kind === 'numbers' || step.kind === 'role' ? step.target : null;
     return (
       <RewriteStep
-        key={`n:${index}:${JSON.stringify(facts)}`}
-        option={{ ...option, id: 'details', targets: [step.target] }}
+        key={`w:${index}:${JSON.stringify(facts ?? answers)}`}
+        option={{ ...option, targets: target ? [target] : [] }}
         index={0}
+        pos={{ index, total }}
         cache={cache}
         flush={flush}
         accept={accept}
         onUsed={onUsed}
         onEnd={(how: StepEnd) => {
-          if (how === 'applied') next({ text: `Numbers added to ${step.label}`, how: 'credit' });
-          else skip(`numbers for ${step.label}`);
+          const done = step.kind === 'numbers' ? `Numbers added to ${step.label}` : `Description written for ${step.label}`;
+          if (how === 'applied') next({ text: done, how: 'credit' });
+          else skip(step.kind === 'numbers' ? `numbers for ${step.label}` : `the description of ${step.label}`);
         }}
         onBack={onBack}
-        facts={facts}
-        onChangeAnswers={() => setFacts(null)}
+        facts={facts ?? undefined}
+        answers={answers ?? undefined}
+        onChangeAnswers={() => { setFacts(null); setAnswers(null); }}
       />
     );
   }
@@ -173,6 +167,15 @@ export function DetailsSession({
           onDone={() => free('Dates shown as years only', 'dates')}
           onSkip={() => skip('the date style')}
         />
+      )}
+      {step.kind === 'skills' && (
+        <SkillsForm key={index} onSave={(list) => { patch({ skills: [...draft.skills, ...list.filter((x) => !draft.skills.includes(x))] }); free('Skills added', 'skills'); }} onSkip={() => skip('your skills')} />
+      )}
+      {step.kind === 'education' && (
+        <EducationForm key={index} onSave={(degree, school) => { patch({ education: [...draft.education, { id: crypto.randomUUID(), degree, school, start: '', end: '', score: '', yearOnly: '' }] }); free('Education added', 'education'); }} onSkip={() => skip('your education')} />
+      )}
+      {step.kind === 'role' && (
+        <RoleForm key={index} label={step.label} value={draftAnswers} onChange={setDraftAnswers} onResult={() => setAnswers(draftAnswers)} onSkip={() => skip(`the description of ${step.label}`)} />
       )}
       {step.kind === 'numbers' && (
         <NumbersForm key={index} step={step} typed={typed} onType={(n, v) => setTyped({ ...typed, [n]: v })}
@@ -360,5 +363,73 @@ function NumbersForm({ step, typed, onType, onResult, onSkip }: {
       </div>
       <p className="mt-2 text-xs text-slate-500">Nothing is charged until you apply the result.</p>
     </div>
+  );
+}
+
+function SkillsForm({ onSave, onSkip }: { onSave: (skills: string[]) => void; onSkip: () => void }) {
+  const [v, setV] = useState('');
+  const list = v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (list.length) onSave(list); }}>
+      <h2 className="text-xl font-semibold">Your skills</h2>
+      <p className="mb-4 mt-1 text-sm text-slate-600">You have none listed. Type them in; only you know them.</p>
+      <label htmlFor="s-skills" className="mb-1 block text-sm font-medium">Skills to add</label>
+      <input id="s-skills" value={v} onChange={(e) => setV(e.target.value)} className={field} aria-describedby="s-skills-hint" />
+      <p id="s-skills-hint" className="mb-3 mt-1 text-xs text-slate-500">Separate them with commas. Five or more count fully.</p>
+      {list.length > 0 && <p className="mb-3 text-sm text-slate-700">Will add: {list.join(' · ')}</p>}
+      <Actions ready={list.length > 0} onSkip={onSkip} />
+    </form>
+  );
+}
+
+function EducationForm({ onSave, onSkip }: { onSave: (degree: string, school: string) => void; onSkip: () => void }) {
+  const [degree, setDegree] = useState('');
+  const [school, setSchool] = useState('');
+  const ready = degree.trim() !== '' && school.trim() !== '';
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (ready) onSave(degree.trim(), school.trim()); }}>
+      <h2 className="text-xl font-semibold">Your education</h2>
+      <p className="mb-4 mt-1 text-sm text-slate-600">You have none listed. Add your highest degree first.</p>
+      <div className="mb-3">
+        <label htmlFor="e-degree" className="mb-1 block text-sm font-medium">Degree</label>
+        <input id="e-degree" value={degree} onChange={(e) => setDegree(e.target.value)} className={field} placeholder="BSc Computer Science" />
+      </div>
+      <div className="mb-3">
+        <label htmlFor="e-school" className="mb-1 block text-sm font-medium">School or university</label>
+        <input id="e-school" value={school} onChange={(e) => setSchool(e.target.value)} className={field} />
+      </div>
+      <Actions ready={ready} onSkip={onSkip} />
+    </form>
+  );
+}
+
+const ROLE_QUESTIONS: { key: keyof Answers; label: string; hint?: string }[] = [
+  { key: 'did', label: 'What did you do in this role?' },
+  { key: 'tools', label: 'Tools or methods you used' },
+  { key: 'numbers', label: 'Any numbers: team size, budget, results?', hint: 'Numbers make a bullet much stronger. Skip it if you have none. We add no figures of our own.' },
+];
+
+function RoleForm({ label, value, onChange, onResult, onSkip }: { label: string; value: Answers; onChange: (a: Answers) => void; onResult: () => void; onSkip: () => void }) {
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (value.did.trim()) onResult(); }}>
+      <h2 className="text-xl font-semibold">Tell us about {label}</h2>
+      <p className="mb-4 mt-1 text-sm text-slate-600">This role has no description. Answer what you can. We write it from your answers and you confirm it. We never add anything you did not tell us.</p>
+      {ROLE_QUESTIONS.map((q) => {
+        const id = `answer-${q.key}`;
+        return (
+          <div key={q.key} className="mb-4">
+            <label htmlFor={id} className="mb-1 block text-sm font-medium text-slate-900">{q.label}</label>
+            <textarea id={id} rows={q.key === 'did' ? 4 : 2} maxLength={q.key === 'did' ? 2000 : 1000} value={value[q.key]}
+              onChange={(e) => onChange({ ...value, [q.key]: e.target.value })} aria-describedby={q.hint ? `${id}-hint` : undefined} className={field} />
+            {q.hint && <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500">{q.hint}</p>}
+          </div>
+        );
+      })}
+      <div className="mt-2 flex flex-wrap gap-3">
+        <Button type="submit" disabled={!value.did.trim()}>Write it for me</Button>
+        <Button type="button" variant="secondary" onClick={onSkip}>Skip</Button>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Nothing is charged until you confirm the result.</p>
+    </form>
   );
 }

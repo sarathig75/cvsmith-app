@@ -94,30 +94,31 @@ describe('guideOptions', () => {
     expect(o[0]).toMatchObject({ id: 'jobs', gain: null });
   });
 
-  it('"Add what is missing" is one option, first: empty roles, skills and education together, with the points of those checks', () => {
+  it('"Add what is missing" is one session, first: skills, education and each empty role as separate questions', () => {
     const d = draft();
     d.experience = [
-      { id: 'e1', title: 'Manager', company: 'Acme', description: '• Led it' },
-      { id: 'e2', title: 'Analyst', company: 'Beta', description: '' },
+      { id: 'e1', title: 'Manager', company: 'Acme', start: '2020-01', end: '2022-01', description: '• Led 5 teams' },
+      { id: 'e2', title: 'Analyst', company: 'Beta', start: '2018-01', end: '2019-01', description: '' },
     ] as never;
     d.skills = [];
     const o = guideOptions(score([
       check('A6', { max: 20 }), check('A7', { max: 5 }), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
       check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
     ]), d);
-    expect(o.map((x) => [x.id, x.kind])).toEqual([['missing', 'answers'], ['jobs', 'rewrite']]);  // numbers are fine: no details option
-    expect(o[0]).toMatchObject({ title: 'Add what is missing', gain: 36, extras: { skills: true, education: true } });
-    expect(o[0].description).toBe('One role has no description and your skills list is empty and you have no education listed. We will ask you a few questions.');
-    expect(o[0].targets.map((t) => t.label)).toEqual(['Analyst at Beta']);
-    expect(o[0].targets[0].request).toMatchObject({ field: 'experience', entry_id: 'e2', text: '' });
+    expect(o.map((x) => [x.id, x.kind])).toEqual([['missing', 'session'], ['jobs', 'rewrite']]);
+    expect(o[0]).toMatchObject({ title: 'Add what is missing', gain: 36 });
+    expect(o[0].steps?.map((s) => s.kind)).toEqual(['skills', 'education', 'role']); // free ones first, then the AI one
+    expect(o[0].steps?.[2]).toMatchObject({ label: 'Analyst at Beta', target: { request: { field: 'experience', entry_id: 'e2', text: '' } } });
+    expect(o[0].description).toBe('One role has no description and your skills list is empty and you have no education listed. We will ask you a few questions. Skills and education are free; each role description uses 1 credit after you confirm it.');
   });
 
-  it('with only skills missing there is nothing to write: just the free skills question', () => {
+  it('with only skills missing there is one free question and nothing to write', () => {
     const d = draft();
     d.skills = [];
     d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
     const o = guideOptions(score([check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 })]), d);
-    expect(o[0]).toMatchObject({ id: 'missing', targets: [], extras: { skills: true, education: false } });
+    expect(o[0]).toMatchObject({ id: 'missing', targets: [], steps: [{ kind: 'skills' }] });
+    expect(o[0].description).toMatch(/All free\.$/);
   });
 
   it('"Add the details only you know" is a session of short questions, with the points of the checks they fix', () => {

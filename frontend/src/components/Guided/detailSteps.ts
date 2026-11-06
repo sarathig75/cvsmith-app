@@ -9,10 +9,16 @@ export type DetailStep =
   | { kind: 'job'; id: string; label: string; missing: ('title' | 'company')[] }
   | { kind: 'dates'; id: string; label: string }
   | { kind: 'styles'; ids: string[] }
-  | { kind: 'numbers'; label: string; target: Target; bullets: { n: number; text: string }[] };
+  | { kind: 'numbers'; label: string; target: Target; bullets: { n: number; text: string }[] }
+  // "Add what is missing": skills and education are typed in (free); a role with no description is written from answers.
+  | { kind: 'skills' }
+  | { kind: 'education' }
+  | { kind: 'role'; label: string; target: Target };
 
 /** Which check each kind of step fixes. */
-export const STEP_CHECK: Record<DetailStep['kind'], string> = { contact: 'A3', job: 'A12', dates: 'A5', styles: 'A5', numbers: 'A7' };
+export const STEP_CHECK: Record<DetailStep['kind'], string> = {
+  contact: 'A3', job: 'A12', dates: 'A5', styles: 'A5', numbers: 'A7', skills: 'C2', education: 'C3', role: 'A7',
+};
 
 const MAX_BULLETS_ASKED = 5;
 const YEAR = /\b(19|20)\d{2}\b/g;

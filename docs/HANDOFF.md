@@ -36,7 +36,7 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Current state
 - Backend: 395 tests pass, flake8 clean; migrations up to 0013 (stage 8; it deleted all saved CVs).
-- Frontend: type-check clean, vitest 206/206 (34 files), production build passes. CI green on #25 to #28.
+- Frontend: type-check clean, vitest 207/207 (34 files), production build passes. CI green on #25 to #28.
 - Phones: checked with Playwright screenshots at 375, 768 and 1280 px against mocked API data (no horizontal overflow; tap targets
   at least 44 px on touch; axe finds nothing on the guided Canvas, Dashboard, Prices, Settings, Align, Next and the landing page; Advanced editor
   has one moderate "landmark-unique" note). Not checked on a real phone.

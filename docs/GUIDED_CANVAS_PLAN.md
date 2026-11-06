@@ -309,3 +309,13 @@ job description, charged when the user applies the result. Decisions taken on th
 date options are offered; at most 5 bullets per job are asked; free steps first, numbers last. Real API: three runs on one sample
 put the figures into the named bullets only, left the third bullet word for word and invented no number. The Advanced editor stays
 as a link for what questions cannot fix (for example the standard headings).
+
+#### One frame for every guided screen (decided with the user, 2026-11-06)
+
+Every guided screen has the same top: the way back, "Question i of N" (hidden when there is only one), the cost (Free, or "1 credit,
+after you confirm") and a progress bar; then the question, its form, the main button and Skip (`StepFrame.tsx`). This covers
+"Add what is missing", "the details only you know", rewriting job descriptions, writing or shortening the summary and writing the
+headline. "Add what is missing" is now a run of separate questions, as the user chose over the single combined screen approved
+earlier: skills (free), education (free), then each empty role written from answers (1 credit each, after the confirm); skills
+and education are no longer part of one confirm with the role. Fix a detail keeps its own pick-from-a-list layout. There is no
+"walk me through everything" item: the user keeps choosing from the menu.
