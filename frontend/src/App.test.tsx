@@ -14,7 +14,7 @@ const cv: CV = {
 };
 
 describe('guided route', () => {
-  it('/canvas/guided shows the guided screen, not the form', async () => {
+  it.each(['/canvas', '/canvas/guided'])('%s shows the guided screen, not the form', async (path) => {
     useAuthStore.getState().setAuth('t', sampleUser);
     mockHttp((req) => {
       if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
@@ -23,7 +23,7 @@ describe('guided route', () => {
       return { status: 200, data: cv };
     });
     render(
-      <MemoryRouter initialEntries={['/canvas/guided']}>
+      <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>,
     );
@@ -33,7 +33,7 @@ describe('guided route', () => {
 });
 
 describe('routes', () => {
-  it.each(['/canvas', '/canvas/advanced'])('%s shows the form Canvas', async (path) => {
+  it.each(['/canvas/advanced', '/canvas?go=skills'])('%s shows the form Canvas', async (path) => {
     useAuthStore.getState().setAuth('t', sampleUser);
     mockHttp((req) => {
       if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };

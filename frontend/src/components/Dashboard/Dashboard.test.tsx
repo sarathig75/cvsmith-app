@@ -18,17 +18,9 @@ function CanvasProbe() {
 const ready: Dashboard = {
   state: 'ready',
   plan: 'free',
-  cv_strength: {
-    percent: 64,
-    sections: [
-      { key: 'experience', label: 'Work experience', points: 10, max: 30, complete: false, advice: 'Add the start and end dates to your role as Analyst at Acme.' },
-      { key: 'contact', label: 'Contact and headline', points: 10, max: 15, complete: false, advice: 'Add your headline. The headline is the line under your name that says what you do.' },
-    ],
-    next_step: { section: 'experience', points: 20, text: 'Add a role with its title, employer and dates to reach 84%.' },
-  },
   ats: {
     score: 78,
-    framework: 'ats-framework-v2',
+    framework: 'ats-framework-v3',
     checks: [{ id: 'A3', label: 'Contact details complete', passed: false, points: 7, max: 11, fix: 'Add your phone.' }],
     first_fix: { check_id: 'A3', text: 'Add your phone.', points: 4 },
   },
@@ -43,6 +35,7 @@ function setup(handler: Handler, path = '/dashboard') {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/next" element={<NextPage />} />
         <Route path="/canvas" element={<CanvasProbe />} />
+        <Route path="/align" element={<h1>Align page</h1>} />
         <Route path="/pricing" element={<h1>Pricing page</h1>} />
       </Routes>
     </MemoryRouter>,
@@ -57,25 +50,25 @@ beforeEach(() => {
 });
 
 describe('dashboard', () => {
-  it('shows CV strength with its next step and the ATS score with its first fix', async () => {
+  it('shows one score, with a way back into the guided Canvas, and no CV strength', async () => {
     setup(() => ({ status: 200, data: ready }));
-    // both cards: a ring for the overall score, bars for the areas to improve
-    expect(await screen.findByRole('img', { name: 'CV strength 64 out of 100' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'ATS format score 78 out of 100' })).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'CV strength: Work experience' })).toHaveAttribute('aria-valuenow', '33');
-    expect(screen.getByText(/Add a role with its title, employer and dates to reach 84%\./)).toBeInTheDocument();
-    // each area to improve says exactly what is missing
-    expect(screen.getByText('Add the start and end dates to your role as Analyst at Acme.')).toBeInTheDocument();
-    expect(screen.getByText(/The headline is the line under your name that says what you do\./)).toBeInTheDocument();
-    expect(screen.getByText(/Recommended first fix: Add your phone\. \(\+4\)/)).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Your CV score 78 out of 100' })).toBeInTheDocument();
+    expect(screen.queryByText(/CV strength/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('ATS format score')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue improving' })).toHaveAttribute('href', '/canvas');
+    expect(screen.queryByRole('link', { name: 'Update CV' })).not.toBeInTheDocument();
     expect(screen.queryByText(/compliant|compliance/i)).not.toBeInTheDocument();
   });
 
-  it('offers Align to a job as a small card that opens its own screen', async () => {
+  it('puts the score on its own row and New CV, Download and Align to a job together on the next', async () => {
     setup(() => ({ status: 200, data: ready }));
-    const card = await screen.findByRole('link', { name: /Align to a job.*Rs\. 199/s });
-    expect(card).toHaveAttribute('href', '/align');
-    expect(screen.queryByPlaceholderText(/Paste the job description/)).not.toBeInTheDocument(); // the paste box is on its own screen
+    const score = await screen.findByRole('region', { name: 'Your CV score' });
+    const row = screen.getByRole('button', { name: 'Upload new CV' }).closest('.grid');
+    expect(row).toHaveClass('md:grid-cols-3');
+    expect(row).not.toContainElement(score);
+    expect(within(row as HTMLElement).getByText('Start from scratch with a new CV.')).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByRole('button', { name: 'Download PDF (free)' })).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByRole('link', { name: 'Align to a job' })).toHaveAttribute('href', '/align');
   });
 
   it('lets the user upload a new CV from the dashboard, after the replace warning, then opens the Canvas', async () => {
@@ -83,7 +76,7 @@ describe('dashboard', () => {
       req.method === 'post' && req.url === '/api/cv/upload' ? { status: 201, data: {} } : { status: 200, data: ready },
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'New CV' }));
+    await user.click(await screen.findByRole('button', { name: 'Upload new CV' }));
     expect(screen.getByText('What should happen to your current CV?')).toBeInTheDocument();
     await user.upload(
       screen.getByTestId('replace-cv-input'),
@@ -94,13 +87,13 @@ describe('dashboard', () => {
     expect(calls.some((c) => c.method === 'post' && c.url === '/api/cv/upload')).toBe(true);
   });
 
-  it('lists what to fix under each bar when the user has credits, then the recommended first fix', async () => {
+  it('lists what to fix under each bar when the user has credits, with the details', async () => {
     setup(() => ({
       status: 200,
       data: {
         ...ready,
         ats: {
-          score: 72, framework: 'ats-framework-v2',
+          score: 72, framework: 'ats-framework-v3',
           groups: [
             { key: 'searchability', label: 'Searchability', points: 24, max: 28, percent: 86, issues: 1 },
             { key: 'writing', label: 'Writing', points: 10, max: 20, percent: 49, issues: 2 },
@@ -111,7 +104,7 @@ describe('dashboard', () => {
             { id: 'A8', label: 'No filler or passive phrases', passed: false, points: 3, max: 7, fix: 'Replace "responsible for" with what you did.', group: 'writing' },
             { id: 'A1', label: 'Text can be read in order', passed: true, points: 5, max: 5, fix: null, group: 'searchability' },
           ],
-          first_fix: { check_id: 'A7', text: 'Add numbers (results, team size, percentages) to more bullets.', points: 10 },
+          first_fix: { check_id: 'A7', text: 'Add numbers.', points: 10 },
         },
       },
     }));
@@ -120,123 +113,31 @@ describe('dashboard', () => {
     expect(within(searchability).getByText('Add your phone.')).toBeInTheDocument();
     const writing = screen.getByRole('list', { name: 'Writing issues' });
     expect(within(writing).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(writing).getByText('Achievements have numbers')).toBeInTheDocument();
     expect(screen.queryByText('Text can be read in order')).not.toBeInTheDocument(); // passing checks are not listed
-    expect(screen.getByText(/Recommended first fix: Add numbers/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Go to/ })).not.toBeInTheDocument(); // the guided Canvas decides what is next
   });
 
-  it('lists every CV strength issue with the points it adds and a button to the right place in the Canvas', async () => {
-    setup(() => ({
-      status: 200,
-      data: {
-        ...ready,
-        cv_strength: {
-          percent: 56,
-          sections: [
-            {
-              key: 'contact', label: 'Contact and headline', points: 10, max: 20, complete: false, advice: 'x',
-              issues: [
-                { label: 'Phone number', points: 5, advice: 'Add your phone number.', target: 'personal' },
-                { label: 'Headline', points: 5, advice: 'Add your headline.', target: 'personal' },
-              ],
-            },
-            {
-              key: 'skills', label: 'Skills', points: 6, max: 10, complete: false, advice: 'x',
-              issues: [{ label: 'At least 5 skills', points: 4, advice: 'Add 2 more skills (at least 5).', target: 'skills' }],
-            },
-            { key: 'summary', label: 'Professional summary', points: 10, max: 10, complete: true, advice: null, issues: [] },
-          ],
-          next_step: { section: 'contact', points: 5, text: 'Add your phone number.', target: 'personal' },
-        },
-      },
-    }));
-    const contact = await screen.findByRole('list', { name: 'Contact and headline issues' });
-    expect(within(contact).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(contact).getByText('Phone number')).toBeInTheDocument();
-    expect(within(contact).getAllByText('+5')).toHaveLength(2);
-    expect(screen.getByText('2 issues to fix')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Professional summary issues' })).not.toBeInTheDocument(); // complete: not listed
-    expect(screen.getByText(/Recommended next step:/).closest('p')).toHaveTextContent('Add your phone number. (+5)');
-    const user = userEvent.setup();
-    await user.click(within(screen.getByRole('list', { name: 'Skills issues' })).getByRole('button', { name: 'Go to skills' }));
-    expect(await screen.findByRole('heading', { name: 'Canvas page ?go=skills' })).toBeInTheDocument();
-  });
-
-  it('puts a Go to button under each ATS issue that is fixed in the Canvas', async () => {
+  it('without credits names the issues and the points, locks the details, and never says every check passes', async () => {
     setup(() => ({
       status: 200,
       data: {
         ...ready,
         ats: {
-          score: 72, framework: 'ats-framework-v2', first_fix: null,
-          groups: [
-            { key: 'searchability', label: 'Searchability', points: 24, max: 28, percent: 86, issues: 1 },
-            { key: 'writing', label: 'Writing', points: 10, max: 20, percent: 49, issues: 2 },
-          ],
-          checks: [
-            { id: 'A3', label: 'Contact details complete', passed: false, points: 7, max: 11, fix: 'Add your phone.', group: 'searchability', fix_kind: 'go_contact' },
-            { id: 'A7', label: 'Achievements have numbers', passed: false, points: 0, max: 10, fix: 'Add numbers.', group: 'writing', fix_kind: 'go_experience' },
-            { id: 'A9', label: 'Bullets are 15 to 30 words', passed: false, points: 2, max: 5, fix: 'Split long bullets.', group: 'writing', fix_kind: null },
-          ],
-        },
-      },
-    }));
-    const searchability = await screen.findByRole('list', { name: 'Searchability issues' });
-    const user = userEvent.setup();
-    expect(within(screen.getByRole('list', { name: 'Writing issues' })).getAllByRole('button')).toHaveLength(1); // none for A9
-    await user.click(within(searchability).getByRole('button', { name: 'Go to contact details' }));
-    expect(await screen.findByRole('heading', { name: 'Canvas page ?go=personal' })).toBeInTheDocument();
-  });
-
-  it('the completeness issues of the one score get Go to buttons too', async () => {
-    setup(() => ({
-      status: 200,
-      data: {
-        ...ready,
-        ats: {
-          score: 74, framework: 'ats-framework-v3', first_fix: null,
-          groups: [{ key: 'completeness', label: 'Completeness', points: 11, max: 21, percent: 52, issues: 2 }],
-          checks: [
-            { id: 'C2', label: 'At least 5 skills', passed: false, points: 2, max: 6, fix: 'Add 3 more skills (at least 5).', group: 'completeness', fix_kind: 'go_skills' },
-            { id: 'C3', label: 'Education present', passed: false, points: 0, max: 5, fix: 'Add your education.', group: 'completeness', fix_kind: 'go_education' },
-          ],
-        },
-      },
-    }));
-    const list = await screen.findByRole('list', { name: 'Completeness issues' });
-    const user = userEvent.setup();
-    expect(within(list).getByRole('button', { name: 'Go to education' })).toBeInTheDocument();
-    await user.click(within(list).getByRole('button', { name: 'Go to skills' }));
-    expect(await screen.findByRole('heading', { name: 'Canvas page ?go=skills' })).toBeInTheDocument();
-  });
-
-  it('names the update and new-CV actions plainly', async () => {
-    setup(() => ({ status: 200, data: ready }));
-    expect(await screen.findByText('Update existing CV or start afresh')).toBeInTheDocument();
-    expect(screen.getByText('Make changes to your CV in canvas or start from scratch with a new CV.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Update CV' })).toHaveAttribute('href', '/canvas');
-    expect(screen.getByRole('button', { name: 'New CV' })).toBeInTheDocument();
-  });
-
-  it('says how many issues there are, never "Every check passes", when the details are locked', async () => {
-    setup(() => ({
-      status: 200,
-      data: {
-        ...ready,
-        ats: {
-          score: 62, framework: 'ats-framework-v2', checks: [], first_fix: null, details_locked: true,
+          score: 62, framework: 'ats-framework-v3', checks: [], first_fix: null, details_locked: true,
           groups: [
             { key: 'searchability', label: 'Searchability', points: 20, max: 21, percent: 97, issues: 1 },
             { key: 'writing', label: 'Writing', points: 0, max: 38, percent: 0, issues: 5 },
           ],
-          teaser: { issues: 6, points: 38, group: 'Writing', fix_points: 10, fix_preview: 'Start 3 of your', free_fix: null },
+          teaser: { issues: 6, points: 38, items: [{ label: 'Bullets start with a strong verb', group: 'Writing' }, { label: 'Achievements have numbers', group: 'Writing' }] },
         },
       },
     }));
-    expect(await screen.findByText(/6 issues found\. Fixing them can add up to \+38 points\./)).toBeInTheDocument();
+    expect(await screen.findByText(/6 issues found · up to \+38 points/)).toBeInTheDocument();
+    expect(screen.getByText('Bullets start with a strong verb')).toBeInTheDocument();
+    expect(screen.getAllByText('Which bullets, and the fix: with a credit')).toHaveLength(2);
     expect(screen.queryByText('Every check passes.')).not.toBeInTheDocument();
-    // a group at 0% still shows its percentage and a bar
-    expect(screen.getByTestId('pct-writing')).toHaveTextContent('0%');
+    expect(screen.getByRole('link', { name: 'Continue improving' })).toBeInTheDocument();
+    expect(screen.getByTestId('pct-writing')).toHaveTextContent('0%'); // a group at 0% still shows its percentage
   });
 
   it('shows the error and stays on the dashboard when the new CV cannot be uploaded', async () => {
@@ -246,30 +147,30 @@ describe('dashboard', () => {
         : { status: 200, data: ready },
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'New CV' }));
+    await user.click(await screen.findByRole('button', { name: 'Upload new CV' }));
     await user.upload(
       screen.getByTestId('replace-cv-input'),
       new File(['%PDF-1.4'], 'new.pdf', { type: 'application/pdf' }),
     );
     await user.click(screen.getByRole('button', { name: 'Upload and replace' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Only PDF and DOCX files are supported.');
-    expect(screen.getByRole('img', { name: 'CV strength 64 out of 100' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Your CV score 78 out of 100' })).toBeInTheDocument();
   });
 
   it('shows the upload prompt, not a 0% score, when there is no CV', async () => {
-    setup(() => ({ status: 200, data: { state: 'no_cv', plan: 'free', cv_strength: null, ats: null } }));
+    setup(() => ({ status: 200, data: { state: 'no_cv', plan: 'free', ats: null } }));
     expect(await screen.findByRole('heading', { name: 'Start with your CV' })).toBeInTheDocument();
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
     expect(screen.queryByText('ATS format score')).not.toBeInTheDocument();
   });
 
   it('says so while the CV is being read and when it could not be read', async () => {
-    setup(() => ({ status: 200, data: { state: 'parsing', plan: 'free', cv_strength: null, ats: null } }));
+    setup(() => ({ status: 200, data: { state: 'parsing', plan: 'free', ats: null } }));
     expect(await screen.findByText(/We are reading your CV/)).toBeInTheDocument();
   });
 
   it('offers manual entry when the CV could not be read', async () => {
-    setup(() => ({ status: 200, data: { state: 'needs_details', plan: 'free', cv_strength: null, ats: null } }));
+    setup(() => ({ status: 200, data: { state: 'needs_details', plan: 'free', ats: null } }));
     expect(await screen.findByText(/couldn't read your CV automatically/)).toBeInTheDocument();
   });
 
@@ -299,11 +200,10 @@ describe('dashboard', () => {
 });
 
 describe('what next', () => {
-  it('names the real section and check that are not complete, and every card opens a page', async () => {
+  it('shows the one score and the next step, and every card opens a page', async () => {
     setup(() => ({ status: 200, data: ready }), '/next');
-    expect(await screen.findByText('2 · CV strength: 64%')).toBeInTheDocument();
-    expect(screen.getByText(/Work experience adds 20 points\./)).toBeInTheDocument();
-    expect(screen.getByText('3 · ATS format score: 78')).toBeInTheDocument();
+    expect(await screen.findByText('2 · Your CV score: 78')).toBeInTheDocument();
+    expect(screen.queryByText(/CV strength/)).not.toBeInTheDocument();
     expect(screen.getByText(/The check "Contact details complete" is not passed yet \(\+4\)\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Go to your dashboard/ })).toHaveAttribute('href', '/dashboard');
     expect(screen.getByRole('link', { name: /Align your CV to a job spec/ })).toHaveAttribute('href', '/align');
@@ -313,6 +213,6 @@ describe('what next', () => {
   it('still works, without numbers, if the dashboard cannot be loaded', async () => {
     setup((req) => (req.url === '/api/dashboard' ? apiError(500, 'SERVER_ERROR') : { status: 204 }), '/next');
     expect(await screen.findByRole('link', { name: /Go to your dashboard/ })).toBeInTheDocument();
-    expect(screen.queryByText(/CV strength:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your CV score:/)).not.toBeInTheDocument();
   });
 });

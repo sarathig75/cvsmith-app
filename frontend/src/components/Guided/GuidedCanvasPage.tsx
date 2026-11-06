@@ -33,7 +33,7 @@ type View =
 
 
 /**
- * The guided Canvas (docs/GUIDED_CANVAS_PLAN.md, stage 4), at /canvas/guided until stage 6: the user chooses what to
+ * The guided Canvas (docs/GUIDED_CANVAS_PLAN.md, stages 4 to 6), the main screen at /canvas: the user chooses what to
  * improve, we write it, the user confirms, and the score and the CV update. The form Canvas is the "Advanced editor".
  */
 export function GuidedCanvasPage() {

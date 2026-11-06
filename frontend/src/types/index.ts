@@ -135,10 +135,8 @@ export type AtsGroup = { key: string; label: string; points: number; max: number
 export type AtsTeaser = {
   issues: number;
   points: number; // up to this many points can be gained
-  group: string | null; // the biggest fix's group
-  fix_points: number;
-  fix_preview: string | null; // its first few words; the rest is never sent
-  free_fix: string | null; // 'dates_format' when the free sample fix applies
+  /** The failing checks by name, biggest first. Nothing about where or how to fix them. */
+  items: { label: string; group: string | null }[];
 };
 export type AtsScore = {
   score: number;
@@ -152,18 +150,8 @@ export type AtsScore = {
 /** before: the uploaded file; after: the saved CV as the Classic PDF. Either can be null. */
 export type AtsPair = { before: AtsScore | null; after: AtsScore | null };
 
-export type CvStrength = {
-  percent: number;
-  sections: {
-    key: string; label: string; points: number; max: number; complete: boolean; advice?: string | null;
-    /** One entry per thing that still costs points: what it adds, what to change, where it is fixed. */
-    issues?: { label: string; points: number; advice: string; target: string }[];
-  }[];
-  next_step: { section: string; text: string; points: number; target?: string | null } | null;
-};
 export type Dashboard = {
   state: 'no_cv' | 'parsing' | 'ready' | 'needs_details';
-  cv_strength: CvStrength | null;
   ats: AtsScore | null;
   plan: 'free' | 'pro';
 };

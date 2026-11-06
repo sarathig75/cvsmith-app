@@ -138,7 +138,7 @@ written when chosen.
 | 3 | **Refactor the Canvas** (BUILT 2026-11-06: `useCvDraft`, `/canvas/advanced`) into a shared draft hook; add `/canvas/advanced`; no visible change | M | Lets the guided screen reuse draft, autosave, download |
 | 4 | **Guided shell** at `/canvas/guided` (BUILT 2026-11-06): options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
 | 5 | **Needs you and Fix a detail** (BUILT 2026-11-06: questions for empty roles, free skills and education, one combined "Add what is missing" flow as in the mock; Fix a detail for contact, titles, employers, dates, degrees, schools and summary text; the no-invention check alerts instead of refusing): question sets, from-answers endpoint and guard, detail list, events | L | The only new AI function |
-| 6 | **Journey and Dashboard**: guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
+| 6 | **Journey and Dashboard** (BUILT 2026-11-06: `/canvas` is guided, Dashboard has one score card, `cv_strength` and the old panels removed, teaser shows issue names): guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |
 
 | 8 | **Store the CV as one extended JSON Resume** (decided 2026-11-06, after the guided Canvas): see section 6a | L | A wide change to the data format; the guided screens must not change with it |

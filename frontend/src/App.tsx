@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { startSessionKeepAlive } from './services/session';
 import { useAuthStore } from './store/authStore';
 import { OnboardingScreen } from './components/Auth/OnboardingScreen';
@@ -14,6 +14,13 @@ import { SettingsPage } from './components/Settings/SettingsPage';
 import { PricingPage } from './pages/PricingPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 
+/** /canvas?go=<section> (an old link to a section of the form) opens the Advanced editor there; plain /canvas is guided. */
+function GuidedOrDeepLink() {
+  const { search } = useLocation();
+  if (new URLSearchParams(search).get('go')) return <Navigate to={`/canvas/advanced${search}`} replace />;
+  return <GuidedCanvasPage />;
+}
+
 export default function App() {
   // While logged in, activity keeps the session alive; 7 days without activity end it.
   const loggedIn = useAuthStore((s) => !!s.token);
@@ -27,11 +34,10 @@ export default function App() {
         <Route path="/next" element={<NextPage />} />
         <Route path="/align" element={<AlignStartPage />} />
         <Route path="/align/:id" element={<AlignResultPage />} />
-        <Route path="/canvas" element={<CanvasPage />} />
-        {/* The form Canvas stays reachable here when /canvas becomes the guided screen (docs/GUIDED_CANVAS_PLAN.md, stage 6). */}
+        {/* The guided Canvas is the main screen (docs/GUIDED_CANVAS_PLAN.md, stage 6). The form is the Advanced editor. */}
+        <Route path="/canvas" element={<GuidedOrDeepLink />} />
         <Route path="/canvas/advanced" element={<CanvasPage />} />
-        {/* The guided Canvas, reached here until stage 6 makes it /canvas (docs/GUIDED_CANVAS_PLAN.md). */}
-        <Route path="/canvas/guided" element={<GuidedCanvasPage />} />
+        <Route path="/canvas/guided" element={<Navigate to="/canvas" replace />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
