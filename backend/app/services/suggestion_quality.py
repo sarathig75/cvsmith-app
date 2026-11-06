@@ -121,6 +121,32 @@ def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> L
     return notes
 
 
+MAX_ANSWER_BULLETS = 6
+
+
+def answer_problems(suggested: str, elsewhere: Counter) -> List[str]:
+    """What is wrong with a description written from the user's answers (there is no earlier text to compare)."""
+    new = bullets_of(suggested)
+    notes: List[str] = []
+    if not new:
+        return ["Return bullet points, one per line, each starting with \"• \"."]
+    if len(new) > MAX_ANSWER_BULLETS:
+        notes.append(f"You wrote {len(new)} bullets. Write at most {MAX_ANSWER_BULLETS}: "
+                     "leave out the least important.")
+    if _share_in_range(new) < GOOD_SHARE:
+        notes.append(f"Every bullet must be {MIN_WORDS} to {MAX_WORDS} words. Join a short bullet with a related one, "
+                     f"and use only facts from the answers.")
+    filler = tx.filler_found(new)
+    if filler:
+        notes.append("These filler words are in the text: " + ", ".join(f"'{f}'" for f in filler) + ". Leave them out.")
+    mine = Counter(tx.opening_word(b) for b in new)
+    over = [v for v, n in mine.items() if v and elsewhere[v] + n > VERB_LIMIT]
+    if over:
+        notes.append("These verbs open too many bullets in the CV: " + ", ".join(v.capitalize() for v in over)
+                     + ". Open some bullets with other listed verbs.")
+    return notes
+
+
 def worse(original: str, suggested: str, field: str) -> bool:
     """A rewrite that adds bullets or lowers the share of 15 to 30 word bullets is never offered (A9 and A7 suffer)."""
     if field == "summary":
