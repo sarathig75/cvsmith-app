@@ -141,10 +141,37 @@ written when chosen.
 | 6 | **Journey and Dashboard**: guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |
 
+| 8 | **Store the CV as one extended JSON Resume** (decided 2026-11-06, after the guided Canvas): see section 6a | L | A wide change to the data format; the guided screens must not change with it |
+
 Sizes are relative (S under a day of work, M a few days, L about a week); they are my estimate, not measured.
 
 Each stage ends with: backend pytest and flake8, frontend type-check and vitest, a real-API run on at least two test CVs (never
 committed), the contract updated, the handoff updated, and CI green before merge.
+
+### 6a. Stage 8: one stored format (extended JSON Resume)
+
+Decided with the user on 2026-11-06 (option A: after the guided Canvas, not before; the export strips internal fields).
+
+Idea: the CV is saved as one JSON in an extended JSON Resume format, always current; the Canvas loads it on login; Export JSON
+hands it over. Today there are two: `content` (the Canvas shape, edited by the user) and `json_resume` (the parser output, never
+edited), and the export converts `content` when it is downloaded (`export_service.to_json_resume`).
+
+What the stage has to settle and build:
+- **The format.** JSON Resume plus extension fields under one namespace (for example `x-cvsmith`): entry ids (suggestions and
+  the guided flow point at an entry by id), the parsed parts already merged (`applied_parts`), the "current role" and year-only
+  flags, the kinds of "Others" items, and a `version` number so later changes can be migrated on read.
+- **A lossless mapping**, tested both ways with round-trip tests, between the text the user edits (a job description is one block
+  with "•" lines) and JSON Resume's summary plus `highlights`; skills (`{name, keywords}`); education (`institution`, `studyType`);
+  custom sections. Text and bullets must not change a little at each save.
+- **The raw parse stays** as an untouched snapshot (`json_resume` today): the "before" score is worked out from it, and edits must
+  not change it.
+- **Readers to update** (they read the Canvas shape today): `ats/facts.py`, `dashboard_service.py`, the score and preview
+  endpoints, `export_service.py`, the PDF template (`print.tsx`), `cv_facts` for suggestions, the evaluation runner, and the tests'
+  fixtures. The conversion between the stored JSON and the draft lives in `useCvDraft` (stage 3) so the screens do not change.
+- **A one-time migration** of every saved `content` to the new format, with the old column kept until the migration is checked.
+- **Export JSON strips the internal fields** (ids, flags, `x-cvsmith`): the file a user downloads is plain JSON Resume. Not yet
+  checked: whether the official JSON Resume schema allows extra keys everywhere; the export removes ours either way.
+- Contract first (`docs/API_CONTRACT.md`), then code, with a real-CV round trip on the test CVs.
 
 ## 7. Retired by the end
 
