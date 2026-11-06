@@ -178,23 +178,33 @@ What the stage has to settle and build:
 Decisions from the user: the parsed result becomes the working CV **on the server, as each part finishes**; the stored CV is **one
 JSON Resume with an `x-cvsmith` extension**; **no data migration**: the app is in test, every saved CV is test data and is dropped.
 
-**Storage (`cvs` table)**
+**Storage (`cvs` table): one stored copy**
 - `resume` (new, JSON): the working CV, extended JSON Resume, `x-cvsmith.version = 1`. The only copy the screens, the score, the
   PDF, suggestions, Align and Export read. Replaces `content`, `applied_parts` and `content_updated_at` (now `resume_updated_at`).
-- `json_resume` stays, renamed in meaning only: the raw parser output, written once per upload, never edited. Used for the "before"
-  score and for debugging. It is never sent to the browser.
-- Migration 0013 adds `resume`, drops `content` and `applied_parts`, and deletes every row of `cvs` (test data). **Before the pilot
-  has real users this must not be repeated**: after that, every format change needs a real conversion.
+- **No raw parse copy.** `json_resume` and `ats_before` are dropped (decided 2026-11-06). Each parsed part is converted and written
+  into `resume` as it finishes. The "before" score is not taken from the uploaded file: it is the score when the browser session
+  began (below). Cost: the original parse can no longer be re-read to debug a parsing complaint; acceptable while in test.
+- `ats_layout_after` stays (the layout facts of the generated PDF, keyed by a hash of the content).
+- Migration 0013 adds `resume`, drops `content`, `applied_parts`, `json_resume`, `ats_before`, and deletes every row of `cvs` (test
+  data, no data migration, decided 2026-11-06). **Before the pilot has real users this must not be repeated**: after that, every
+  format change needs a real conversion.
+
+**"Before" and "after" scores = per browser session (decided 2026-11-06)**
+- Before = the score when the session began; after = the current score. When a new session starts, the current score is the new
+  before. A session lasts until the browser tab is closed: the before score is kept in `sessionStorage` per CV, so leaving for the
+  Advanced editor and coming back keeps it. A new CV (upload) starts it again.
+- `GET /api/ats` returns only the current score (`after`); `before` is removed from the contract. The guided screen's "+N since you
+  started" reads the stored before.
 
 **One conversion, on the server (`app/services/resume.py`, new)**
 - `parse_to_resume(fragment)`: parser output to working-CV sections: dates kept only as `YYYY-MM` or `YYYY` (never invent a month),
   summary + `highlights` joined into one description block, skills flattened (a group's keywords become the skills), `studyType` +
   `area` joined as the degree, entry ids created here (uuid), "Others" mapped by kind. This is the Python port of the browser's
   `resumeToDraft.ts`; the browser copy is deleted.
-- Each finished part is written into `resume` only for sections the user has not edited (`x-cvsmith.edited`: the list of sections
-  the user has saved a change to). This replaces `applied_parts` and the merge in `mergeParsedIntoDraft`.
-- The "before" score converts `json_resume` with the same function, so `ats/facts.content_from_resume` (a second, partial copy)
-  is deleted. One reader: `facts.from_resume(resume)`.
+- Each finished part is written into `resume` only for sections the user has not edited. `x-cvsmith.edited` is not a version: it is
+  a field inside the working CV listing the sections the user has saved a change to (it replaces `applied_parts` and the merge in
+  `mergeParsedIntoDraft`).
+- `ats/facts.content_from_resume` (a second, partial copy of the conversion) is deleted. One reader: `facts.from_resume(resume)`.
 
 **Shape of `resume` (what is stored)**
 | Canvas draft | JSON Resume | extension |
@@ -222,7 +232,7 @@ ids and returns plain JSON Resume. Everything that read `cv.content` now reads `
 
 **Order of work (one PR)**: contract text; `resume.py` with round-trip and parse tests on synthetic CVs; migration 0013; readers
 (`ats/facts.py`, scoring and preview, `dashboard`, suggestions `cv_facts`, alignment, export, PDF route, CLI, evals); browser
-adapter; delete `resumeToDraft.ts`, `content_from_resume`, `applied_parts`; real-API run on the test CVs (never committed); handoff.
+adapter and the session-kept before score; delete `resumeToDraft.ts`, `content_from_resume`, `applied_parts`, `ats_before`; real-API run on the test CVs (never committed); handoff.
 
 ## 7. Retired by the end
 
