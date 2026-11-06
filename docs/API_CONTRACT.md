@@ -394,6 +394,9 @@ and headline), skills (2 points each up to 5) and a work role without all of tit
 
 ### One score (framework v3, added 2026-11-06; stage 1 of `docs/GUIDED_CANVAS_PLAN.md`)
 
+Built 2026-11-06 (backend `ats/score.py`, `ats/service.py`; Canvas and Dashboard buttons). The numbers in the table below were reproduced with the
+real code. A "Go to" button on a section with no entry yet (for example education) focuses its "Add" button.
+
 CV strength and the ATS score become one score. Same endpoints and shapes: `GET /api/ats`, `/api/dashboard`'s `ats` and
 `POST /api/ats/preview` return the score as before, with `framework: "ats-framework-v3"`.
 

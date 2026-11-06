@@ -52,8 +52,10 @@ def test_no_word_is_in_two_lists():
 
 
 def test_mode_points_add_up():
-    assert sum(score.MODE_A.values()) == 100
-    assert sum(score.MODE_B_CV.values()) == 60 and sum(score.MODE_B_JOB.values()) == 40
+    # v3 added A13 and C1 to C4 (25 points); the score is earned / applicable maximum * 100, so the sum is not 100
+    assert sum(score.MODE_A.values()) == 125 and sum(score.MODE_B_CV.values()) == 75
+    assert sum(score.MODE_B_JOB.values()) == 40
+    assert sum(v for k, v in score.MODE_A.items() if k.startswith("A") and k != "A13") == 100  # v2 points unchanged
 
 
 @pytest.mark.parametrize("word", ["managed", "manages", "managing", "led", "lead", "built", "build", "planned",
@@ -85,7 +87,7 @@ def test_a_complete_cv_scores_high_and_has_no_fix_for_passed_checks():
     assert result.score >= 85
     assert {c["id"] for c in result.checks} == set(score.MODE_A)
     assert all(c["fix"] is None for c in result.checks if c["passed"])
-    assert result.public()["framework"] == "ats-framework-v2"
+    assert result.public()["framework"] == "ats-framework-v3"
 
 
 def test_checks_use_the_framework_points():
@@ -369,7 +371,7 @@ def test_dashboard_scores_the_saved_cv(client, auth, renderer):
     body = client.get("/api/dashboard", headers=auth[0]).json()
     assert body["state"] == "ready" and body["plan"] == "free"
     assert 0 < body["cv_strength"]["percent"] <= 100
-    assert body["ats"]["framework"] == "ats-framework-v2" and 0 < body["ats"]["score"] <= 100
+    assert body["ats"]["framework"] == "ats-framework-v3" and 0 < body["ats"]["score"] <= 100
     ids = {c["id"] for c in body["ats"]["checks"]}
     assert {"A1", "A2", "A4", "A11"} <= ids                 # layout read from the generated PDF
     assert body["ats"]["first_fix"]["text"] and body["ats"]["details_locked"] is False and body["ats"]["teaser"] is None
@@ -455,7 +457,7 @@ def test_parsing_keeps_the_before_score_and_records_unmatched_terms(client, auth
         parsing_service.run_parsing(db, storage, FakeParser(), cv_id, key)
         cv = db.get(CV, cv_id)
         before = cv.ats_before
-        assert before["framework"] == "ats-framework-v2" and before["layout"]["headings"] == 3
+        assert before["framework"] == "ats-framework-v3" and before["layout"]["headings"] == 3
         assert "layout" in before and before["checks"]
         assert ({t.kind for t in db.scalars(select(UnmatchedTerm))} - {"verb", "skill", "title"}) == set()
     assert not list(client.upload_dir.rglob("*.pdf"))          # the file itself is still deleted
@@ -563,23 +565,24 @@ def test_contact_details_only_in_a_word_header_cost_points_in_the_layout_check()
 def test_checks_belong_to_groups_and_each_group_adds_up():
     result = score.score_mode_a(facts_mod.from_content(cv_content()), GOOD_LAYOUT, TODAY)
     groups = {g["key"]: g for g in result.groups}
-    assert list(groups) == ["searchability", "writing"]
-    assert groups["searchability"]["max"] == 12 + 12 + 11 + 8 + 9 + 6 + 6 and groups["writing"]["max"] == 36
+    assert list(groups) == ["completeness", "searchability", "writing"]
+    assert groups["searchability"]["max"] == 12 + 12 + 11 + 8 + 9 + 6 + 6 and groups["writing"]["max"] == 36 + 4
+    assert groups["completeness"]["max"] == 6 + 6 + 5 + 4
     for key, g in groups.items():
         members = [c for c in result.checks if c["group"] == key]
         assert g["points"] == round(sum(c["points"] for c in members), 1)
         assert g["issues"] == sum(1 for c in members if c["fix"])
         assert g["percent"] == round(g["points"] / g["max"] * 100)
-    assert sum(g["max"] for g in groups.values()) == 100
+    assert sum(g["max"] for g in groups.values()) == 125
 
 
 def test_job_match_has_four_groups_and_a_group_with_nothing_applicable_is_left_out():
     f = facts_mod.from_content(cv_content())
     req = score.Requirements(job_title="Lead Engineer", core_skills=["Kubernetes"], years_required=5)
     result = score.score_mode_b(f, GOOD_LAYOUT, req, TODAY)
-    assert [g["key"] for g in result.groups] == ["searchability", "writing", "hard_skills", "job_fit"]
+    assert [g["key"] for g in result.groups] == ["completeness", "searchability", "writing", "hard_skills", "job_fit"]
     bare = score.score_mode_b(f, GOOD_LAYOUT, score.Requirements(job_title="Zookeeper"), TODAY)
-    assert [g["key"] for g in bare.groups] == ["searchability", "writing"]
+    assert [g["key"] for g in bare.groups] == ["completeness", "searchability", "writing"]
 
 
 def test_failing_checks_say_what_the_canvas_can_do_about_them():
@@ -602,7 +605,7 @@ def test_failing_checks_say_what_the_canvas_can_do_about_them():
 def test_the_api_returns_groups_and_fix_kinds(client, auth, renderer):
     client.patch("/api/cv", headers=auth[0], json={"content": CONTENT})
     body = client.get("/api/dashboard", headers=auth[0]).json()["ats"]
-    assert [g["key"] for g in body["groups"]] == ["searchability", "writing"]
+    assert [g["key"] for g in body["groups"]] == ["completeness", "searchability", "writing"]
     assert all("group" in c and "fix_kind" in c for c in body["checks"])
 
 
@@ -684,3 +687,62 @@ def test_hosted_and_served_are_action_verbs():
         assert tx.is_strong_verb(word), word
     assert tx.is_strong_verb(tx.opening_word("Client: Telstra, Australia - Served as Scrum Master for the team"))
     assert tx.is_strong_verb(tx.opening_word("Hosted internal Knowledge Management sessions on budgeting"))
+
+
+# --- v3: completeness (C1 to C4) and the summary length (A13) --------------------------------------------------------
+
+def _facts(**over):
+    return facts_mod.from_content(cv_content(**over))
+
+
+def test_completeness_checks_say_what_is_missing_and_name_the_button_to_press():
+    bare = _facts(summary="", skills=["Python", "SQL"], education=[], personal={"name": "A B", "email": "a@b.co",
+                  "phone": "1", "location": "Pune", "linkedin": "in/ab", "headline": "", "portfolio": ""})
+    result = score.score_mode_a(bare, GOOD_LAYOUT, TODAY)
+    c = {x["id"]: x for x in result.checks}
+    assert c["C1"]["fix"] == "Write a short professional summary." and c["C1"]["fix_kind"] == "go_summary"
+    assert c["C2"]["fix"] == "Add 3 more skills (at least 5)." and c["C2"]["fix_kind"] == "go_skills"
+    assert c["C2"]["points"] == round(6 * 2 / 5, 1)                       # partial credit, as CV strength gave
+    assert c["C3"]["fix"] == "Add your education." and c["C3"]["fix_kind"] == "go_education"
+    assert c["C4"]["fix"].startswith("Add your headline") and c["C4"]["fix_kind"] == "go_contact"
+    assert {x["group"] for x in (c["C1"], c["C2"], c["C3"], c["C4"])} == {"completeness"}
+    assert "A13" not in c                                                  # no summary: the length check is left out
+
+
+def test_a_complete_cv_passes_every_completeness_check():
+    c = {x["id"]: x for x in score.score_mode_a(_facts(), GOOD_LAYOUT, TODAY).checks}
+    assert all(c[i]["passed"] and c[i]["fix"] is None for i in ("C1", "C2", "C3", "C4", "A13"))
+
+
+def test_a_summary_over_100_words_fails_a13_and_exactly_100_passes():
+    words = lambda n: " ".join(["word"] * n)  # noqa: E731
+    over = {x["id"]: x for x in score.score_mode_a(_facts(summary=words(101)), GOOD_LAYOUT, TODAY).checks}["A13"]
+    assert not over["passed"] and over["group"] == "writing" and over["fix_kind"] == "go_summary"
+    assert over["fix"] == "Your summary is 101 words. Keep it to 100 words or fewer (3 to 5 lines)."
+    at = {x["id"]: x for x in score.score_mode_a(_facts(summary=words(100)), GOOD_LAYOUT, TODAY).checks}["A13"]
+    assert at["passed"]
+
+
+def test_the_new_checks_count_in_job_alignment_at_reduced_points():
+    req = score.Requirements(job_title="Lead Engineer", core_skills=["Kubernetes"], years_required=5)
+    result = score.score_mode_b(_facts(), GOOD_LAYOUT, req, TODAY)
+    c = {x["id"]: x for x in result.checks}
+    assert (c["C1"]["max"], c["C2"]["max"], c["C3"]["max"], c["C4"]["max"], c["A13"]["max"]) == (4, 4, 3, 2, 2)
+
+
+def test_a_before_score_stored_under_an_older_framework_is_worked_out_again(client, auth, renderer):
+    storage = LocalStorage(str(client.upload_dir))
+    client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", GOOD_PDF, PDF_MIME)})
+    cv_id, key = client.queued_parse_jobs[-1]
+    with client.session_factory() as db:
+        parsing_service.run_parsing(db, storage, FakeParser(), cv_id, key)
+        cv = db.get(CV, cv_id)
+        old = {**cv.ats_before, "framework": "ats-framework-v2", "score": 1,
+               "checks": [c for c in cv.ats_before["checks"] if not c["id"].startswith("C") and c["id"] != "A13"]}
+        cv.ats_before = old
+        db.commit()
+    from tests.conftest import grant
+    grant(client, "suggestion", 1)  # without credits the checks are withheld
+    body = client.get("/api/ats", headers=auth[0]).json()
+    assert body["before"]["framework"] == "ats-framework-v3" and body["before"]["score"] > 1
+    assert {"C1", "C2", "C3", "C4"} <= {c["id"] for c in body["before"]["checks"]}   # the same framework as "after"

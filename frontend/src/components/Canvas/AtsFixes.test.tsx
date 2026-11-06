@@ -42,11 +42,11 @@ const ats: AtsScore = {
   ],
 };
 
-function open() {
+function open(score: AtsScore = ats) {
   useAuthStore.getState().setAuth('t', sampleUser);
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
-    if (req.url === '/api/ats') return { status: 200, data: { before: null, after: ats } };
+    if (req.url === '/api/ats') return { status: 200, data: { before: null, after: score } };
     if (req.method === 'post' && req.url === '/api/suggestions') {
       const body = req.data as { field: string; entry_id: string; text: string };
       return {
@@ -118,6 +118,26 @@ describe('Fixes offered by the ATS score panel', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     expect(document.activeElement).toHaveValue('');
     expect(document.activeElement?.closest('section')).toHaveAttribute('data-preview-target', 'personal');
+  });
+
+  it('the completeness and summary checks jump to the summary, skills and education sections', async () => {
+    const complete: AtsScore = {
+      ...ats,
+      framework: 'ats-framework-v3',
+      checks: [
+        fail({ id: 'C1', label: 'Professional summary present', fix: 'Write a short professional summary.', group: 'completeness', fix_kind: 'go_summary' }),
+        fail({ id: 'C2', label: 'At least 5 skills', fix: 'Add 3 more skills (at least 5).', group: 'completeness', fix_kind: 'go_skills' }),
+        fail({ id: 'C3', label: 'Education present', fix: 'Add your education.', group: 'completeness', fix_kind: 'go_education' }),
+      ],
+      groups: [{ key: 'completeness', label: 'Completeness', points: 6, max: 21, percent: 29, issues: 3 }],
+    };
+    open(complete);
+    const user = userEvent.setup();
+    await openPanel(user);
+    for (const [name, target] of [['Go to summary', 'summary'], ['Go to skills', 'skills'], ['Go to education', 'education']]) {
+      await user.click(screen.getByRole('button', { name }));
+      expect(document.activeElement?.closest(`[data-preview-target="${target}"]`)).not.toBeNull();
+    }
   });
 
   it('numbers can only come from the user: the button jumps to work experience, nothing is changed', async () => {

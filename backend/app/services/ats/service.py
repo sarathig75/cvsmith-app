@@ -19,7 +19,7 @@ from app.models.cv import CV
 from app.services import learning_service
 from app.services.ats import facts as facts_mod
 from app.services.ats import layout as layout_mod
-from app.services.ats.score import ScoreResult, score_mode_a
+from app.services.ats.score import FRAMEWORK, ScoreResult, score_mode_a
 from app.services.pdf_service import PdfError, PdfRenderer
 from app.services.storage_service import StorageService
 
@@ -84,9 +84,18 @@ def current_score(db: Session, cv: CV, renderer: PdfRenderer, today: Optional[da
 
 
 def before_score(cv: CV) -> Optional[Dict[str, Any]]:
+    """The score of the uploaded file. One stored under an older framework is worked out again from the parsed CV and
+    the stored layout facts, so a before and an after score are never on different frameworks."""
     b = cv.ats_before
     if not b:
         return None
+    if b.get("framework") != FRAMEWORK and cv.json_resume:
+        try:
+            content = facts_mod.content_from_resume(cv.json_resume)
+            result = score_mode_a(facts_mod.from_content(content), b.get("layout")).public()
+            return {k: result[k] for k in ("score", "checks", "first_fix", "framework") if k in result}
+        except Exception:  # noqa: BLE001 - the stored score is better than none
+            logger.exception("CV %s: could not work out the before score again", cv.id)
     return {k: b[k] for k in ("score", "checks", "first_fix", "framework") if k in b}
 
 
