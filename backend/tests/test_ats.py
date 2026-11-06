@@ -764,3 +764,20 @@ def test_preview_now_is_the_score_shown_even_when_the_stored_layout_belongs_to_o
     shown = client.get("/api/ats", headers=auth[0]).json()["after"]["score"]
     assert r["score_now"] == shown and r["score_after"] == shown
     assert shown < 80                                                       # unreadable text in the PDF: a real change
+
+
+def test_preview_counts_skills_and_education_that_would_be_added(client, auth, renderer):
+    from tests.conftest import grant
+    content = cv_content()
+    content["skills"], content["education"] = [], []
+    assert client.patch("/api/cv", headers=auth[0], json={"content": content}).status_code == 200
+    grant(client, "suggestion", 1)
+    body = {"changes": [{"field": "skills", "text": "Excel, SQL, Excel, Jira, Power BI, Tableau"},
+                        {"field": "education", "text": "BSc Computer Science | University of Pune"}]}
+    out = client.post("/api/ats/preview", headers=auth[0], json=body).json()
+    now = {c["id"]: c for c in out["checks_now"]}
+    after = {c["id"]: c for c in out["checks_after"]}
+    assert out["score_after"] > out["score_now"]
+    assert not now["C2"]["passed"] and after["C2"]["passed"]
+    assert not now["C3"]["passed"] and after["C3"]["passed"]
+    assert client.get("/api/cv", headers=auth[0]).json()["content"]["skills"] == []   # nothing saved

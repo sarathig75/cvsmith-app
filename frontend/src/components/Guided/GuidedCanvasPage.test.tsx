@@ -94,7 +94,7 @@ describe('guided Canvas', () => {
     expect(screen.getByRole('progressbar', { name: 'Completeness' })).toHaveAttribute('aria-valuenow', '48');
     const jobs = screen.getByRole('button', { name: /Rewrite your job descriptions/ });
     expect(jobs).toHaveTextContent('up to +10'); // A6 6 + A9 4
-    const missing = screen.getByRole('link', { name: /Add what is missing/ });
+    const missing = screen.getByRole('link', { name: /Other details only you know/ });
     expect(missing).toHaveAttribute('href', '/canvas/advanced?go=skills');
     expect(missing).toHaveTextContent(/opens the Advanced editor/);
     expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Led it'); // the live CV
@@ -159,7 +159,7 @@ describe('guided Canvas', () => {
     open();
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('link', { name: /Add what is missing/ }));
+    await user.click(screen.getByRole('link', { name: /Other details only you know/ }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/canvas/advanced?go=skills');
   });
 
@@ -230,26 +230,32 @@ describe('guided Canvas', () => {
       const user = userEvent.setup();
       await waitMenu();
       const names = screen.getAllByRole('button').map((b) => b.textContent ?? '');
-      const at = (re: RegExp) => names.findIndex((n) => re.test(n));
-      expect(at(/Describe your roles/)).toBeLessThan(at(/Add your skills/)); // roles first, then skills, then education
-      expect(at(/Add your skills/)).toBeLessThan(at(/Add your education/));
-      await user.click(screen.getByRole('button', { name: /Describe your roles/ }));
-      expect(screen.getByRole('button', { name: 'Write it' })).toBeDisabled(); // "what did you do" is required
+      expect(names.find((n) => /^(Add what is missing|Rewrite|Write|Shorten)/.test(n))).toMatch(/^Add what is missing/); // first option
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
+      expect(screen.getByRole('heading', { name: 'Tell us about Manager at Northwind' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add to my CV (free)' })).toBeDisabled(); // nothing typed yet
       await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the delivery team');
-      await user.type(screen.getByLabelText('Which tools or methods did you use?'), 'Jira');
-      await user.click(screen.getByRole('button', { name: 'Write it' }));
+      await user.type(screen.getByLabelText('Tools or methods you used'), 'Jira');
+      await user.type(screen.getByLabelText(/Skills to add/), 'Excel, SQL');
+      await user.type(screen.getByLabelText('Degree'), 'BSc Computer Science');
+      await user.type(screen.getByLabelText('School or university'), 'Pune University');
+      await user.click(screen.getByRole('button', { name: 'Write it for me' }));
       expect(await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 })).toHaveTextContent('replatforming');
       expect(calls.find((c) => c.url === '/api/suggestions/from-answers')?.data).toMatchObject({
         field: 'experience', entry_id: 'e1', did: 'Ran the delivery team', tools: 'Jira', numbers: '',
         context: { title: 'Manager', company: 'Northwind' },
       });
-      expect(screen.getByRole('region', { name: 'Now' })).toHaveTextContent('(empty)');
+      expect(screen.getByRole('region', { name: 'Added to Skills' })).toHaveTextContent('Excel, SQL');
+      expect(screen.getByRole('region', { name: 'Added to Education' })).toHaveTextContent('BSc Computer Science, Pune University');
+      const preview = calls.find((c) => c.url === '/api/ats/preview')?.data as { changes: { field: string; text: string }[] };
+      expect(preview.changes.map((x) => x.field)).toEqual(['experience', 'skills', 'education']); // one prediction for everything
       expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged yet
       await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
       await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming'), { timeout: 5000 });
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Pune University'); // added with the role
       expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
       expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('guide_correction_applied'))?.data).toEqual({
-        event: 'guide_correction_applied', option: 'describe', source: 'answers',
+        event: 'guide_correction_applied', option: 'missing', source: 'answers',
       });
     }, 30000);
 
@@ -257,9 +263,9 @@ describe('guided Canvas', () => {
       open({ cv: emptyRole, scores: [score(50, wanting)], answers: () => ({ status: 201, data: suggestion({ original: '', missing_details: ['Tableau', '40'] }) }) });
       const user = userEvent.setup();
       await waitMenu();
-      await user.click(screen.getByRole('button', { name: /Describe your roles/ }));
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
       await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the team');
-      await user.click(screen.getByRole('button', { name: 'Write it' }));
+      await user.click(screen.getByRole('button', { name: 'Write it for me' }));
       expect(await screen.findByRole('note', {}, { timeout: 4000 })).toHaveTextContent('Tableau, 40 are not in what you told us');
       expect(screen.getByRole('button', { name: 'Apply (1 credit)' })).toBeEnabled();
     }, 20000);
@@ -268,23 +274,25 @@ describe('guided Canvas', () => {
       open({ cv: emptyRole, scores: [score(50, wanting)] });
       const user = userEvent.setup();
       await waitMenu();
-      await user.click(screen.getByRole('button', { name: /Describe your roles/ }));
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
       await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the team');
-      await user.click(screen.getByRole('button', { name: 'Write it' }));
+      await user.click(screen.getByRole('button', { name: 'Write it for me' }));
       await user.click(await screen.findByRole('button', { name: 'Change my answers' }, { timeout: 4000 }));
       expect(screen.getByLabelText('What did you do in this role?')).toHaveValue('Ran the team');
     }, 20000);
 
-    it('adds skills for free: no credit, no AI call, and the CV changes', async () => {
-      const calls = open({ cv: emptyRole, scores: [score(50, wanting)] });
+    it('adds only skills for free when no role needs writing: no credit, no AI call, and the CV changes', async () => {
+      const skillsOnly: CV = { ...emptyRole, content: { ...emptyRole.content, experience: [{ ...(emptyRole.content as typeof draft).experience[0], description: '• Led it' }] } };
+      const calls = open({ cv: skillsOnly, scores: [score(50, wanting)] });
       const user = userEvent.setup();
       await waitMenu();
-      await user.click(screen.getByRole('button', { name: /Add your skills/ }));
-      await user.type(screen.getByLabelText('Your skills'), 'Excel, SQL');
-      await user.click(screen.getByRole('button', { name: 'Add' }));
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
+      await user.type(screen.getByLabelText(/Skills to add/), 'Excel, SQL');
+      await user.click(screen.getByRole('button', { name: 'Add to my CV (free)' }));
       expect(await screen.findByText(/What next\?/)).toBeInTheDocument();
       expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Excel');
-      expect(calls.some((c) => c.url.startsWith('/api/suggestions'))).toBe(false);
+      // no credit taken and nothing written from answers (the next option is only prefetched, uncharged)
+      expect(calls.some((c) => c.url === '/api/suggestions/from-answers' || (c.method === 'patch' && c.url.startsWith('/api/suggestions')))).toBe(false);
       expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('"source":"free"'))).toBeTruthy();
     }, 20000);
 
@@ -293,9 +301,10 @@ describe('guided Canvas', () => {
       const user = userEvent.setup();
       await waitMenu();
       await user.click(screen.getByRole('button', { name: 'Fix a detail' }));
-      await user.click(screen.getByRole('button', { name: /Employer \(Manager\)\s*Northwind/ }));
-      await user.clear(screen.getByLabelText(/Employer/));
-      await user.type(screen.getByLabelText(/Employer/), 'Contoso');
+      expect(screen.getByRole('region', { name: 'Manager at Northwind' })).toBeInTheDocument(); // grouped by job
+      await user.click(within(screen.getByRole('region', { name: 'Manager at Northwind' })).getByRole('button', { name: /Employer\s*Northwind/ }));
+      await user.clear(screen.getByLabelText('Employer'));
+      await user.type(screen.getByLabelText('Employer'), 'Contoso');
       expect(screen.getByText('Contoso', { selector: 'p' })).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Apply (free)' }));
       await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Contoso'));

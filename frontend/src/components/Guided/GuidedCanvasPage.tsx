@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
 import { recordGuideEvent } from '../../services/suggestionService';
-import type { Answers } from '../../services/suggestionService';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile } from '../../utils/postAuth';
@@ -13,8 +12,8 @@ import { CvStatus } from '../Canvas/CvStatus';
 import { PreviewPanel } from '../Canvas/PreviewPanel';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 import { useCvDraft } from '../Canvas/useCvDraft';
-import { AddStep } from './AddStep';
-import { AnswerStep } from './AnswerStep';
+import { AnswerStep, extrasOf, NOTHING } from './AnswerStep';
+import type { Typed } from './AnswerStep';
 import { DetailFixer } from './DetailFixer';
 import { guideOptions } from './guideOptions';
 import type { GuideOption } from './guideOptions';
@@ -28,11 +27,9 @@ import { useGuideScore } from './useGuideScore';
 type View =
   | { kind: 'menu' }
   | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
-  | { kind: 'answers'; option: GuideOption; index: number; applied: number; answers: Answers | null; last: Answers }
-  | { kind: 'add'; option: GuideOption }
+  | { kind: 'answers'; option: GuideOption; index: number; applied: number; typed: Typed | null; last: Typed }
   | { kind: 'detail' };
 
-const NO_ANSWERS: Answers = { did: '', tools: '', numbers: '' };
 
 /**
  * The guided Canvas (docs/GUIDED_CANVAS_PLAN.md, stage 4), at /canvas/guided until stage 6: the user chooses what to
@@ -82,7 +79,7 @@ export function GuidedCanvasPage() {
       await refresh();
     }
     if (view.index + 1 < view.option.targets.length) {
-      setView(view.kind === 'answers' ? { ...view, index: view.index + 1, applied, answers: null, last: NO_ANSWERS } : { ...view, index: view.index + 1, applied });
+      setView(view.kind === 'answers' ? { ...view, index: view.index + 1, applied, typed: null, last: NOTHING } : { ...view, index: view.index + 1, applied });
       return;
     }
     setDone((d) => (applied > 0 ? [...d, view.option] : d));
@@ -93,17 +90,17 @@ export function GuidedCanvasPage() {
   const pick = (o: GuideOption) => {
     setNote('');
     recordGuideEvent('guide_option_chosen', o.id);
-    if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, answers: null, last: NO_ANSWERS });
-    else if (o.kind === 'add') setView({ kind: 'add', option: o });
+    if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, typed: null, last: NOTHING });
     else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
   };
 
-  const addDone = async () => {
-    if (view.kind !== 'add') return;
-    recordGuideEvent('guide_correction_applied', view.option.id, 'free');
-    setDone((d) => [...d, view.option]);
-    setView({ kind: 'menu' });
-    setNote('');
+  /** Skills and education typed in: added to the CV, free. */
+  const addExtras = (typed: Typed) => {
+    const ex = extrasOf(typed);
+    const fresh = ex.skills.filter((x) => !draft.skills.includes(x));
+    if (fresh.length) c.patch({ skills: [...draft.skills, ...fresh] });
+    if (ex.education) c.patch({ education: [...draft.education, { id: crypto.randomUUID(), degree: ex.education.degree, school: ex.education.school, start: '', end: '', score: '' }] });
+    return fresh.length > 0 || !!ex.education;
   };
 
   const uploadNewCv = async (file: File) => {
@@ -179,19 +176,29 @@ export function GuidedCanvasPage() {
               <Menu score={score.score} options={options} done={done} note={note} credits={credits} first={done.length === 0}
                 onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
             )}
-            {ready && score && view.kind === 'answers' && !view.answers && (
+            {ready && score && view.kind === 'answers' && !view.typed && (
               <AnswerStep
                 key={`a:${view.option.id}:${view.index}`}
                 option={view.option}
                 index={view.index}
                 initial={view.last}
-                onSubmit={(answers) => setView({ ...view, answers, last: answers })}
+                onSubmit={(typed) => {
+                  const target = view.option.targets[view.index];
+                  if (target && typed.answers.did.trim()) {
+                    setView({ ...view, typed, last: typed }); // AI writes the role: confirm screen next
+                    return;
+                  }
+                  // nothing to write (skills or education only): add them, free
+                  const added = view.index === 0 && addExtras(typed);
+                  if (added) recordGuideEvent('guide_correction_applied', 'missing', 'free');
+                  void end(added ? 'applied' : 'skipped');
+                }}
                 onBack={() => setView({ kind: 'menu' })}
               />
             )}
-            {ready && score && view.kind === 'answers' && view.answers && (
+            {ready && score && view.kind === 'answers' && view.typed && (
               <RewriteStep
-                key={`w:${view.option.id}:${view.index}:${JSON.stringify(view.answers)}`}
+                key={`w:${view.option.id}:${view.index}:${JSON.stringify(view.typed)}`}
                 option={view.option}
                 index={view.index}
                 cache={cache.current}
@@ -200,12 +207,11 @@ export function GuidedCanvasPage() {
                 onUsed={c.refreshBalance}
                 onEnd={end}
                 onBack={() => setView({ kind: 'menu' })}
-                answers={view.answers}
-                onChangeAnswers={() => setView({ ...view, answers: null })}
+                answers={view.typed.answers}
+                onChangeAnswers={() => setView({ ...view, typed: null })}
+                extras={view.index === 0 ? extrasOf(view.typed) : undefined}
+                applyExtras={view.index === 0 ? () => addExtras(view.typed!) : undefined}
               />
-            )}
-            {ready && score && view.kind === 'add' && (
-              <AddStep option={view.option} draft={draft} patch={c.patch} onDone={() => void addDone()} onBack={() => setView({ kind: 'menu' })} />
             )}
             {ready && score && view.kind === 'detail' && (
               <DetailFixer
@@ -284,7 +290,6 @@ function Menu({
                 )}
               </span>
               <span className="mt-0.5 block text-sm text-slate-600">{o.description}</span>
-              {o.kind === 'add' && <span className="mt-1 block font-mono text-[11px] uppercase tracking-wider text-success-text">Free</span>}
               {o.kind === 'needs' && (
                 <span className="mt-1 block font-mono text-[11px] uppercase tracking-wider text-warning-text">Only you know this: opens the Advanced editor</span>
               )}

@@ -773,5 +773,12 @@ Event `suggestion_requested` with `source: "answers"`.
 `guide_correction_applied`, `guide_correction_skipped`, `detail_fixed`, `advanced_editor_opened`, `summary_shortened`;
 `option` a short lowercase word (`^[a-z_]{1,30}$`); `source` `ai`, `answers` or `free`. Anything else is 422.
 
-Free steps (skills, education, "Fix a detail") change the CV in the browser and are saved by the normal autosave
-(`PATCH /api/cv`); they call no AI and charge nothing. Dates are not part of "Fix a detail" yet (stage 6).
+**"Add what is missing"** is one option in the guide (as in the approved mock): questions for a role with no description
+and, on the first screen, skills and an education entry to type in. The role is written by `from-answers`; the confirm
+screen shows the written role and what is added to Skills and Education with one predicted score and one
+"Apply (1 credit)". With no role to write (only skills or education missing) nothing is written and it is free.
+`POST /api/ats/preview` accepts two more change fields for this: `skills` (text: comma separated, added to the skills
+already saved) and `education` (text: `Degree | School`, added as one entry). Free steps change the CV in the browser
+and are saved by the normal autosave (`PATCH /api/cv`); they call no AI and charge nothing.
+"Fix a detail" (free) covers contact fields, each job's title, employer and dates, each degree and school, and the
+summary text, grouped as in the mock.

@@ -5,18 +5,20 @@ import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 
 /** One thing the guided Canvas can offer (docs/GUIDED_CANVAS_PLAN.md, section 4). */
 export type GuideOption = {
-  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'describe' | 'skills' | 'education';
+  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'needs';
   title: string;
   description: string;
   /** The most the checks it fixes could add ("up to +N"); null when the details of the score are not available. */
   gain: number | null;
-  /** 'rewrite': we write it and the user confirms. 'answers': the user answers questions and we write it from them. 'add': the user types the missing item (free). 'needs': the rest, in the Advanced editor. */
-  kind: 'rewrite' | 'answers' | 'add' | 'needs';
+  /** 'rewrite': we write it and the user confirms. 'answers' ("Add what is missing"): questions about roles with no description, plus skills and education to type in. 'needs': the rest, in the Advanced editor. */
+  kind: 'rewrite' | 'answers' | 'needs';
   /** For a rewrite: the texts to rewrite, one confirm screen each. */
   targets: Target[];
   /** For 'needs': the failing checks and the Canvas section to open for the first. */
   checks: AtsCheck[];
   goTo?: string;
+  /** For 'answers': the free additions to ask for on the first screen. */
+  extras?: { skills: boolean; education: boolean };
 };
 
 export type Target = { label: string; request: SuggestionRequest };
@@ -115,43 +117,41 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
   }
 
   const empty = emptyTargets(draft);
-  if (empty.length > 0) {
-    const missing = failing([...WORDING, 'A7']);
-    options.push({
-      id: 'describe', kind: 'answers', title: 'Describe your roles',
-      description: `${empty.length} ${empty.length === 1 ? 'role has' : 'roles have'} no description. Answer 3 short questions and we write it from your answers.`,
-      gain: checks ? sum(missing) : null, targets: empty, checks: missing,
-    });
-  }
-  const handled: string[] = [];
+  const noSkills = draft.skills.length === 0;
+  const noEducation = draft.education.length === 0;
+  const roleFail = failing([...WORDING, 'A7']);
   const skillsFail = failing(['C2']);
-  if (draft.skills.length === 0 && (checks === null || skillsFail.length > 0)) {
-    handled.push('go_skills');
-    options.push({
-      id: 'skills', kind: 'add', title: 'Add your skills',
-      description: 'You have none listed. Type them in; this is free.', gain: checks ? sum(skillsFail) : null, targets: [], checks: skillsFail,
-    });
-  }
   const eduFail = failing(['C3']);
-  if (draft.education.length === 0 && (checks === null || eduFail.length > 0)) {
-    handled.push('go_education');
+  const asksRoles = empty.length > 0;
+  const asksSkills = noSkills && (checks === null || skillsFail.length > 0);
+  const asksEducation = noEducation && (checks === null || eduFail.length > 0);
+  if (asksRoles || asksSkills || asksEducation) {
+    const gaps = [
+      asksRoles && `${empty.length === 1 ? 'one role has' : `${empty.length} roles have`} no description`,
+      asksSkills && 'your skills list is empty',
+      asksEducation && 'you have no education listed',
+    ].filter(Boolean) as string[];
+    const text = gaps.join(' and ');
+    const handledChecks = [...(asksRoles ? roleFail : []), ...(asksSkills ? skillsFail : []), ...(asksEducation ? eduFail : [])];
     options.push({
-      id: 'education', kind: 'add', title: 'Add your education',
-      description: 'You have none listed. Add your degree and school; this is free.', gain: checks ? sum(eduFail) : null, targets: [], checks: eduFail,
+      id: 'missing', kind: 'answers', title: 'Add what is missing',
+      description: `${text.charAt(0).toUpperCase()}${text.slice(1)}. We will ask you a few questions.`,
+      gain: checks ? sum(handledChecks) : null, targets: empty, checks: handledChecks,
+      extras: { skills: asksSkills, education: asksEducation },
     });
   }
 
+  const handled = [asksSkills && 'go_skills', asksEducation && 'go_education'].filter(Boolean) as string[];
   const needs = (checks ?? []).filter((c) => c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? ''));
   if (needs.length > 0) {
     options.push({
-      id: 'missing', kind: 'needs', title: 'Add what is missing',
+      id: 'needs', kind: 'needs', title: 'Other details only you know',
       description: needs.map((c) => c.label).join(', ') + '.',
       gain: sum(needs), targets: [], checks: needs, goTo: SECTION_OF[needs[0].fix_kind ?? ''],
     });
   }
 
-  // Empty roles come first (the user's choice); then the biggest gain, with skills and education ahead of equals.
-  const rank = (o: GuideOption) => ['describe', 'skills', 'education'].indexOf(o.id) + 1 || 9;
-  const first = (o: GuideOption) => (o.id === 'describe' ? 0 : 1);
-  return options.sort((a, b) => first(a) - first(b) || (b.gain ?? -1) - (a.gain ?? -1) || rank(a) - rank(b));
+  // What is missing comes first (the user's choice: empty roles, then skills, then education); then the biggest gain.
+  const first = (o: GuideOption) => (o.id === 'missing' ? 0 : 1);
+  return options.sort((a, b) => first(a) - first(b) || (b.gain ?? -1) - (a.gain ?? -1));
 }
