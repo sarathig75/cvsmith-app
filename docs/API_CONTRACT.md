@@ -815,3 +815,24 @@ summary text, grouped as in the mock.
   The unmatched terms are still recorded once per upload, when parsing finishes.
 - **Applied parts:** the browser sends `applied_parts` (the parsed parts it has taken) with each save, and takes every
   part that is `complete` on load, because `content` already holds it. Not stored.
+
+## Guided Canvas (stage 9): the details only you know
+
+- **Guide option `details`** ("Add the details only you know"): a session of short questions the browser works out from the
+  draft (`frontend/src/components/Guided/detailSteps.ts`): contact details (A3: phone, location, a link; name and email if
+  missing), a job title or employer (A12), dates (A5: missing, an end before a start, or two styles), and numbers for bullets
+  without one (A7, shown while under 40% of the bullets have a number; at most 5 bullets per job or project). Contact, jobs and
+  dates are typed in, change the draft and save by the normal autosave: free, no AI. "Show years only everywhere" is free and
+  can be undone in the step. Checks it cannot fix (for example the standard headings) stay as a link to the Advanced editor.
+- **`POST /api/suggestions/add-facts`** (auth): body `{field: "experience"|"projects", entry_id?, text, facts: [{bullet, text}],
+  context?}`; `text` is the description as it is now, `bullet` counts from 1 in the order the checks read the bullets. A fact
+  without a digit is skipped; none left, or a bullet that is not there, is 422. Returns a normal `Suggestion` (201, `original` =
+  `text`). The AI puts each fact into the bullet it names and changes nothing else; it is asked once more if a fact is missing from
+  the result, and the usual checks apply (15 to 30 word bullets, verb limits, never lowers the score). **Never refused for
+  invented details:** a name or number in the result that the text, the facts and the CV do not contain is returned in
+  `missing_details` (an alert). Nothing is charged when it is written; 402 `PAYMENT_REQUIRED` before any AI call when there is no
+  credit; the credit is taken by `PATCH /api/suggestions/:id` `{status: "accepted"}`. Event `suggestion_requested` with
+  `source: "facts"`.
+- **Events:** `guide_option_chosen` with `option: "details"`; `detail_fixed` per free step with `option` `contact`, `role` or
+  `dates` and `source: "free"`; `guide_correction_applied` / `guide_correction_skipped` with `source: "facts"` for numbers.
+  `POST /api/events` now also accepts `source: "facts"`.

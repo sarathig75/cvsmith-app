@@ -15,6 +15,7 @@ import { useCvDraft } from '../Canvas/useCvDraft';
 import { AnswerStep, extrasOf, NOTHING } from './AnswerStep';
 import type { Typed } from './AnswerStep';
 import { DetailFixer } from './DetailFixer';
+import { DetailsSession } from './DetailsSession';
 import { guideOptions } from './guideOptions';
 import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
@@ -29,6 +30,7 @@ type View =
   | { kind: 'menu' }
   | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
   | { kind: 'answers'; option: GuideOption; index: number; applied: number; typed: Typed | null; last: Typed }
+  | { kind: 'session'; option: GuideOption; startScore: number | null }
   | { kind: 'detail' };
 
 
@@ -133,7 +135,8 @@ export function GuidedCanvasPage() {
   const pick = (o: GuideOption) => {
     setNote('');
     recordGuideEvent('guide_option_chosen', o.id);
-    if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, typed: null, last: NOTHING });
+    if (o.kind === 'session') setView({ kind: 'session', option: o, startScore: score?.score ?? null });
+    else if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, typed: null, last: NOTHING });
     else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
   };
 
@@ -255,6 +258,26 @@ export function GuidedCanvasPage() {
                 onChangeAnswers={() => setView({ ...view, typed: null })}
                 extras={view.index === 0 ? extrasOf(view.typed) : undefined}
                 applyExtras={view.index === 0 ? () => addExtras(view.typed!) : undefined}
+              />
+            )}
+            {ready && score && view.kind === 'session' && (
+              <DetailsSession
+                option={view.option}
+                draft={draft}
+                patch={c.patch}
+                score={score.score}
+                startScore={view.startScore}
+                flush={c.flush}
+                accept={c.acceptSuggestion}
+                onUsed={c.refreshBalance}
+                cache={cache.current}
+                refresh={refresh}
+                onBack={() => setView({ kind: 'menu' })}
+                onFinish={(applied) => {
+                  if (applied > 0) setDone((d) => [...d.filter((x) => x.id !== 'details'), { id: 'details', title: view.option.title }]);
+                  setNote(applied === 0 ? 'Nothing was changed.' : '');
+                  setView({ kind: 'menu' });
+                }}
               />
             )}
             {ready && score && view.kind === 'detail' && (

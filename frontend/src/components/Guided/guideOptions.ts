@@ -2,16 +2,18 @@ import type { AtsCheck, AtsScore, SuggestionRequest } from '../../types';
 import type { CvDraft } from '../../types/cvDraft';
 import { gain } from '../Common/ScoreGroups';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
+import { detailSteps, STEP_CHECK } from './detailSteps';
+import type { DetailStep } from './detailSteps';
 
 /** One thing the guided Canvas can offer (docs/GUIDED_CANVAS_PLAN.md, section 4). */
 export type GuideOption = {
-  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'needs';
+  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'details' | 'needs';
   title: string;
   description: string;
   /** The most the checks it fixes could add ("up to +N"); null when the details of the score are not available. */
   gain: number | null;
   /** 'rewrite': we write it and the user confirms. 'answers' ("Add what is missing"): questions about roles with no description, plus skills and education to type in. 'needs': the rest, in the Advanced editor. */
-  kind: 'rewrite' | 'answers' | 'needs';
+  kind: 'rewrite' | 'answers' | 'session' | 'needs';
   /** For a rewrite: the texts to rewrite, one confirm screen each. */
   targets: Target[];
   /** For 'needs': the failing checks and the Canvas section to open for the first. */
@@ -19,6 +21,8 @@ export type GuideOption = {
   goTo?: string;
   /** For 'answers': the free additions to ask for on the first screen. */
   extras?: { skills: boolean; education: boolean };
+  /** For 'session' ("the details only you know"): the short questions, free except adding numbers. */
+  steps?: DetailStep[];
 };
 
 export type Target = { label: string; request: SuggestionRequest };
@@ -141,15 +145,36 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
     });
   }
 
+  // The details only the user knows: a short session of questions (contact, jobs, dates, numbers).
+  const steps = detailSteps(draft);
+  const stepChecks = [...new Set(steps.map((s) => STEP_CHECK[s.kind]))];
+  const stepFail = failing(stepChecks);
+  if (steps.length > 0 && (checks === null || stepFail.length > 0)) {
+    const kinds = new Set(steps.map((s) => s.kind));
+    const topics = [
+      kinds.has('contact') && 'contact details',
+      (kinds.has('job') || kinds.has('dates') || kinds.has('styles')) && 'jobs and dates',
+      kinds.has('numbers') && 'numbers for your achievements',
+    ].filter(Boolean) as string[];
+    options.push({
+      id: 'details', kind: 'session', title: 'Add the details only you know',
+      description: `${steps.length} short ${steps.length === 1 ? 'question' : 'questions'}: ${topics.join(', ')}.`
+        + (kinds.has('numbers') ? ' Adding numbers can use 1 credit; you confirm it first. The rest is free.' : ' All free.'),
+      gain: checks ? sum(stepFail) : null, targets: [], checks: stepFail, steps,
+    });
+  }
+
   const handled = [asksSkills && 'go_skills', asksEducation && 'go_education'].filter(Boolean) as string[];
   // A missing headline has its own option (we write it), so it is not also listed as something only the user knows.
   const headlineOffered = options.some((o) => o.id === 'headline');
   const needs = (checks ?? []).filter(
-    (c) => c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? '') && !(headlineOffered && c.id === 'C4'),
+    (c) =>
+      c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? '') &&
+      !(headlineOffered && c.id === 'C4') && !(steps.length > 0 && stepChecks.includes(c.id)),
   );
   if (needs.length > 0) {
     options.push({
-      id: 'needs', kind: 'needs', title: 'Other details only you know',
+      id: 'needs', kind: 'needs', title: 'More to check in the Advanced editor',
       description: needs.map((c) => c.label).join(', ') + '.',
       gain: sum(needs), targets: [], checks: needs, goTo: SECTION_OF[needs[0].fix_kind ?? ''],
     });

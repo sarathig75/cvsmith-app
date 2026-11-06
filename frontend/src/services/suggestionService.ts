@@ -18,6 +18,18 @@ export const requestFromAnswers = async (request: SuggestionRequest, answers: An
     )
   ).data;
 
+export type Fact = { bullet: number; text: string };
+
+/** The user's own numbers put into named bullets of a description (bullet counted from 1). Same money rules as a suggestion; `missing_details` lists names and numbers that neither the text, the facts nor the CV contain (an alert, not a refusal). */
+export const requestAddFacts = async (request: SuggestionRequest, facts: Fact[]) =>
+  (
+    await api.post<Suggestion>(
+      '/api/suggestions/add-facts',
+      { field: request.field, entry_id: request.entry_id ?? null, text: request.text, context: request.context ?? {}, facts },
+      { timeout: 90000 },
+    )
+  ).data;
+
 /** Accepting takes the credit (402 PAYMENT_REQUIRED when there is none); declining is free. */
 export const decideSuggestion = async (id: string, status: 'accepted' | 'declined') =>
   (await api.patch<Suggestion>(`/api/suggestions/${id}`, { status })).data;
@@ -43,6 +55,6 @@ export type GuideEvent =
   | 'detail_fixed' | 'advanced_editor_opened' | 'summary_shortened';
 
 /** A funnel step of the guided Canvas (docs/FUNNEL.md). Option name and source only, never CV text; a failure is ignored. */
-export const recordGuideEvent = (event: GuideEvent, option?: string, source?: 'ai' | 'answers' | 'free') => {
+export const recordGuideEvent = (event: GuideEvent, option?: string, source?: 'ai' | 'answers' | 'facts' | 'free') => {
   api.post('/api/events', { event, option, source }).catch(() => undefined);
 };

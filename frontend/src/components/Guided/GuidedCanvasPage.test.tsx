@@ -49,7 +49,7 @@ function Where() {
 }
 
 function open(
-  handlers: { answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
+  handlers: { facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
 ) {
   useAuthStore.getState().setAuth('t', sampleUser);
   useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
@@ -59,6 +59,9 @@ function open(
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
+    if (req.method === 'post' && req.url === '/api/suggestions/add-facts') {
+      return handlers.facts?.(req.data) ?? { status: 201, data: suggestion() };
+    }
     if (req.method === 'post' && req.url === '/api/suggestions/from-answers') {
       return handlers.answers?.(req.data) ?? { status: 201, data: suggestion({ original: '' }) };
     }
@@ -96,7 +99,7 @@ describe('guided Canvas', () => {
     expect(screen.getByRole('progressbar', { name: 'Completeness' })).toHaveAttribute('aria-valuenow', '48');
     const jobs = screen.getByRole('button', { name: /Rewrite your job descriptions/ });
     expect(jobs).toHaveTextContent('up to +10'); // A6 6 + A9 4
-    const missing = screen.getByRole('link', { name: /Other details only you know/ });
+    const missing = screen.getByRole('link', { name: /More to check in the Advanced editor/ });
     expect(missing).toHaveAttribute('href', '/canvas/advanced?go=skills');
     expect(missing).toHaveTextContent(/opens the Advanced editor/);
     expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Led it'); // the live CV
@@ -195,7 +198,7 @@ describe('guided Canvas', () => {
     open();
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('link', { name: /Other details only you know/ }));
+    await user.click(screen.getByRole('link', { name: /More to check in the Advanced editor/ }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/canvas/advanced?go=skills');
   });
 
@@ -349,5 +352,150 @@ describe('guided Canvas', () => {
         event: 'detail_fixed', option: 'role', source: 'free',
       });
     }, 20000);
+  });
+
+  describe('stage 9: the details only you know', () => {
+    const BULLETS = '• Led the replatforming programme for a retail client across four markets, working with delivery teams daily\n• Reduced the time needed to onboard new stores by redesigning the checklist and the handover steps';
+    const detailsCv: CV = {
+      ...cv,
+      content: {
+        ...draft,
+        personal: { ...emptyDraft().personal, name: 'Anita Rao', headline: 'Delivery Manager', email: 'a@b.co' },
+        experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '', end: '', current: '', description: BULLETS }],
+      },
+    };
+    const wanting = [
+      check('A3', { group: 'searchability', fix_kind: 'go_contact', max: 11 }),
+      check('A5', { group: 'searchability', fix_kind: 'go_experience', max: 9 }),
+      check('A7', { group: 'writing', fix_kind: 'go_experience', max: 6 }),
+    ];
+    const WITH_NUMBERS = BULLETS.replace('delivery teams daily', '14 engineers daily');
+
+    it('asks short questions: contact and dates are free, numbers are written by the AI and charged only when applied', async () => {
+      const calls = open({
+        cv: detailsCv, scores: [score(50, wanting), score(62, [])],
+        facts: () => ({ status: 201, data: suggestion({ original: BULLETS, suggested: WITH_NUMBERS, missing_details: [] }) }),
+      });
+      const user = userEvent.setup();
+      await waitMenu();
+      const option = screen.getByRole('button', { name: /Add the details only you know/ });
+      expect(option).toHaveTextContent('3 short questions: contact details, jobs and dates, numbers for your achievements.');
+      expect(option).toHaveTextContent('up to +26');
+      await user.click(option);
+
+      // 1. contact (free): only what is missing
+      expect(screen.getByText('Question 1 of 3')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled();
+      await user.type(screen.getByLabelText('Phone'), '12');
+      expect(await screen.findByRole('alert')).toHaveTextContent('at least 7 digits');
+      await user.clear(screen.getByLabelText('Phone'));
+      await user.type(screen.getByLabelText('Phone'), '+91 98765 43210');
+      await user.type(screen.getByLabelText('Location'), 'Pune, India');
+      await user.type(screen.getByLabelText('LinkedIn or portfolio link'), 'linkedin.com/in/anita');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      // 2. dates (free)
+      expect(await screen.findByRole('heading', { name: 'Dates for Manager at Northwind' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Dates for Manager at Northwind' })).toHaveFocus(); // the screen reader hears the new question
+      await user.selectOptions(screen.getByLabelText('Start date year'), '2019');
+      await user.selectOptions(screen.getByLabelText('Start date month'), '03');
+      await user.click(screen.getByLabelText('I still work here'));
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      // 3. numbers (1 credit, after the confirm)
+      expect(await screen.findByRole('heading', { name: 'Add numbers to Manager at Northwind' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Show me the result' })).toBeDisabled();
+      await user.type(screen.getAllByLabelText('Any numbers for this bullet?')[0], '14 engineers');
+      await user.click(screen.getByRole('button', { name: 'Show me the result' }));
+      expect(await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 })).toHaveTextContent('14 engineers');
+      expect(calls.find((c) => c.url === '/api/suggestions/add-facts')?.data).toMatchObject({
+        field: 'experience', entry_id: 'e1', text: BULLETS, facts: [{ bullet: 1, text: '14 engineers' }],
+      });
+      expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged yet
+      await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
+
+      expect(await screen.findByText(/Done\. Your CV is at 62/, {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.getByText(/It was 50 when you started this session/)).toBeInTheDocument();
+      expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
+      const saved = calls.filter((c) => c.method === 'patch' && c.url === '/api/cv').map((c) => JSON.stringify(c.data)).join('');
+      expect(saved).toContain('+91 98765 43210');
+      expect(saved).toContain('https://linkedin.com/in/anita'); // https:// added, filed as LinkedIn
+      expect(saved).toContain('"start":"2019-03"');
+      const events = calls.filter((c) => c.url === '/api/events').map((c) => JSON.stringify(c.data));
+      expect(events).toContain(JSON.stringify({ event: 'guide_option_chosen', option: 'details' }));
+      expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'contact', source: 'free' }));
+      expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'dates', source: 'free' }));
+      expect(events).toContain(JSON.stringify({ event: 'guide_correction_applied', option: 'details', source: 'facts' }));
+      await user.click(screen.getByRole('button', { name: 'Back to options' }));
+      expect(await screen.findByText('Done')).toBeInTheDocument();
+    }, 40000);
+
+    it('every question can be skipped, nothing is changed or charged, and the numbers step needs a real number', async () => {
+      const calls = open({ cv: detailsCv, scores: [score(50, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add the details only you know/ }));
+      await user.click(screen.getByRole('button', { name: 'Skip' })); // contact
+      await user.click(screen.getByRole('button', { name: 'Skip' })); // dates
+      await user.type(screen.getAllByLabelText('Any numbers for this bullet?')[0], 'a lot');
+      expect(screen.getByRole('button', { name: 'Show me the result' })).toBeDisabled(); // words are not a number
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(await screen.findByRole('heading', { name: 'Nothing was changed' })).toBeInTheDocument();
+      expect(screen.getByText('Skipped: contact details')).toBeInTheDocument();
+      expect(calls.some((c) => c.url === '/api/suggestions/add-facts')).toBe(false);
+      expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false);
+    }, 30000);
+
+    it('an alert names a number the user did not type, and the result can still be applied or the answers changed', async () => {
+      const numbersOnly: CV = {
+        ...detailsCv,
+        content: {
+          ...(detailsCv.content as typeof draft),
+          personal: { ...emptyDraft().personal, name: 'Anita Rao', headline: 'Delivery Manager', email: 'a@b.co', phone: '1234567', location: 'Pune', linkedin: 'https://in/a' },
+          experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '2020-01', end: '', current: 'true', description: BULLETS }],
+        },
+      };
+      open({
+        cv: numbersOnly, scores: [score(50, [wanting[2]])],
+        facts: () => ({ status: 201, data: suggestion({ original: BULLETS, suggested: WITH_NUMBERS, missing_details: ['99'] }) }),
+      });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add the details only you know/ }));
+      await user.type(screen.getAllByLabelText('Any numbers for this bullet?')[0], '14 engineers');
+      await user.click(screen.getByRole('button', { name: 'Show me the result' }));
+      expect(await screen.findByRole('note', {}, { timeout: 4000 })).toHaveTextContent('99 is not in what you typed');
+      expect(screen.getByRole('button', { name: 'Apply (1 credit)' })).toBeEnabled();
+      await user.click(screen.getByRole('button', { name: 'Change my answers' }));
+      expect(screen.getAllByLabelText('Any numbers for this bullet?')[0]).toHaveValue('14 engineers');
+    }, 30000);
+
+    it('shows the date styles question with an Undo when the dates are all shown as years', async () => {
+      const mixed: CV = {
+        ...cv,
+        content: {
+          ...draft,
+          personal: { ...emptyDraft().personal, name: 'Anita Rao', headline: 'Delivery Manager', email: 'a@b.co', phone: '1234567', location: 'Pune', linkedin: 'https://in/a' },
+          experience: [
+            { id: 'e1', title: 'Manager', company: 'Northwind', start: '2020-01', end: '2022-01', current: '', description: '• Led 5 teams' },
+            { id: 'e2', title: 'Lead', company: 'Harbor', start: '2016', end: '2019', current: '', description: '• Ran 3 sites' },
+          ],
+        },
+      };
+      const calls = open({ cv: mixed, scores: [score(50, [wanting[1]])] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add the details only you know/ }));
+      expect(screen.getByRole('heading', { name: 'One style for your dates' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Show years only everywhere' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('Every date now shows the year only.');
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(screen.getByRole('heading', { name: 'One style for your dates' })).toBeInTheDocument(); // back to the question
+      await user.click(screen.getByRole('button', { name: 'Show years only everywhere' }));
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
+      expect(await screen.findByText(/Done\./, {}, { timeout: 4000 })).toBeInTheDocument();
+      await waitFor(() => expect(calls.some((c) => c.method === 'patch' && c.url === '/api/cv' && JSON.stringify(c.data).includes('"start":"2020"'))).toBe(true), { timeout: 5000 });
+    }, 30000);
   });
 });

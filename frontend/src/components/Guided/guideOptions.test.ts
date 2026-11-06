@@ -12,10 +12,10 @@ const score = (checks: AtsCheck[], locked = false): AtsScore => ({
 });
 const draft = () => {
   const d = emptyDraft('a@b.c');
-  d.personal.headline = 'Delivery Manager';
+  d.personal = { ...d.personal, name: 'A B', headline: 'Delivery Manager', phone: '1234567', location: 'Pune', linkedin: 'https://in/x' };
   d.summary = 'Delivery manager with eight years in retail.';
-  d.experience = [{ id: 'e1', title: 'Manager', company: 'Acme', description: '• Led it' }] as never;
-  d.projects = [{ id: 'p1', name: 'Portal', description: '• Built it' }] as never;
+  d.experience = [{ id: 'e1', title: 'Manager', company: 'Acme', start: '2020-01', end: '2022-01', description: '• Led 5 teams' }] as never;
+  d.projects = [{ id: 'p1', name: 'Portal', description: '• Built 3 portals' }] as never;
   return d;
 };
 
@@ -105,7 +105,7 @@ describe('guideOptions', () => {
       check('A6', { max: 20 }), check('A7', { max: 5 }), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
       check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
     ]), d);
-    expect(o.map((x) => [x.id, x.kind])).toEqual([['missing', 'answers'], ['jobs', 'rewrite']]);
+    expect(o.map((x) => [x.id, x.kind])).toEqual([['missing', 'answers'], ['jobs', 'rewrite']]);  // numbers are fine: no details option
     expect(o[0]).toMatchObject({ title: 'Add what is missing', gain: 36, extras: { skills: true, education: true } });
     expect(o[0].description).toBe('One role has no description and your skills list is empty and you have no education listed. We will ask you a few questions.');
     expect(o[0].targets.map((t) => t.label)).toEqual(['Analyst at Beta']);
@@ -118,5 +118,40 @@ describe('guideOptions', () => {
     d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
     const o = guideOptions(score([check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 })]), d);
     expect(o[0]).toMatchObject({ id: 'missing', targets: [], extras: { skills: true, education: false } });
+  });
+
+  it('"Add the details only you know" is a session of short questions, with the points of the checks they fix', () => {
+    const d = draft();
+    d.personal.phone = '';
+    d.experience[0].description = '• Led the team\n• Ran the plan';
+    const o = guideOptions(score([
+      check('A3', { group: 'searchability', fix_kind: 'go_contact', max: 11 }),
+      check('A7', { group: 'writing', fix_kind: 'go_experience', max: 6 }),
+      check('A6', { max: 8 }),
+    ]), d);
+    const details = o.find((x) => x.id === 'details');
+    expect(details).toMatchObject({ kind: 'session', title: 'Add the details only you know', gain: 17 });
+    expect(details?.steps?.map((s) => s.kind)).toEqual(['contact', 'numbers']);
+    expect(details?.description).toBe('2 short questions: contact details, numbers for your achievements. Adding numbers can use 1 credit; you confirm it first. The rest is free.');
+    expect(o.some((x) => x.id === 'needs')).toBe(false); // nothing left over for the Advanced editor
+  });
+
+  it('is all free when no numbers are asked, and is offered without points when the details of the score are locked', () => {
+    const d = draft();
+    d.personal.location = '';
+    const locked = guideOptions(score([], true), d).find((x) => x.id === 'details');
+    expect(locked).toMatchObject({ gain: null });
+    expect(locked?.description).toBe('1 short question: contact details. All free.');
+  });
+
+  it('is not offered when the checks it would fix pass, and what it cannot fix stays as a link to the Advanced editor', () => {
+    const d = draft();
+    d.personal.phone = '';
+    const o = guideOptions(score([
+      check('A3', { passed: true, fix: null, group: 'searchability', fix_kind: 'go_contact' }),
+      check('A2', { group: 'searchability', fix_kind: 'go_sections', max: 6 }),
+    ]), d);
+    expect(o.map((x) => x.id)).toEqual(['needs']);
+    expect(o[0]).toMatchObject({ title: 'More to check in the Advanced editor' });
   });
 });

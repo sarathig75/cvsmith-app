@@ -38,6 +38,24 @@ class AnswersIn(BaseModel):
     context: SuggestionContext = SuggestionContext()
 
 
+class FactIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bullet: int = Field(..., ge=1, le=50)  # the bullet of the description, counted from 1
+    text: str = Field("", max_length=200)  # what the user typed for it (a number is required)
+
+
+class FactsIn(BaseModel):
+    """Numbers the user adds to named bullets of a job or project description; the AI adds nothing else."""
+    model_config = ConfigDict(extra="forbid")
+
+    field: Literal["experience", "projects"]
+    entry_id: Optional[str] = Field(None, max_length=64)
+    text: str = Field(..., max_length=20000)  # the description as it is now
+    facts: List[FactIn] = Field(..., max_length=20)
+    context: SuggestionContext = SuggestionContext()
+
+
 class SuggestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
