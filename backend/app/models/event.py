@@ -14,6 +14,14 @@ EVENT_TYPES = (
     "signup", "email_verified", "cv_uploaded", "parsing_finished", "first_edit",
     "suggestion_requested", "upgrade_prompt_shown", "pdf_downloaded", "json_exported",
     "cv_deleted", "account_deleted", "next_viewed", "alignment_run", "payment_prompt_shown",
+    # Guided Canvas (docs/GUIDED_CANVAS_PLAN.md, section 9); sent by the browser through POST /api/events.
+    "guide_option_chosen", "guide_correction_applied", "guide_correction_skipped", "detail_fixed",
+    "advanced_editor_opened", "summary_shortened",
+)
+# Events the browser may send, and the only metadata it may send with them: short lowercase words, never CV text.
+CLIENT_EVENT_TYPES = (
+    "guide_option_chosen", "guide_correction_applied", "guide_correction_skipped", "detail_fixed",
+    "advanced_editor_opened", "summary_shortened",
 )
 # Steps recorded at most once per user.
 ONCE_PER_USER = ("email_verified", "first_edit")

@@ -6,6 +6,18 @@ export const requestSuggestion = async (body: SuggestionRequest) =>
   // Writing a suggestion takes a few seconds; allow longer than the default timeout.
   (await api.post<Suggestion>('/api/suggestions', body, { timeout: 90000 })).data;
 
+export type Answers = { did: string; tools: string; numbers: string };
+
+/** A job or project description written from the user's answers. Same rules as a suggestion: nothing is charged until it is accepted; `missing_details` lists names and numbers the answers do not contain (an alert, not a refusal). */
+export const requestFromAnswers = async (request: SuggestionRequest, answers: Answers) =>
+  (
+    await api.post<Suggestion>(
+      '/api/suggestions/from-answers',
+      { field: request.field, entry_id: request.entry_id ?? null, context: request.context ?? {}, ...answers },
+      { timeout: 90000 },
+    )
+  ).data;
+
 /** Accepting takes the credit (402 PAYMENT_REQUIRED when there is none); declining is free. */
 export const decideSuggestion = async (id: string, status: 'accepted' | 'declined') =>
   (await api.patch<Suggestion>(`/api/suggestions/${id}`, { status })).data;
@@ -25,3 +37,12 @@ export type AtsPreview = {
 /** What the ATS score would be with these suggested texts in place of the saved ones. Nothing is saved or charged. */
 export const previewAtsWith = async (changes: { field: string; entry_id?: string; text: string }[]) =>
   (await api.post<AtsPreview>('/api/ats/preview', { changes })).data;
+
+export type GuideEvent =
+  | 'guide_option_chosen' | 'guide_correction_applied' | 'guide_correction_skipped'
+  | 'detail_fixed' | 'advanced_editor_opened' | 'summary_shortened';
+
+/** A funnel step of the guided Canvas (docs/FUNNEL.md). Option name and source only, never CV text; a failure is ignored. */
+export const recordGuideEvent = (event: GuideEvent, option?: string, source?: 'ai' | 'answers' | 'free') => {
+  api.post('/api/events', { event, option, source }).catch(() => undefined);
+};

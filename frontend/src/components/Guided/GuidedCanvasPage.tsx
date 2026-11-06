@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
+import { recordGuideEvent } from '../../services/suggestionService';
+import type { Answers } from '../../services/suggestionService';
+import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile } from '../../utils/postAuth';
 import { Button } from '../Common/Button';
@@ -10,6 +13,9 @@ import { CvStatus } from '../Canvas/CvStatus';
 import { PreviewPanel } from '../Canvas/PreviewPanel';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 import { useCvDraft } from '../Canvas/useCvDraft';
+import { AddStep } from './AddStep';
+import { AnswerStep } from './AnswerStep';
+import { DetailFixer } from './DetailFixer';
 import { guideOptions } from './guideOptions';
 import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
@@ -19,7 +25,14 @@ import { fetchSuggestion } from './suggestionCache';
 import type { SuggestionCache } from './suggestionCache';
 import { useGuideScore } from './useGuideScore';
 
-type View = { kind: 'menu' } | { kind: 'rewrite'; option: GuideOption; index: number; applied: number };
+type View =
+  | { kind: 'menu' }
+  | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
+  | { kind: 'answers'; option: GuideOption; index: number; applied: number; answers: Answers | null; last: Answers }
+  | { kind: 'add'; option: GuideOption }
+  | { kind: 'detail' };
+
+const NO_ANSWERS: Answers = { did: '', tools: '', numbers: '' };
 
 /**
  * The guided Canvas (docs/GUIDED_CANVAS_PLAN.md, stage 4), at /canvas/guided until stage 6: the user chooses what to
@@ -62,16 +75,35 @@ export function GuidedCanvasPage() {
   });
 
   const end = async (how: StepEnd) => {
-    if (view.kind !== 'rewrite') return;
+    if (view.kind !== 'rewrite' && view.kind !== 'answers') return;
     const applied = view.applied + (how === 'applied' ? 1 : 0);
-    if (how === 'applied') await refresh();
+    if (how === 'applied') {
+      if (view.kind === 'rewrite' && view.shortened) recordGuideEvent('summary_shortened', 'summary');
+      await refresh();
+    }
     if (view.index + 1 < view.option.targets.length) {
-      setView({ ...view, index: view.index + 1, applied });
+      setView(view.kind === 'answers' ? { ...view, index: view.index + 1, applied, answers: null, last: NO_ANSWERS } : { ...view, index: view.index + 1, applied });
       return;
     }
     setDone((d) => (applied > 0 ? [...d, view.option] : d));
     setNote(applied === 0 ? 'Nothing was changed.' : '');
     setView({ kind: 'menu' });
+  };
+
+  const pick = (o: GuideOption) => {
+    setNote('');
+    recordGuideEvent('guide_option_chosen', o.id);
+    if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, answers: null, last: NO_ANSWERS });
+    else if (o.kind === 'add') setView({ kind: 'add', option: o });
+    else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
+  };
+
+  const addDone = async () => {
+    if (view.kind !== 'add') return;
+    recordGuideEvent('guide_correction_applied', view.option.id, 'free');
+    setDone((d) => [...d, view.option]);
+    setView({ kind: 'menu' });
+    setNote('');
   };
 
   const uploadNewCv = async (file: File) => {
@@ -145,7 +177,43 @@ export function GuidedCanvasPage() {
             )}
             {ready && score && view.kind === 'menu' && (
               <Menu score={score.score} options={options} done={done} note={note} credits={credits} first={done.length === 0}
-                onPick={(o) => { setNote(''); setView({ kind: 'rewrite', option: o, index: 0, applied: 0 }); }} />
+                onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
+            )}
+            {ready && score && view.kind === 'answers' && !view.answers && (
+              <AnswerStep
+                key={`a:${view.option.id}:${view.index}`}
+                option={view.option}
+                index={view.index}
+                initial={view.last}
+                onSubmit={(answers) => setView({ ...view, answers, last: answers })}
+                onBack={() => setView({ kind: 'menu' })}
+              />
+            )}
+            {ready && score && view.kind === 'answers' && view.answers && (
+              <RewriteStep
+                key={`w:${view.option.id}:${view.index}:${JSON.stringify(view.answers)}`}
+                option={view.option}
+                index={view.index}
+                cache={cache.current}
+                flush={c.flush}
+                accept={c.acceptSuggestion}
+                onUsed={c.refreshBalance}
+                onEnd={end}
+                onBack={() => setView({ kind: 'menu' })}
+                answers={view.answers}
+                onChangeAnswers={() => setView({ ...view, answers: null })}
+              />
+            )}
+            {ready && score && view.kind === 'add' && (
+              <AddStep option={view.option} draft={draft} patch={c.patch} onDone={() => void addDone()} onBack={() => setView({ kind: 'menu' })} />
+            )}
+            {ready && score && view.kind === 'detail' && (
+              <DetailFixer
+                draft={draft}
+                patch={c.patch}
+                onApplied={(kind) => { recordGuideEvent('detail_fixed', kind, 'free'); setNote('Fixed. Your score updates if this changed a check.'); setView({ kind: 'menu' }); }}
+                onBack={() => setView({ kind: 'menu' })}
+              />
             )}
             {ready && score && view.kind === 'rewrite' && (
               <RewriteStep
@@ -177,7 +245,7 @@ export function GuidedCanvasPage() {
 }
 
 function Menu({
-  score, options, done, note, credits, first, onPick,
+  score, options, done, note, credits, first, onPick, onDetail,
 }: {
   score: number;
   options: GuideOption[];
@@ -186,6 +254,7 @@ function Menu({
   credits: string;
   first: boolean;
   onPick: (o: GuideOption) => void;
+  onDetail: () => void;
 }) {
   const finished = options.length === 0;
   return (
@@ -215,6 +284,7 @@ function Menu({
                 )}
               </span>
               <span className="mt-0.5 block text-sm text-slate-600">{o.description}</span>
+              {o.kind === 'add' && <span className="mt-1 block font-mono text-[11px] uppercase tracking-wider text-success-text">Free</span>}
               {o.kind === 'needs' && (
                 <span className="mt-1 block font-mono text-[11px] uppercase tracking-wider text-warning-text">Only you know this: opens the Advanced editor</span>
               )}
@@ -224,7 +294,7 @@ function Menu({
           return (
             <li key={o.id}>
               {o.kind === 'needs' ? (
-                <Link to={`/canvas/advanced?go=${o.goTo ?? 'experience'}`} className={cls}>{body}</Link>
+                <Link to={`/canvas/advanced?go=${o.goTo ?? 'experience'}`} className={cls} onClick={() => recordGuideEvent('advanced_editor_opened', 'missing')}>{body}</Link>
               ) : (
                 <button type="button" className={cls} onClick={() => onPick(o)}>{body}</button>
               )}
@@ -234,7 +304,9 @@ function Menu({
       </ul>
       {credits && <p className="mt-3 text-xs text-slate-500">{credits}</p>}
       <p className="mt-4 text-xs text-slate-500">
-        Something wrong in your CV? <Link to="/canvas/advanced" className="underline">Use the Advanced editor</Link>.
+        Something wrong in your CV?{' '}
+        <button type="button" onClick={onDetail} className="underline">Fix a detail</button> (free), or{' '}
+        <Link to="/canvas/advanced" className="underline" onClick={() => recordGuideEvent('advanced_editor_opened', 'menu')}>use the Advanced editor</Link>.
       </p>
     </div>
   );

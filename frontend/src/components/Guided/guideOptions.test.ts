@@ -55,10 +55,13 @@ describe('guideOptions', () => {
   });
 
   it('puts what only the user can supply in one "add what is missing" option that opens the editor at the first section', () => {
+    const d = draft();
+    d.skills = ['SQL'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never; // present, so the free "add" options do not apply
     const o = guideOptions(score([
       check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
       check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
-    ]), draft());
+    ]), d);
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ id: 'missing', kind: 'needs', gain: 11, goTo: 'skills' });
     expect(o[0].description).toBe('Check C2, Check C3.');
@@ -74,8 +77,28 @@ describe('guideOptions', () => {
   });
 
   it('without the details of the score (no credits) it still offers what the CV itself calls for, without points', () => {
-    const o = guideOptions(score([], true), draft());
+    const d = draft();
+    d.skills = ['SQL'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
+    const o = guideOptions(score([], true), d);
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ id: 'jobs', gain: null });
+  });
+
+  it('asks questions about a role without a description first, then offers skills and education (free) when missing', () => {
+    const d = draft();
+    d.experience = [
+      { id: 'e1', title: 'Manager', company: 'Acme', description: '• Led it' },
+      { id: 'e2', title: 'Analyst', company: 'Beta', description: '' },
+    ] as never;
+    d.skills = [];
+    const o = guideOptions(score([
+      check('A6', { max: 20 }), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
+      check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
+    ]), d);
+    expect(o.map((x) => [x.id, x.kind])).toEqual([['describe', 'answers'], ['jobs', 'rewrite'], ['skills', 'add'], ['education', 'add']]);
+    expect(o[0].targets.map((t) => t.label)).toEqual(['Analyst at Beta']);
+    expect(o[0].targets[0].request).toMatchObject({ field: 'experience', entry_id: 'e2', text: '' });
+    expect(o.some((x) => x.id === 'missing')).toBe(false); // skills and education are handled by their own options
   });
 });

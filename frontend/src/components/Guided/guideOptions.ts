@@ -5,13 +5,13 @@ import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 
 /** One thing the guided Canvas can offer (docs/GUIDED_CANVAS_PLAN.md, section 4). */
 export type GuideOption = {
-  id: 'jobs' | 'summary' | 'headline' | 'missing';
+  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'describe' | 'skills' | 'education';
   title: string;
   description: string;
   /** The most the checks it fixes could add ("up to +N"); null when the details of the score are not available. */
   gain: number | null;
-  /** 'rewrite': we write it and the user confirms. 'needs': only the user knows (stage 5 asks questions; for now the Advanced editor). */
-  kind: 'rewrite' | 'needs';
+  /** 'rewrite': we write it and the user confirms. 'answers': the user answers questions and we write it from them. 'add': the user types the missing item (free). 'needs': the rest, in the Advanced editor. */
+  kind: 'rewrite' | 'answers' | 'add' | 'needs';
   /** For a rewrite: the texts to rewrite, one confirm screen each. */
   targets: Target[];
   /** For 'needs': the failing checks and the Canvas section to open for the first. */
@@ -45,6 +45,23 @@ export function descriptionTargets(draft: CvDraft): Target[] {
       label: e.name ? `Project: ${e.name}` : 'A project',
       request: { field: 'projects', entry_id: e.id, text: e.description, context: { title: e.name ?? '' } },
     });
+  }
+  return targets;
+}
+
+/** Jobs and projects with a title or name but no description: we ask what the user did and write it from the answers. */
+export function emptyTargets(draft: CvDraft): Target[] {
+  const targets: Target[] = [];
+  for (const e of draft.experience) {
+    if (e.description?.trim() || !(e.title || e.company)) continue;
+    targets.push({
+      label: [e.title, e.company].filter(Boolean).join(' at '),
+      request: { field: 'experience', entry_id: e.id, text: '', context: { title: e.title ?? '', company: e.company ?? '' } },
+    });
+  }
+  for (const e of draft.projects) {
+    if (e.description?.trim() || !e.name) continue;
+    targets.push({ label: `Project: ${e.name}`, request: { field: 'projects', entry_id: e.id, text: '', context: { title: e.name } } });
   }
   return targets;
 }
@@ -97,7 +114,34 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
     });
   }
 
-  const needs = (checks ?? []).filter((c) => c.fix && NEEDS_KINDS.includes(c.fix_kind ?? ''));
+  const empty = emptyTargets(draft);
+  if (empty.length > 0) {
+    const missing = failing([...WORDING, 'A7']);
+    options.push({
+      id: 'describe', kind: 'answers', title: 'Describe your roles',
+      description: `${empty.length} ${empty.length === 1 ? 'role has' : 'roles have'} no description. Answer 3 short questions and we write it from your answers.`,
+      gain: checks ? sum(missing) : null, targets: empty, checks: missing,
+    });
+  }
+  const handled: string[] = [];
+  const skillsFail = failing(['C2']);
+  if (draft.skills.length === 0 && (checks === null || skillsFail.length > 0)) {
+    handled.push('go_skills');
+    options.push({
+      id: 'skills', kind: 'add', title: 'Add your skills',
+      description: 'You have none listed. Type them in; this is free.', gain: checks ? sum(skillsFail) : null, targets: [], checks: skillsFail,
+    });
+  }
+  const eduFail = failing(['C3']);
+  if (draft.education.length === 0 && (checks === null || eduFail.length > 0)) {
+    handled.push('go_education');
+    options.push({
+      id: 'education', kind: 'add', title: 'Add your education',
+      description: 'You have none listed. Add your degree and school; this is free.', gain: checks ? sum(eduFail) : null, targets: [], checks: eduFail,
+    });
+  }
+
+  const needs = (checks ?? []).filter((c) => c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? ''));
   if (needs.length > 0) {
     options.push({
       id: 'missing', kind: 'needs', title: 'Add what is missing',
@@ -106,5 +150,8 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
     });
   }
 
-  return options.sort((a, b) => (b.gain ?? -1) - (a.gain ?? -1));
+  // Empty roles come first (the user's choice); then the biggest gain, with skills and education ahead of equals.
+  const rank = (o: GuideOption) => ['describe', 'skills', 'education'].indexOf(o.id) + 1 || 9;
+  const first = (o: GuideOption) => (o.id === 'describe' ? 0 : 1);
+  return options.sort((a, b) => first(a) - first(b) || (b.gain ?? -1) - (a.gain ?? -1) || rank(a) - rank(b));
 }

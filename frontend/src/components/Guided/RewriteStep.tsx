@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseApiError } from '../../services/api';
-import { decideSuggestion, previewAtsWith } from '../../services/suggestionService';
+import type { Answers } from '../../services/suggestionService';
+import { decideSuggestion, previewAtsWith, recordGuideEvent, requestFromAnswers } from '../../services/suggestionService';
 import type { Suggestion, SuggestionRequest } from '../../types';
 import { bulletsOf, MAX_WORDS, MIN_WORDS, wordCount } from '../../utils/bulletLengths';
 import { Button } from '../Common/Button';
@@ -25,7 +26,7 @@ export type StepEnd = 'applied' | 'skipped' | 'unchanged';
  * and Apply (1 credit) or Skip. Nothing changes in the CV, and nothing is charged, until the user applies.
  */
 export function RewriteStep({
-  option, index, cache, flush, accept, onUsed, onEnd, onBack,
+  option, index, cache, flush, accept, onUsed, onEnd, onBack, answers, onChangeAnswers,
 }: {
   option: GuideOption;
   index: number;
@@ -35,6 +36,9 @@ export function RewriteStep({
   onUsed: () => void;
   onEnd: (how: StepEnd) => void | Promise<void>;
   onBack: () => void;
+  /** Write from these answers instead of rewriting existing text (no reuse of earlier results). */
+  answers?: Answers;
+  onChangeAnswers?: () => void;
 }) {
   const target = option.targets[index];
   const [view, setView] = useState<View>({ kind: 'loading' });
@@ -46,7 +50,7 @@ export function RewriteStep({
     try {
       // A headline or summary is written from the saved CV, so save what is pending first.
       if (target.request.field === 'summary' || target.request.field === 'headline') await flush();
-      const suggestion = await fetchSuggestion(cache, target.request);
+      const suggestion = answers ? await requestFromAnswers(target.request, answers) : await fetchSuggestion(cache, target.request);
       onUsed();
       if (!suggestion.changed) {
         await onEnd('unchanged');
@@ -87,12 +91,14 @@ export function RewriteStep({
       // any other failure must not block the user
     }
     accept(target.request, s.suggested, s.id);
+    recordGuideEvent('guide_correction_applied', option.id, answers ? 'answers' : 'ai');
     onUsed();
     await onEnd('applied');
     setApplying(false);
   };
   const skip = (s: Suggestion) => {
     decideSuggestion(s.id, 'declined').catch(() => undefined);
+    recordGuideEvent('guide_correction_skipped', option.id, answers ? 'answers' : 'ai');
     void onEnd('skipped');
   };
 
@@ -102,10 +108,10 @@ export function RewriteStep({
       <button type="button" onClick={onBack} className="mb-2 text-sm font-medium text-brand hover:underline">
         ← All options
       </button>
-      <h2 className="text-xl font-semibold">{option.id === 'jobs' ? 'Rewrite' : option.title}</h2>
+      <h2 className="text-xl font-semibold">{option.id === 'jobs' ? 'Rewrite' : answers ? 'Your role, written from your answers' : option.title}</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">
         {target.label}
-        {many ? ` · ${index + 1} of ${option.targets.length}` : ''}. We keep every fact, number and name.
+        {many ? ` · ${index + 1} of ${option.targets.length}` : ''}. {answers ? 'We use only what you told us.' : 'We keep every fact, number and name.'}
       </p>
 
       {view.kind === 'loading' && (
@@ -135,8 +141,9 @@ export function RewriteStep({
           </div>
           {view.suggestion.missing_details && view.suggestion.missing_details.length > 0 && (
             <p role="note" className="mt-3 rounded-sm bg-warning-bg p-3 text-sm text-warning-text">
-              This version mentions {view.suggestion.missing_details.join(', ')}, which is not in your CV yet. Skip it and add{' '}
-              {view.suggestion.missing_details.length > 1 ? 'them' : 'it'} in the Advanced editor first, or apply it as it is.
+              {answers
+                ? `Check before you apply: ${view.suggestion.missing_details.join(', ')} ${view.suggestion.missing_details.length > 1 ? 'are' : 'is'} not in what you told us or in your CV. Change your answers if that is wrong, or apply it as it is.`
+                : `This version mentions ${view.suggestion.missing_details.join(', ')}, which is not in your CV yet. Skip it and add ${view.suggestion.missing_details.length > 1 ? 'them' : 'it'} in the Advanced editor first, or apply it as it is.`}
             </p>
           )}
           <p className="mb-3 mt-3 min-h-[1.5rem] text-sm font-semibold tabular-nums text-brand" data-testid="predicted">
@@ -146,6 +153,11 @@ export function RewriteStep({
             <Button onClick={() => void apply(view.suggestion)} loading={applying}>
               Apply (1 credit)
             </Button>
+            {onChangeAnswers && (
+              <Button variant="secondary" onClick={onChangeAnswers} disabled={applying}>
+                Change my answers
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => skip(view.suggestion)} disabled={applying}>
               Skip
             </Button>
@@ -157,7 +169,7 @@ export function RewriteStep({
   );
 }
 
-function TextBox({ title, text, field, proposed }: { title: string; text: string; field: string; proposed?: boolean }) {
+export function TextBox({ title, text, field, proposed }: { title: string; text: string; field: string; proposed?: boolean }) {
   const bullets = field === 'experience' || field === 'projects' ? bulletsOf(text) : null;
   return (
     <section

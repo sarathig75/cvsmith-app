@@ -49,7 +49,7 @@ function Where() {
 }
 
 function open(
-  handlers: { suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
+  handlers: { answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
 ) {
   useAuthStore.getState().setAuth('t', sampleUser);
   useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
@@ -59,6 +59,9 @@ function open(
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
+    if (req.method === 'post' && req.url === '/api/suggestions/from-answers') {
+      return handlers.answers?.(req.data) ?? { status: 201, data: suggestion({ original: '' }) };
+    }
     if (req.method === 'post' && req.url === '/api/suggestions') return handlers.suggestions?.(req.data) ?? { status: 201, data: suggestion() };
     if (req.method === 'post' && req.url === '/api/ats/preview') {
       return { status: 200, data: { score_now: 60, score_after: 70, checks_now: [], checks_after: [] } };
@@ -214,4 +217,92 @@ describe('guided Canvas', () => {
     expect(saved).toBeGreaterThan(-1); // the first rewrite was saved...
     expect(secondPreview).toBeGreaterThan(saved); // ...before the second screen asked what the score would be
   }, 30000);
+
+  describe('stage 5: answers, free additions and fixing a detail', () => {
+    const emptyRole: CV = {
+      ...cv,
+      content: { ...draft, experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: '' }], skills: [], education: [] },
+    };
+    const wanting = [check('A6'), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 5 }), check('C3', { group: 'completeness', fix_kind: 'go_education', max: 4 })];
+
+    it('asks three questions for a role without a description, writes it from the answers and applies it on confirm', async () => {
+      const calls = open({ cv: emptyRole, scores: [score(50, wanting), score(62, [])] });
+      const user = userEvent.setup();
+      await waitMenu();
+      const names = screen.getAllByRole('button').map((b) => b.textContent ?? '');
+      const at = (re: RegExp) => names.findIndex((n) => re.test(n));
+      expect(at(/Describe your roles/)).toBeLessThan(at(/Add your skills/)); // roles first, then skills, then education
+      expect(at(/Add your skills/)).toBeLessThan(at(/Add your education/));
+      await user.click(screen.getByRole('button', { name: /Describe your roles/ }));
+      expect(screen.getByRole('button', { name: 'Write it' })).toBeDisabled(); // "what did you do" is required
+      await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the delivery team');
+      await user.type(screen.getByLabelText('Which tools or methods did you use?'), 'Jira');
+      await user.click(screen.getByRole('button', { name: 'Write it' }));
+      expect(await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 })).toHaveTextContent('replatforming');
+      expect(calls.find((c) => c.url === '/api/suggestions/from-answers')?.data).toMatchObject({
+        field: 'experience', entry_id: 'e1', did: 'Ran the delivery team', tools: 'Jira', numbers: '',
+        context: { title: 'Manager', company: 'Northwind' },
+      });
+      expect(screen.getByRole('region', { name: 'Now' })).toHaveTextContent('(empty)');
+      expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged yet
+      await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
+      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming'), { timeout: 5000 });
+      expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
+      expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('guide_correction_applied'))?.data).toEqual({
+        event: 'guide_correction_applied', option: 'describe', source: 'answers',
+      });
+    }, 30000);
+
+    it('alerts, and still allows applying, when the text has names or numbers the answers lack', async () => {
+      open({ cv: emptyRole, scores: [score(50, wanting)], answers: () => ({ status: 201, data: suggestion({ original: '', missing_details: ['Tableau', '40'] }) }) });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Describe your roles/ }));
+      await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the team');
+      await user.click(screen.getByRole('button', { name: 'Write it' }));
+      expect(await screen.findByRole('note', {}, { timeout: 4000 })).toHaveTextContent('Tableau, 40 are not in what you told us');
+      expect(screen.getByRole('button', { name: 'Apply (1 credit)' })).toBeEnabled();
+    }, 20000);
+
+    it('"Change my answers" goes back to the questions with the answers kept', async () => {
+      open({ cv: emptyRole, scores: [score(50, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Describe your roles/ }));
+      await user.type(screen.getByLabelText('What did you do in this role?'), 'Ran the team');
+      await user.click(screen.getByRole('button', { name: 'Write it' }));
+      await user.click(await screen.findByRole('button', { name: 'Change my answers' }, { timeout: 4000 }));
+      expect(screen.getByLabelText('What did you do in this role?')).toHaveValue('Ran the team');
+    }, 20000);
+
+    it('adds skills for free: no credit, no AI call, and the CV changes', async () => {
+      const calls = open({ cv: emptyRole, scores: [score(50, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add your skills/ }));
+      await user.type(screen.getByLabelText('Your skills'), 'Excel, SQL');
+      await user.click(screen.getByRole('button', { name: 'Add' }));
+      expect(await screen.findByText(/What next\?/)).toBeInTheDocument();
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Excel');
+      expect(calls.some((c) => c.url.startsWith('/api/suggestions'))).toBe(false);
+      expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('"source":"free"'))).toBeTruthy();
+    }, 20000);
+
+    it('Fix a detail shows the current value, before and after, and applies it free', async () => {
+      const calls = open({ cv: emptyRole, scores: [score(50, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: 'Fix a detail' }));
+      await user.click(screen.getByRole('button', { name: /Employer \(Manager\)\s*Northwind/ }));
+      await user.clear(screen.getByLabelText(/Employer/));
+      await user.type(screen.getByLabelText(/Employer/), 'Contoso');
+      expect(screen.getByText('Contoso', { selector: 'p' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Apply (free)' }));
+      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Contoso'));
+      expect(calls.some((c) => c.url.startsWith('/api/suggestions'))).toBe(false);
+      expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('detail_fixed'))?.data).toEqual({
+        event: 'detail_fixed', option: 'role', source: 'free',
+      });
+    }, 20000);
+  });
 });

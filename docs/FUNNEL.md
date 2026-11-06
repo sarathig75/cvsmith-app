@@ -20,6 +20,16 @@ time, the user id and small metadata; never CV content, names, emails or file na
 | `cv_deleted` | the user deleted their CV (Settings) | none |
 | `account_deleted` | the user deleted their account; their events stay with `user_id` empty | none |
 
+| `guide_option_chosen` | the user picked an option in the guided Canvas | `option` (`jobs`, `summary`, `headline`, `describe`, `skills`, `education`, `detail`) |
+| `guide_correction_applied` | a correction was applied (credit used unless `source` is `free`) | `option`, `source` (`ai`, `answers`, `free`) |
+| `guide_correction_skipped` | the user skipped a proposed correction | `option`, `source` |
+| `detail_fixed` | a detail was fixed in "Fix a detail" (free) | `option` (`contact`, `role`, `education`), `source: free` |
+| `advanced_editor_opened` | the user left the guide for the Advanced editor | `option` (`menu`, `missing`) |
+| `summary_shortened` | a summary over 100 words was shortened | `option: summary` |
+
+The six guided Canvas events are sent by the browser to `POST /api/events`, which accepts only these names and only
+those two metadata fields (short lowercase words), so no CV text can be stored.
+
 Token counts (numbers only, never text): `input_tokens`, `output_tokens`, `cache_read_tokens`,
 `cache_write_tokens`, `ai_calls`. Parsing adds up its 3 calls; alignment adds up its 2. A failed or
 discarded AI run records no event, so its tokens are not counted.

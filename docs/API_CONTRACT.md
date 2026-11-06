@@ -756,3 +756,22 @@ Second fix after testing (2026-11-06): with another CV the first load showed "+3
 one that is downloaded. On a file with a messy layout those differ a lot (on two clean test CVs by 5 to 6 points; the user's CV,
 not available here, by 39). The guided Canvas now saves first and then scores, so its first number, "started" and every later
 one are of the saved CV. (The Dashboard still scores an unsaved parse with the file's layout until the first save.)
+
+## Guided Canvas (stage 5): answers, details and events
+
+**`POST /api/suggestions/from-answers`** (auth). Body `{field: "experience"|"projects", entry_id?, did, tools?, numbers?,
+context?: {title, company}}`; `did` ("what I did") is required (422 when empty). Writes the description of a job or
+project that has none, from the answers only. Returns a normal `Suggestion` (`original: ""`, `status: "pending"`), 201.
+Same money rules as any suggestion: nothing is charged when it is written, 402 `PAYMENT_REQUIRED` before any AI call
+when there is no free suggestion or credit, the credit is taken by `PATCH /api/suggestions/:id` `{status: "accepted"}`.
+Never reuses an earlier suggestion. The text is checked for 15 to 30 word bullets, verb limits and filler and asked for
+once more if it fails. **It is never refused for invented details**: names (capitalised words) and numbers that neither
+the answers nor the CV contain are returned in `missing_details`, and the app alerts the user, who may still apply it.
+Event `suggestion_requested` with `source: "answers"`.
+
+**`POST /api/events`** (auth), 204. Body `{event, option?, source?}` where `event` is one of `guide_option_chosen`,
+`guide_correction_applied`, `guide_correction_skipped`, `detail_fixed`, `advanced_editor_opened`, `summary_shortened`;
+`option` a short lowercase word (`^[a-z_]{1,30}$`); `source` `ai`, `answers` or `free`. Anything else is 422.
+
+Free steps (skills, education, "Fix a detail") change the CV in the browser and are saved by the normal autosave
+(`PATCH /api/cv`); they call no AI and charge nothing. Dates are not part of "Fix a detail" yet (stage 6).
