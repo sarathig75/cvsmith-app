@@ -1,6 +1,6 @@
 # Guided Canvas: build plan
 
-Status: plan approved on 2026-11-06 except D3 (section 11); nothing is built yet. Nothing is built yet. Decisions below were made by the user in the session of 2026-11-05/06.
+Status: plan and all decisions approved on 2026-11-06 (section 11); nothing is built yet. Nothing is built yet. Decisions below were made by the user in the session of 2026-11-05/06.
 Mock (approved, version 2): https://claude.ai/artifact/8VYV3dPXXZWJqYREFoikvH
 Rule of this repo: change `docs/API_CONTRACT.md` first, then the code. Each stage below is its own pull request.
 
@@ -136,7 +136,7 @@ written when chosen.
 | 1 | **Merged score** (framework v3): completeness checks, `completeness` group, `before` recomputed, tests, v2 against v3 on 5 real CVs | M | Everything else shows this number |
 | 2 | **Summary limit** (A13, writer rule, quality guard, house-style rule, "Shorten your summary" works in today's Canvas) | S | Valuable alone, no UI change |
 | 3 | **Refactor the Canvas** into a shared draft hook; add `/canvas/advanced`; no visible change | M | Lets the guided screen reuse draft, autosave, download |
-| 4 | **Guided shell** behind a flag: options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
+| 4 | **Guided shell** at `/canvas/guided`: options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
 | 5 | **Needs you and Fix a detail**: question sets, from-answers endpoint and guard, detail list, events | L | The only new AI function |
 | 6 | **Journey and Dashboard**: guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |
@@ -174,27 +174,27 @@ committed), the contract updated, the handoff updated, and CI green before merge
 | 10 to 20 s waits feel slow | Progress, background write of the top option, `SUGGESTION_EFFORT=medium` |
 | The AI invents facts when writing from answers | Prompt allows only the answers; guard refuses numbers and names not in them; the user confirms |
 | Score numbers change for testers | Stage 1 compares v2 and v3 on real CVs first; the pilot is not live yet |
-| Largest page in the app is rewritten | Shared hook first (stage 3), guided screen behind a flag (stage 4), old form kept |
+| Largest page in the app is rewritten | Shared hook first (stage 3), guided screen on its own route (stage 4), old form kept |
 | Users without credits see little | Score and options are visible; the payment prompt appears on the first AI step |
 
 ## 11. Decisions before stage 1
 
-Approved by the user on 2026-11-06 except D3. (There is no D4: it was folded into decision 5 of section 1.)
+Approved by the user on 2026-11-06. (There is no D4: it was folded into decision 5 of section 1.)
 
 | # | Question | Decision |
 |---|---|---|
 | D1 | Score weights (section 3.1) | **Approved**: use the proposal, then check on 5 real CVs in stage 1 |
 | D2 | Do projects and certifications still count? | **Approved**: no, they stay optional options |
-| D3 | How the guided screen is reached while stages 4 and 5 are unfinished | **OPEN**: environment flag, a separate route, or a hard switch (see below) |
+| D3 | How the guided screen is reached while stages 4 and 5 are unfinished | **Approved: a separate route** (`/canvas/guided`); the old `/canvas` stays the default until stage 6 swaps them |
 | D5 | Date-format fix becomes a normal credit fix | **Approved** |
 | D6 | "Up to +N" before choosing, exact on the confirm screen | **Approved** |
 | D7 | Write the top option in the background after parsing | **Approved** |
 | D8 | Event names (section 9) | **Approved** |
 
-D3 options. (a) An environment flag (`VITE_GUIDED_CANVAS`): the guided screen is hidden until it is switched on; needs a restart
-to change. (b) A separate route (`/canvas/guided`) until stage 6: nothing to configure, the old `/canvas` stays the default,
-and stage 6 swaps them. (c) A hard switch: `/canvas` is the guided screen as soon as stage 4 merges; least code, but the app is
-half-built until stage 5 and 6. My recommendation after thinking about it again: (b).
+D3 was chosen over an environment flag (`VITE_GUIDED_CANVAS`, needs a restart to change) and a hard switch (`/canvas` guided as
+soon as stage 4 merges, a half-built app until stage 6). With the separate route nothing needs configuring: the user opens
+`/canvas/guided` to try it, and the Advanced editor is `/canvas/advanced` (section 5). At stage 6 `/canvas` becomes the guided
+screen and the old form stays only at `/canvas/advanced`.
 
 ## 12. Not in scope
 
