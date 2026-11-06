@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { guideOptions, descriptionTargets } from './guideOptions';
+import type { AtsCheck, AtsScore } from '../../types';
+import { emptyDraft } from '../../types/cvDraft';
+
+const words = (n: number) => Array(n).fill('word').join(' ');
+const check = (id: string, over: Partial<AtsCheck> = {}): AtsCheck => ({
+  id, label: `Check ${id}`, passed: false, points: 0, max: 5, fix: `Fix ${id}`, group: 'writing', fix_kind: 'improve_wording', ...over,
+});
+const score = (checks: AtsCheck[], locked = false): AtsScore => ({
+  score: 60, framework: 'ats-framework-v3', first_fix: null, checks, groups: [], details_locked: locked,
+});
+const draft = () => {
+  const d = emptyDraft('a@b.c');
+  d.personal.headline = 'Delivery Manager';
+  d.summary = 'Delivery manager with eight years in retail.';
+  d.experience = [{ id: 'e1', title: 'Manager', company: 'Acme', description: '• Led it' }] as never;
+  d.projects = [{ id: 'p1', name: 'Portal', description: '• Built it' }] as never;
+  return d;
+};
+
+describe('guideOptions', () => {
+  it('lists the descriptions of jobs then projects, one confirm screen each', () => {
+    const t = descriptionTargets(draft());
+    expect(t.map((x) => x.label)).toEqual(['Manager at Acme', 'Project: Portal']);
+    expect(t[0].request).toMatchObject({ field: 'experience', entry_id: 'e1', context: { title: 'Manager', company: 'Acme' } });
+  });
+
+  it('offers the job descriptions with the most the failing checks could add', () => {
+    const [o] = guideOptions(score([check('A6', { max: 10, points: 5 }), check('A9', { max: 5, points: 0 })]), draft());
+    expect(o).toMatchObject({ id: 'jobs', kind: 'rewrite', gain: 10 });
+    expect(o.targets).toHaveLength(2);
+  });
+
+  it('offers nothing to rewrite when the wording checks pass', () => {
+    expect(guideOptions(score([check('A6', { passed: true, fix: null })]), draft())).toEqual([]);
+  });
+
+  it('offers to shorten a summary over 100 words, and to write one when there is none', () => {
+    const long = draft();
+    long.summary = words(120);
+    expect(guideOptions(score([check('A13', { fix_kind: 'go_summary' })]), long).map((o) => o.title)).toEqual(['Shorten your summary']);
+    const none = draft();
+    none.summary = '';
+    const o = guideOptions(score([check('C1', { group: 'completeness', fix_kind: 'go_summary' })]), none);
+    expect(o.map((x) => x.title)).toEqual(['Write your professional summary']);
+    expect(o[0].targets[0].request).toEqual({ field: 'summary', text: '' });
+  });
+
+  it('offers to write a missing headline', () => {
+    const d = draft();
+    d.personal.headline = '';
+    const o = guideOptions(score([check('C4', { group: 'completeness', fix_kind: 'go_contact' })]), d);
+    expect(o.some((x) => x.id === 'headline' && x.targets[0].request.field === 'headline')).toBe(true);
+  });
+
+  it('puts what only the user can supply in one "add what is missing" option that opens the editor at the first section', () => {
+    const o = guideOptions(score([
+      check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
+      check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
+    ]), draft());
+    expect(o).toHaveLength(1);
+    expect(o[0]).toMatchObject({ id: 'missing', kind: 'needs', gain: 11, goTo: 'skills' });
+    expect(o[0].description).toBe('Check C2, Check C3.');
+  });
+
+  it('sorts the biggest gain first', () => {
+    const d = draft();
+    d.summary = words(120);
+    const o = guideOptions(score([
+      check('A13', { max: 4, fix_kind: 'go_summary' }), check('A6', { max: 10 }), check('A9', { max: 5 }),
+    ]), d);
+    expect(o.map((x) => [x.id, x.gain])).toEqual([['jobs', 15], ['summary', 4]]);
+  });
+
+  it('without the details of the score (no credits) it still offers what the CV itself calls for, without points', () => {
+    const o = guideOptions(score([], true), draft());
+    expect(o).toHaveLength(1);
+    expect(o[0]).toMatchObject({ id: 'jobs', gain: null });
+  });
+});

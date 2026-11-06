@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { suggestionsLeft } from '../../services/billingService';
+import { useUploadStore } from '../../store/uploadStore';
+import { discardPendingFile } from '../../utils/postAuth';
+import { Button } from '../Common/Button';
+import { PaymentModal } from '../Common/PaymentModal';
+import { Spinner } from '../Common/Spinner';
+import { CvStatus } from '../Canvas/CvStatus';
+import { PreviewPanel } from '../Canvas/PreviewPanel';
+import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
+import { useCvDraft } from '../Canvas/useCvDraft';
+import { guideOptions } from './guideOptions';
+import type { GuideOption } from './guideOptions';
+import { RewriteStep } from './RewriteStep';
+import type { StepEnd } from './RewriteStep';
+import { ScorePanel } from './ScorePanel';
+import { fetchSuggestion } from './suggestionCache';
+import type { SuggestionCache } from './suggestionCache';
+import { useGuideScore } from './useGuideScore';
+
+type View = { kind: 'menu' } | { kind: 'rewrite'; option: GuideOption; index: number; applied: number };
+
+/**
+ * The guided Canvas (docs/GUIDED_CANVAS_PLAN.md, stage 4), at /canvas/guided until stage 6: the user chooses what to
+ * improve, we write it, the user confirms, and the score and the CV update. The form Canvas is the "Advanced editor".
+ */
+export function GuidedCanvasPage() {
+  const c = useCvDraft();
+  const { draft, load, cv } = c;
+  const ready = load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress';
+  const { score, started, failed, refresh } = useGuideScore(ready, c.flush);
+
+  const [view, setView] = useState<View>({ kind: 'menu' });
+  const [done, setDone] = useState<GuideOption[]>([]);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const cache = useRef<SuggestionCache>(new Map());
+
+  const options = guideOptions(score, draft).filter((o) => !done.some((d) => d.id === o.id));
+
+  // The first option is written in the background, so its confirm screen is there when the user opens it (no charge).
+  const prefetched = useRef<string | null>(null);
+  useEffect(() => {
+    const first = options[0];
+    if (!ready || !score || !c.balance?.details_unlocked || view.kind !== 'menu' || first?.id !== 'jobs') return;
+    if (prefetched.current === first.id) return;
+    prefetched.current = first.id;
+    fetchSuggestion(cache.current, first.targets[0].request).catch(() => undefined);
+  });
+
+  const end = async (how: StepEnd) => {
+    if (view.kind !== 'rewrite') return;
+    const applied = view.applied + (how === 'applied' ? 1 : 0);
+    if (how === 'applied') await refresh();
+    if (view.index + 1 < view.option.targets.length) {
+      setView({ ...view, index: view.index + 1, applied });
+      return;
+    }
+    setDone((d) => (applied > 0 ? [...d, view.option] : d));
+    setNote(applied === 0 ? 'Nothing was changed.' : '');
+    setView({ kind: 'menu' });
+  };
+
+  const uploadNewCv = async (file: File) => {
+    setUploadOpen(false);
+    useUploadStore.getState().setPendingFile(file);
+    await c.replaceCv();
+  };
+
+  const left = suggestionsLeft(c.balance);
+  const credits =
+    left === undefined
+      ? ''
+      : c.balance!.suggestion_credits > 0
+        ? `${c.balance!.suggestion_credits} credit${c.balance!.suggestion_credits === 1 ? '' : 's'} left${c.balance!.free_suggestion_left > 0 ? ', plus your free one this month' : ''}.`
+        : c.balance!.free_suggestion_left > 0
+          ? '1 free correction left this month.'
+          : 'Your free correction this month is used. Buy credits to keep improving.';
+
+  return (
+    <div className="mx-auto max-w-page px-4 py-6 md:px-6 lg:px-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Your CV</h1>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={() => c.runDownload('pdf')} loading={c.busy === 'pdf'} disabled={load !== 'ok' || c.busy !== null}>
+            Download PDF
+          </Button>
+          <Button variant="secondary" onClick={() => setUploadOpen(true)} disabled={c.uploadStatus === 'uploading'}>
+            Upload new CV
+          </Button>
+        </div>
+        {c.actionError && (
+          <p role="alert" className="w-full rounded-sm bg-warning-bg p-3 text-sm text-warning-text">
+            {c.actionError}
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <section className="card" aria-label="What to improve" aria-live="polite">
+            <CvStatus onLoaded={c.onCvLoaded} onError={c.onCvError} onUpload={() => setUploadOpen(true)} />
+            {c.uploadStatus === 'confirm' && c.pendingFile && (
+              <div role="alertdialog" aria-labelledby="g-replace" className="mb-4 rounded-sm border border-warning-text/30 bg-warning-bg p-4 text-sm">
+                <p id="g-replace" className="mb-3 text-warning-text">
+                  You chose a new CV file ({c.pendingFile.name}). Uploading it will replace your current CV and your edits.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Button size="sm" onClick={c.replaceCv}>Replace my CV</Button>
+                  <Button size="sm" variant="secondary" onClick={discardPendingFile}>Keep my current CV</Button>
+                </div>
+              </div>
+            )}
+            {c.kept && (
+              <div role="alert" className="mb-4 rounded-sm border border-warning-text/30 bg-warning-bg p-4 text-sm">
+                <p className="mb-3 text-warning-text">Your session ended before your last changes were saved. We kept them on this device.</p>
+                <div className="flex flex-wrap gap-3">
+                  <Button size="sm" onClick={c.restoreKept}>Restore my changes</Button>
+                  <Button size="sm" variant="secondary" onClick={c.discardKept}>Discard them</Button>
+                </div>
+              </div>
+            )}
+            {load === 'loading' && (
+              <p className="flex items-center gap-2 py-6 text-slate-600">
+                <Spinner className="h-5 w-5" label="" /> Loading your CV…
+              </p>
+            )}
+            {ready && failed && !score && (
+              <p role="alert" className="rounded-sm bg-warning-bg p-3 text-sm text-warning-text">
+                We couldn&apos;t work out your score just now. Please reload the page in a moment.
+              </p>
+            )}
+            {ready && score && view.kind === 'menu' && (
+              <Menu score={score.score} options={options} done={done} note={note} credits={credits} first={done.length === 0}
+                onPick={(o) => { setNote(''); setView({ kind: 'rewrite', option: o, index: 0, applied: 0 }); }} />
+            )}
+            {ready && score && view.kind === 'rewrite' && (
+              <RewriteStep
+                key={`${view.option.id}:${view.index}`}
+                option={view.option}
+                index={view.index}
+                cache={cache.current}
+                flush={c.flush}
+                accept={c.acceptSuggestion}
+                onUsed={c.refreshBalance}
+                onEnd={end}
+                onBack={() => setView({ kind: 'menu' })}
+              />
+            )}
+          </section>
+        </div>
+        <div className="flex flex-col gap-6 lg:col-span-3">
+          <ScorePanel score={score} started={started} />
+          <PreviewPanel draft={draft} />
+        </div>
+      </div>
+
+      {uploadOpen && (
+        <ReplaceCvModal hasCv={!!cv && (cv.parsing_status !== 'not_uploaded' || !!cv.content)} onUpload={uploadNewCv} onClose={() => setUploadOpen(false)} />
+      )}
+      {c.paymentMessage && <PaymentModal item="export" message={c.paymentMessage} onClose={() => c.setPaymentMessage(null)} />}
+    </div>
+  );
+}
+
+function Menu({
+  score, options, done, note, credits, first, onPick,
+}: {
+  score: number;
+  options: GuideOption[];
+  done: GuideOption[];
+  note: string;
+  credits: string;
+  first: boolean;
+  onPick: (o: GuideOption) => void;
+}) {
+  const finished = options.length === 0;
+  return (
+    <div>
+      <h2 className="text-xl font-semibold">
+        {finished ? `Your CV is at ${score}. Nothing is left to improve here.` : first ? `Your CV is at ${score}. Where should we start?` : `Your CV is at ${score}. What next?`}
+      </h2>
+      <p className="mb-4 mt-1 text-sm text-slate-600">
+        {finished
+          ? 'It is ready to download. Use the Advanced editor for anything else.'
+          : 'Pick one. We write the correction and you confirm it before anything changes. Each confirmed correction uses 1 credit.'}
+      </p>
+      {note && <p role="status" className="mb-3 text-sm text-slate-600">{note}</p>}
+      <ul className="flex flex-col gap-2.5">
+        {done.map((o) => (
+          <li key={o.id} className="rounded-md border border-slate-200 bg-slate-100 p-3 opacity-75">
+            <span className="font-semibold">{o.title}</span> <span className="ml-2 font-mono text-xs text-success-text">Done</span>
+          </li>
+        ))}
+        {options.map((o) => {
+          const body = (
+            <>
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold">{o.title}</span>
+                {o.gain !== null && o.gain > 0 && (
+                  <span className="shrink-0 rounded-full bg-success-bg px-2.5 py-0.5 font-mono text-xs font-semibold text-success-text">up to +{o.gain}</span>
+                )}
+              </span>
+              <span className="mt-0.5 block text-sm text-slate-600">{o.description}</span>
+              {o.kind === 'needs' && (
+                <span className="mt-1 block font-mono text-[11px] uppercase tracking-wider text-warning-text">Only you know this: opens the Advanced editor</span>
+              )}
+            </>
+          );
+          const cls = 'block w-full rounded-md border border-slate-200 bg-slate-100 p-3.5 text-left hover:border-brand';
+          return (
+            <li key={o.id}>
+              {o.kind === 'needs' ? (
+                <Link to={`/canvas/advanced?go=${o.goTo ?? 'experience'}`} className={cls}>{body}</Link>
+              ) : (
+                <button type="button" className={cls} onClick={() => onPick(o)}>{body}</button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {credits && <p className="mt-3 text-xs text-slate-500">{credits}</p>}
+      <p className="mt-4 text-xs text-slate-500">
+        Something wrong in your CV? <Link to="/canvas/advanced" className="underline">Use the Advanced editor</Link>.
+      </p>
+    </div>
+  );
+}

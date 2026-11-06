@@ -714,3 +714,26 @@ entries sometimes differs by one on an ambiguous "Earlier Career" block at every
 `claude-haiku-5-5` was slower (11.6 s) and did not keep the candidate's wording (2 of 17 bullets identical), so it is not used.
 Not part of the wait: the layout facts and the before score are worked out after the CV is shown. Text extraction from the PDF
 takes about 1.2 s. Per-part times are in the worker log (`docker compose logs celery`: "part ... saved after N s").
+
+
+## Guided Canvas (stage 4 of `docs/GUIDED_CANVAS_PLAN.md`, built 2026-11-06)
+
+Screen at `/canvas/guided` (no link to it yet; the form Canvas stays at `/canvas` and `/canvas/advanced` until stage 6). No new
+endpoint: it uses `GET /api/cv` (via the shared `useCvDraft`), `GET /api/ats`, `POST /api/suggestions`, `PATCH
+/api/suggestions/:id`, `POST /api/ats/preview` and `PATCH /api/cv` (autosave).
+
+- **Options** (`guideOptions.ts`), biggest first, from the CV and, when the score has details, from its failing checks:
+  Rewrite your job descriptions (A6, A8, A9, A10), Shorten your summary (A13) or Write your professional summary (C1),
+  Write your headline (C4), and "Add what is missing" (C2, C3, A5, A7, A12, ...; stage 5 turns this into questions, for now it
+  opens the Advanced editor at the first section). Each shows "up to +N", the most its checks could add; the exact figure
+  appears on the confirm screen ("Score if you apply: A to B", from the preview endpoint).
+- **Confirm screen**: the text now and as proposed (bullets with word counts), what it would give, Apply (1 credit) or Skip. Apply
+  takes the credit (`PATCH /api/suggestions/:id` accepted; `PAYMENT_REQUIRED` shows the payment prompt), puts the text in the
+  CV, saves, works the score out again and goes to the next text or back to the options, where the option shows Done. Skip
+  declines it. A text that is already fine is skipped without a screen and is not charged. A proposal that mentions a name
+  not in the CV says so (as the 💡 dialog does) and can be skipped or applied.
+- The first option (job descriptions) is written in the background when the options appear, for users with credits, so its first
+  confirm screen is ready; nothing is charged for writing it.
+- **Score panel**: the one score as a ring with a bar per area, and "+N since you started"; the CV preview updates as
+  corrections are applied.
+- Not in this stage: "Needs you" questions and Fix a detail (stage 5), the date-format correction, a Dashboard link.

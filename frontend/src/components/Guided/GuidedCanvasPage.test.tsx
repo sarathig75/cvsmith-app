@@ -1,0 +1,153 @@
+import '@testing-library/jest-dom/vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { GuidedCanvasPage } from './GuidedCanvasPage';
+import { apiError, mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
+import { useAuthStore } from '../../store/authStore';
+import { emptyDraft } from '../../types/cvDraft';
+import type { AtsCheck, AtsScore, CV } from '../../types';
+
+const NOW = '• Led it';
+const PROPOSED = '• Led the e-commerce replatforming programme for a retail client in four markets, managing 14 engineers.';
+
+const draft = {
+  ...emptyDraft('a@b.co'),
+  personal: { ...emptyDraft().personal, name: 'Anita Rao', headline: 'Delivery Manager' },
+  summary: 'Delivery manager with eight years in retail.',
+  experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: NOW }],
+  skills: ['SQL'],
+};
+const cv: CV = {
+  id: 'cv1', title: 'My CV', privacy: 'public', parsing_status: 'not_uploaded', parsing_error: null,
+  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' }, json_resume: {},
+  content: draft, applied_parts: [], content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
+};
+
+const check = (id: string, over: Partial<AtsCheck> = {}): AtsCheck => ({
+  id, label: `Check ${id}`, passed: false, points: 0, max: 6, fix: `Fix ${id}`, group: 'writing', fix_kind: 'improve_wording', ...over,
+});
+const score = (n: number, checks: AtsCheck[]): AtsScore => ({
+  score: n, framework: 'ats-framework-v3', first_fix: null, checks,
+  groups: [
+    { key: 'completeness', label: 'Completeness', points: 10, max: 21, percent: 48, issues: 1 },
+    { key: 'writing', label: 'Writing', points: 10, max: 40, percent: 25, issues: 2 },
+  ],
+});
+const failing = [
+  check('A6'), check('A9', { max: 4 }),
+  check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 5 }),
+];
+const suggestion = (over = {}) => ({
+  id: 's1', field: 'experience', entry_id: 'e1', original: NOW, suggested: PROPOSED, changed: true, status: 'pending', created_at: '', ...over,
+});
+
+function Where() {
+  const l = useLocation();
+  return <p data-testid="where">{l.pathname + l.search}</p>;
+}
+
+function open(handlers: { suggestions?: () => { status: number; data?: unknown }; scores?: AtsScore[] } = {}) {
+  useAuthStore.getState().setAuth('t', sampleUser);
+  let asked = 0;
+  const scores = handlers.scores ?? [score(60, failing)];
+  const calls = mockHttp((req) => {
+    if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
+    if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
+    if (req.method === 'post' && req.url === '/api/suggestions') return handlers.suggestions?.() ?? { status: 201, data: suggestion() };
+    if (req.method === 'post' && req.url === '/api/ats/preview') {
+      return { status: 200, data: { score_now: 60, score_after: 70, checks_now: [], checks_after: [] } };
+    }
+    if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: {} };
+    return { status: 200, data: cv };
+  });
+  render(
+    <MemoryRouter initialEntries={['/canvas/guided']}>
+      <Routes>
+        <Route path="/canvas/guided" element={<GuidedCanvasPage />} />
+        <Route path="/canvas/advanced" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return calls;
+}
+
+const waitMenu = () => screen.findByText(/Where should we start\?/, {}, { timeout: 4000 });
+
+describe('guided Canvas', () => {
+  it('shows the one score with its areas, and the options with the most each could add', async () => {
+    open();
+    expect(await waitMenu()).toHaveTextContent('Your CV is at 60');
+    expect(screen.getByTestId('guided-score')).toHaveTextContent('60');
+    expect(screen.getByRole('progressbar', { name: 'Completeness' })).toHaveAttribute('aria-valuenow', '48');
+    const jobs = screen.getByRole('button', { name: /Rewrite your job descriptions/ });
+    expect(jobs).toHaveTextContent('up to +10'); // A6 6 + A9 4
+    const missing = screen.getByRole('link', { name: /Add what is missing/ });
+    expect(missing).toHaveAttribute('href', '/canvas/advanced?go=skills');
+    expect(missing).toHaveTextContent(/opens the Advanced editor/);
+    expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Led it'); // the live CV
+  });
+
+  it('shows what we propose with word counts and the score it would give; nothing changes until Apply', async () => {
+    const calls = open();
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    const proposed = await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
+    expect(proposed).toHaveTextContent('replatforming');
+    expect(within(proposed).getByText('15 words')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Now' })).getByText('2 words')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('predicted')).toHaveTextContent('Score if you apply: 60 → 70'));
+    expect(screen.getByTestId('preview-scroll')).not.toHaveTextContent('replatforming');
+    expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged
+  });
+
+  it('Apply takes the credit, puts the text in the CV, works the score out again and marks the option done', async () => {
+    const calls = open({ scores: [score(60, failing), score(71, [check('C2', { group: 'completeness', fix_kind: 'go_skills' })])] });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    await waitFor(() => expect(screen.getByTestId('guided-score')).toHaveTextContent('71'), { timeout: 5000 });
+    expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
+    expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming');
+    expect(await screen.findByText(/What next\?/)).toHaveTextContent('Your CV is at 71');
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(screen.getByTestId('score-note')).toHaveTextContent('+11 since you started');
+  }, 20000);
+
+  it('Skip declines it, changes nothing and goes back to the options', async () => {
+    const calls = open();
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Skip' }, { timeout: 4000 }));
+    expect(await screen.findByText(/Nothing was changed/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'declined' });
+    expect(screen.getByTestId('preview-scroll')).not.toHaveTextContent('replatforming');
+  });
+
+  it('a text that is already fine is skipped without a screen, and nothing is charged', async () => {
+    open({ suggestions: () => ({ status: 201, data: suggestion({ changed: false, suggested: NOW }) }) });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    expect(await screen.findByText(/Nothing was changed/, {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
+  it('without a credit, the first AI step offers to buy credits', async () => {
+    open({ suggestions: () => apiError(402, 'PAYMENT_REQUIRED', "You've used your free suggestion for this month.") });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    expect(await screen.findByRole('link', { name: /Buy 20 suggestion credits/ }, { timeout: 4000 })).toBeInTheDocument();
+  });
+
+  it('"add what is missing" opens the Advanced editor at that section', async () => {
+    open();
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('link', { name: /Add what is missing/ }));
+    expect(await screen.findByTestId('where')).toHaveTextContent('/canvas/advanced?go=skills');
+  });
+});
