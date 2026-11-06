@@ -159,7 +159,7 @@ edited), and the export converts `content` when it is downloaded (`export_servic
 What the stage has to settle and build:
 - **The format.** JSON Resume plus extension fields under one namespace (for example `x-cvsmith`): entry ids (suggestions and
   the guided flow point at an entry by id), the parsed parts already merged (`applied_parts`), the "current role" and year-only
-  flags, the kinds of "Others" items, and a `version` number so later changes can be migrated on read.
+  flags, the kinds of "Others" items, and a `version` number (decided 2026-11-06: kept) so the code knows which format a saved CV is in and can convert it on read.
 - **A lossless mapping**, tested both ways with round-trip tests, between the text the user edits (a job description is one block
   with "•" lines) and JSON Resume's summary plus `highlights`; skills (`{name, keywords}`); education (`institution`, `studyType`);
   custom sections. Text and bullets must not change a little at each save.
