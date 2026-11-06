@@ -48,16 +48,18 @@ function Where() {
   return <p data-testid="where">{l.pathname + l.search}</p>;
 }
 
-function open(handlers: { suggestions?: () => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV } = {}) {
+function open(
+  handlers: { suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
+) {
   useAuthStore.getState().setAuth('t', sampleUser);
   useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
   let asked = 0;
-  let current: CV = cv;
+  let current: CV = handlers.cv ?? cv;
   const scores = handlers.scores ?? [score(60, failing)];
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
-    if (req.method === 'post' && req.url === '/api/suggestions') return handlers.suggestions?.() ?? { status: 201, data: suggestion() };
+    if (req.method === 'post' && req.url === '/api/suggestions') return handlers.suggestions?.(req.data) ?? { status: 201, data: suggestion() };
     if (req.method === 'post' && req.url === '/api/ats/preview') {
       return { status: 200, data: { score_now: 60, score_after: 70, checks_now: [], checks_after: [] } };
     }
@@ -180,5 +182,36 @@ describe('guided Canvas', () => {
     expect(screen.queryByText('Done')).not.toBeInTheDocument();
     expect(screen.getByTestId('score-note')).toBeEmptyDOMElement(); // no "+N since you started" carried over
     expect(screen.getByRole('button', { name: /Rewrite your job descriptions/ })).toBeInTheDocument();
+  }, 30000);
+
+  it('the next confirm screen starts from the CV with the first rewrite already saved in it', async () => {
+    const SECOND = '• Built the order portal for the retail client in six markets, managing a team of eight engineers.';
+    const two: CV = {
+      ...cv,
+      content: { ...draft, experience: [
+        { id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: NOW },
+        { id: 'e2', title: 'Lead', company: 'Harbor', start: '2018-01', end: '2021-02', description: '• Built it' },
+      ] },
+    };
+    const calls = open({
+      cv: two,
+      scores: [score(60, failing), score(71, failing)],
+      suggestions: (body) => {
+        const b = body as { entry_id: string; text: string };
+        return { status: 201, data: suggestion({ id: `s-${b.entry_id}`, entry_id: b.entry_id, original: b.text, suggested: b.entry_id === 'e1' ? PROPOSED : SECOND }) };
+      },
+    });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    // the second screen is the second job
+    expect(await screen.findByText(/Lead at Harbor · 2 of 2/, {}, { timeout: 6000 })).toBeInTheDocument();
+    await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
+    await waitFor(() => expect(screen.getByTestId('predicted')).not.toBeEmptyDOMElement());
+    const saved = calls.findIndex((c) => c.method === 'patch' && c.url === '/api/cv' && JSON.stringify(c.data).includes('replatforming'));
+    const secondPreview = calls.map((c, i) => [c, i] as const).filter(([c]) => c.method === 'post' && c.url === '/api/ats/preview')[1]?.[1];
+    expect(saved).toBeGreaterThan(-1); // the first rewrite was saved...
+    expect(secondPreview).toBeGreaterThan(saved); // ...before the second screen asked what the score would be
   }, 30000);
 });
