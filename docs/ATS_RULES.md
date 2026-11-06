@@ -180,6 +180,12 @@ at least 5 times. Items seen fewer times are kept but ignored.
 
 ---
 
+## 8. Summary length (check A13), added 2026-11-06
+
+A professional summary should be 100 words or fewer (about 3 to 5 lines). Words are counted the same way as for bullets
+(split on spaces). Over 100 words the check fails: "Your summary is N words. Keep it to 100 words or fewer." The writer
+(the AI) never returns a summary over 100 words (stage 2 of `docs/GUIDED_CANVAS_PLAN.md`).
+
 ## Decisions (2026-10-28)
 
 - Families and sectors: automotive, pharma and FMCG added; the lists are approved as drafted.

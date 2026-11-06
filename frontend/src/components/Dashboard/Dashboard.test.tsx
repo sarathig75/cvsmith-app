@@ -188,6 +188,28 @@ describe('dashboard', () => {
     expect(await screen.findByRole('heading', { name: 'Canvas page ?go=personal' })).toBeInTheDocument();
   });
 
+  it('the completeness issues of the one score get Go to buttons too', async () => {
+    setup(() => ({
+      status: 200,
+      data: {
+        ...ready,
+        ats: {
+          score: 74, framework: 'ats-framework-v3', first_fix: null,
+          groups: [{ key: 'completeness', label: 'Completeness', points: 11, max: 21, percent: 52, issues: 2 }],
+          checks: [
+            { id: 'C2', label: 'At least 5 skills', passed: false, points: 2, max: 6, fix: 'Add 3 more skills (at least 5).', group: 'completeness', fix_kind: 'go_skills' },
+            { id: 'C3', label: 'Education present', passed: false, points: 0, max: 5, fix: 'Add your education.', group: 'completeness', fix_kind: 'go_education' },
+          ],
+        },
+      },
+    }));
+    const list = await screen.findByRole('list', { name: 'Completeness issues' });
+    const user = userEvent.setup();
+    expect(within(list).getByRole('button', { name: 'Go to education' })).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Go to skills' }));
+    expect(await screen.findByRole('heading', { name: 'Canvas page ?go=skills' })).toBeInTheDocument();
+  });
+
   it('names the update and new-CV actions plainly', async () => {
     setup(() => ({ status: 200, data: ready }));
     expect(await screen.findByText('Update existing CV or start afresh')).toBeInTheDocument();

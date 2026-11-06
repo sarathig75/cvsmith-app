@@ -15,12 +15,17 @@ from app.services.ats import text as tx
 from app.services.ats.facts import Facts, Role, parse_date
 from app.services.ats.lists import LADDERS, RELATED_FAMILIES, SECTOR_TERMS, WEAK_OPENERS
 
-FRAMEWORK = "ats-framework-v2"
+FRAMEWORK = "ats-framework-v3"
+
+# v3 (2026-11-06) added A13 and C1 to C4; no existing point changed. The score is earned / applicable maximum * 100.
+SUMMARY_MAX_WORDS = 100  # check A13; the writer never returns a longer summary (suggestion_quality.py)
 
 MODE_A: Dict[str, int] = {"A1": 12, "A2": 12, "A3": 11, "A4": 8, "A5": 9, "A6": 10, "A7": 10,
-                          "A8": 7, "A9": 5, "A10": 4, "A11": 6, "A12": 6}
+                          "A8": 7, "A9": 5, "A10": 4, "A11": 6, "A12": 6, "A13": 4,
+                          "C1": 6, "C2": 6, "C3": 5, "C4": 4}
 MODE_B_CV: Dict[str, int] = {"A1": 8, "A2": 7, "A3": 6, "A4": 5, "A5": 5, "A6": 6, "A7": 6,
-                             "A8": 4, "A9": 3, "A10": 2, "A11": 4, "A12": 4}
+                             "A8": 4, "A9": 3, "A10": 2, "A11": 4, "A12": 4, "A13": 2,
+                             "C1": 4, "C2": 4, "C3": 3, "C4": 2}
 MODE_B_JOB: Dict[str, int] = {"B1": 14, "B2": 6, "B3": 4, "B4": 6, "B5": 6, "B6": 2, "B7": 2}
 
 LABELS = {
@@ -29,7 +34,9 @@ LABELS = {
     "A6": "Bullets start with a strong verb", "A7": "Achievements have numbers",
     "A8": "No filler or passive phrases", "A9": "Bullets are 15 to 30 words",
     "A10": "Opening verbs are varied", "A11": "Length fits your experience",
-    "A12": "Job title and employer on every role",
+    "A12": "Job title and employer on every role", "A13": "Summary is concise (100 words or fewer)",
+    "C1": "Professional summary present", "C2": "At least 5 skills", "C3": "Education present",
+    "C4": "Headline present",
     "B1": "Must-have skills", "B2": "Other skills asked for", "B3": "Skills used recently",
     "B4": "Years of experience", "B5": "Job title similarity", "B6": "Management scope",
     "B7": "Sector terms",
@@ -42,18 +49,20 @@ ORDER = list(MODE_A) + list(MODE_B_JOB)
 # The bars of the score panel: each check belongs to one group (docs/API_CONTRACT.md, "ATS format score").
 GROUP_OF = {"A1": "searchability", "A2": "searchability", "A3": "searchability", "A4": "searchability",
             "A5": "searchability", "A11": "searchability", "A12": "searchability",
-            "A6": "writing", "A7": "writing", "A8": "writing", "A9": "writing", "A10": "writing",
+            "A6": "writing", "A7": "writing", "A8": "writing", "A9": "writing", "A10": "writing", "A13": "writing",
+            "C1": "completeness", "C2": "completeness", "C3": "completeness", "C4": "completeness",
             "B1": "hard_skills", "B2": "hard_skills", "B3": "hard_skills",
             "B4": "job_fit", "B5": "job_fit", "B6": "job_fit", "B7": "job_fit"}
-GROUP_LABELS = {"searchability": "Searchability", "writing": "Writing", "hard_skills": "Hard skills",
-                "job_fit": "Job fit"}
-GROUP_ORDER = ["searchability", "writing", "hard_skills", "job_fit"]
+GROUP_LABELS = {"completeness": "Completeness", "searchability": "Searchability", "writing": "Writing",
+                "hard_skills": "Hard skills", "job_fit": "Job fit"}
+GROUP_ORDER = ["completeness", "searchability", "writing", "hard_skills", "job_fit"]
 
 # What the Canvas can offer for a failing check (docs/API_CONTRACT.md): "dates_format" is fixed automatically;
 # "improve_wording" runs the suggestions; "go_*" jumps to the field where only the user knows the answer.
 FIX_KIND = {"A2": "go_sections", "A3": "go_contact", "A5": "go_experience", "A6": "improve_wording",
             "A7": "go_experience", "A8": "improve_wording", "A9": "improve_wording", "A10": "improve_wording",
-            "A12": "go_experience"}
+            "A12": "go_experience", "A13": "go_summary", "C1": "go_summary", "C2": "go_skills",
+            "C3": "go_education", "C4": "go_contact"}
 
 
 @dataclass
@@ -240,8 +249,37 @@ def _a12(f: Facts, layout, today):
     return (1.0 if share == 1 else 0.5 if share >= 0.5 else 0.0), "Give every job a job title and an employer."
 
 
+def _a13(f: Facts, layout, today):
+    """The professional summary has 100 words or fewer (docs/ATS_RULES.md, 8). Left out when there is no summary."""
+    if not f.summary.strip():
+        return None, None
+    words = tx.word_count(f.summary)
+    if words <= SUMMARY_MAX_WORDS:
+        return 1.0, None
+    return 0.0, f"Your summary is {words} words. Keep it to {SUMMARY_MAX_WORDS} words or fewer (3 to 5 lines)."
+
+
+def _c1(f: Facts, layout, today):
+    return (1.0, None) if f.summary.strip() else (0.0, "Write a short professional summary.")
+
+
+def _c2(f: Facts, layout, today):
+    have = min(len(f.skills), 5)
+    return have / 5, (None if have >= 5 else f"Add {5 - have} more skill{'s' if 5 - have != 1 else ''} (at least 5).")
+
+
+def _c3(f: Facts, layout, today):
+    return (1.0, None) if f.education_count else (0.0, "Add your education.")
+
+
+def _c4(f: Facts, layout, today):
+    return (1.0, None) if f.headline.strip() else \
+        (0.0, "Add your headline: the line under your name that says what you do.")
+
+
 CHECKS = {"A1": _a1, "A2": _a2, "A3": _a3, "A4": _a4, "A5": _a5, "A6": _a6, "A7": _a7, "A8": _a8,
-          "A9": _a9, "A10": _a10, "A11": _a11, "A12": _a12}
+          "A9": _a9, "A10": _a10, "A11": _a11, "A12": _a12, "A13": _a13,
+          "C1": _c1, "C2": _c2, "C3": _c3, "C4": _c4}
 
 
 # --- Mode B checks -----------------------------------------------------------------------------
@@ -423,7 +461,7 @@ def score_mode_a(f: Facts, layout: Optional[Dict[str, Any]], today: Optional[dat
 
 def score_mode_b(f: Facts, layout: Optional[Dict[str, Any]], req: Requirements,
                  today: Optional[date] = None) -> ScoreResult:
-    """60 points from checks A1-A11 (scaled down) plus 40 from the job-match checks. Not applicable
+    """The CV checks (scaled down) plus 40 points from the job-match checks. Not applicable
     checks are left out and the rest is scaled to 100."""
     today = today or date.today()
     results: Dict[str, Result] = {cid: fn(f, layout, today) for cid, fn in CHECKS.items()}

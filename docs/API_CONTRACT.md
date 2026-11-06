@@ -392,6 +392,44 @@ How each check is measured (decisions the framework left open; change them here 
 CV strength points are the rules above, with partial credit for contact (5 points each for name, email, phone
 and headline), skills (2 points each up to 5) and a work role without all of title, employer and dates (10 of 30).
 
+### One score (framework v3, added 2026-11-06; stage 1 of `docs/GUIDED_CANVAS_PLAN.md`)
+
+Built 2026-11-06 (backend `ats/score.py`, `ats/service.py`; Canvas and Dashboard buttons). The numbers in the table below were reproduced with the
+real code. A "Go to" button on a section with no entry yet (for example education) focuses its "Add" button.
+
+CV strength and the ATS score become one score. Same endpoints and shapes: `GET /api/ats`, `/api/dashboard`'s `ats` and
+`POST /api/ats/preview` return the score as before, with `framework: "ats-framework-v3"`.
+
+- **New checks** (points and rules in `docs/ATS_FRAMEWORK.md`): C1 Summary present, C2 At least 5 skills, C3 Education present,
+  C4 Headline present (group `completeness`), and A13 Summary is concise, 100 words or fewer (group `writing`).
+- **Groups** come in this order: `completeness` ("Completeness"), `searchability`, `writing`, then `hard_skills` and `job_fit`
+  in Mode B. A group with no check is left out.
+- **Fix kinds** (what the Canvas offers): C1 and A13 `go_summary`, C2 `go_skills`, C3 `go_education`, C4 `go_contact`. The
+  three new kinds are drawn as "Go to summary", "Go to skills" and "Go to education" buttons that open the Canvas at that
+  section (the Dashboard list gets the same buttons).
+- **`cv_strength` stays** in `/api/dashboard` (deprecated, same rules as before) until the Dashboard shows the one score
+  (stage 6 of the plan), then it is removed.
+- **The "before" score** (the uploaded file) is stored with its `framework`. When the stored one is not v3 it is worked out
+  again on read from the parsed CV (`json_resume`) and the stored layout facts, so a before and an after score are never on
+  different frameworks.
+- **Scale.** Score = earned / applicable maximum * 100, so no existing point changes and adding checks keeps the scale. Projects,
+  certifications, languages and awards no longer count.
+- **Locked scores** (no credits): the counts in the teaser include the new checks.
+
+Checked on three real CVs (the test CVs are real people's and are not committed), Mode A, same layout facts for both:
+
+| CV | ATS score v2 | CV strength | One score v3 | Areas (completeness / searchability / writing) |
+|---|---|---|---|---|
+| Thirumalairam | 80 | 80% | 80 | 76 / 97 / 54 |
+| Thirumalairam, after suggestions | 95 | 80% | 92 | 76 / 97 / 92 |
+| Parthasarathy | 78 | 90% | 83 | 100 / 86 / 69 |
+| Parthasarathy, after suggestions | 86 | 90% | 88 | 100 / 86 / 86 |
+| Yoga CV | 71 | 65% | 74 | 81 / 78 / 62 |
+
+The one score sits between the two old numbers or within a few points of the ATS score. The new checks that fired: C3 (the
+Thirumalairam parse found no education), C4 (the yoga CV has no headline). No test CV has a summary over 100 words (58, 89 and
+22), so A13 has not fired on real data yet.
+
 ### ATS score panel (approved 2026-10-31; mock "ATS score visual")
 
 A ring with the score (a neutral ring; each bar is orange under 50, amber 50-79, green 80 and over, never blue; the number is always shown) and one bar

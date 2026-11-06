@@ -283,7 +283,8 @@ export function CanvasPage() {
     if (!group) return;
     group.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const fields = Array.from(group.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox]), textarea'));
-    (fields.find((f) => f.value === '') ?? fields[0])?.focus({ preventScroll: true });
+    // A section with no entry yet has no field: the "Add" button is the place to start.
+    (fields.find((f) => f.value === '') ?? fields[0] ?? group.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: true });
   };
   // /canvas?go=skills (from a "Go to" button on the Dashboard): open at that section once the CV has loaded.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -346,6 +347,12 @@ export function CanvasPage() {
         return null; // drawn by writingChecks: one Accept button for all the checks the suggestions fix
       case 'go_contact':
         return go('Go to contact details', 'personal');
+      case 'go_summary':
+        return go('Go to summary', 'summary');
+      case 'go_skills':
+        return go('Go to skills', 'skills');
+      case 'go_education':
+        return go('Go to education', 'education');
       case 'go_experience':
         return go('Go to work experience', 'experience');
       case 'go_sections':

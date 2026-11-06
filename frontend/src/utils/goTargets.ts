@@ -20,6 +20,12 @@ export function atsTarget(check: AtsCheck): string | null {
   switch (check.fix_kind) {
     case 'go_contact':
       return 'personal';
+    case 'go_summary':
+      return 'summary';
+    case 'go_skills':
+      return 'skills';
+    case 'go_education':
+      return 'education';
     case 'go_experience':
     case 'go_sections':
     case 'improve_wording':
