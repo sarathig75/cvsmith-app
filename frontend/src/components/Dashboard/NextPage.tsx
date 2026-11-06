@@ -36,7 +36,6 @@ export function NextPage() {
       cancelled = true;
     };
   }, []);
-  const strength = data?.cv_strength;
   const ats = data?.ats;
   return (
     <div className="mx-auto flex max-w-[1040px] flex-col gap-6 px-4 py-8 md:px-8">
@@ -48,32 +47,21 @@ export function NextPage() {
         <Card to="/align" kicker="1 · Align to a job" title="Align your CV to a job spec">
           Paste a job description and see how to position this CV for it.
         </Card>
-        {strength && (
-          <Card
-            to="/canvas"
-            kicker={`2 · CV strength: ${strength.percent}%`}
-            title={strength.next_step ? strength.next_step.text : 'Your CV is complete'}
-          >
-            {strength.next_step
-              ? `${strength.sections.find((s) => s.key === strength.next_step?.section)?.label ?? 'This section'} adds ${strength.next_step.points} points.`
-              : 'Every section is filled in.'}
-          </Card>
-        )}
         {ats && (
           <Card
             to="/canvas"
-            kicker={`${strength ? 3 : 2} · ATS format score: ${ats.score}`}
-            title={ats.details_locked && ats.teaser && ats.teaser.issues > 0 ? `${ats.teaser.issues} ATS issues to fix` : ats.first_fix ? ats.first_fix.text : 'Every ATS check passes'}
+            kicker={`2 · Your CV score: ${ats.score}`}
+            title={ats.details_locked && ats.teaser && ats.teaser.issues > 0 ? `${ats.teaser.issues} issues to fix` : ats.first_fix ? ats.first_fix.text : 'Every ATS check passes'}
           >
             {ats.details_locked && ats.teaser && ats.teaser.issues > 0
-              ? `Fixing them can add up to +${ats.teaser.points} points. Open the Canvas to see what to change.`
+              ? `Fixing them can add up to +${ats.teaser.points} points. Continue improving to see what to change.`
               : ats.first_fix
               ? `The check "${ats.checks.find((c) => c.id === ats.first_fix?.check_id)?.label ?? ''}" is not passed yet (+${ats.first_fix.points}).`
               : 'Nothing to fix right now.'}
           </Card>
         )}
-        <Card to="/dashboard" kicker={`${2 + (strength ? 1 : 0) + (ats ? 1 : 0)} · Dashboard`} title="Go to your dashboard">
-          See your CV strength and ATS score in one place.
+        <Card to="/dashboard" kicker={`${2 + (ats ? 1 : 0)} · Dashboard`} title="Go to your dashboard">
+          See your CV score and what to improve next in one place.
         </Card>
       </div>
     </div>

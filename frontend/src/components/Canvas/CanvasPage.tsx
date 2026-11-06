@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile } from '../../utils/postAuth';
 import { Link, useSearchParams } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
-import type { AtsCheck, Balance, ParsePart, SuggestionRequest } from '../../types';
+import type { Balance, ParsePart, SuggestionRequest } from '../../types';
 import type { Entry } from '../../types/cvDraft';
 import { Button } from '../Common/Button';
-import { undoDates, yearOnlyDates } from '../../utils/dateFix';
-import type { DateUndo } from '../../utils/dateFix';
 import { unlistedNames } from '../../utils/unlistedNames';
-import { AtsScoreCard } from './AtsScoreCard';
 import { CanvasGroup } from './CanvasGroup';
-import { useSuggestedImprovements } from './useSuggestedImprovements';
-import { writingChecks } from './WritingChecks';
 import { SummaryCount } from './SummaryCount';
 import type { PreviewTarget } from './CanvasGroup';
 import { CvStatus } from './CvStatus';
@@ -33,15 +27,15 @@ import type { SaveState } from './useAutosave';
 
 export function CanvasPage() {
   const {
-    draft, setDraft, patch, userEdited,
+    draft, patch,
     privacy, changePrivacy, privacyError,
     balance, refreshBalance,
-    acceptSuggestion, restoreSuggestion,
+    acceptSuggestion,
     load, cv, onCvLoaded, onCvError,
-    saveState, flush, savedCount,
+    saveState, flush,
     kept, restoreKept, discardKept,
     busy, actionError, runDownload, paymentMessage, paymentItem, setPaymentMessage,
-    uploadStatus, pendingFile, cvVersion, replaceCv,
+    uploadStatus, pendingFile, replaceCv,
   } = useCvDraft();
   // The CV section being edited: the preview scrolls to it whenever the user moves to another
   // section (not on every field, so a preview the user scrolled by hand is not yanked back).
@@ -88,20 +82,6 @@ export function CanvasPage() {
   };
 
 
-  // --- Fixes offered by the ATS score panel (docs/API_CONTRACT.md, "ATS score panel") -------------------------
-  const [fixNotice, setFixNotice] = useState<ReactNode>(null);
-  // "Accept N suggested improvements": written once when the panel opens, for users with credits; charged on accept.
-  const improvements = useSuggestedImprovements({
-    draft,
-    // not while a new CV is still being read: its text is not all there yet
-    enabled:
-      load === 'ok' && !!balance?.details_unlocked && cv?.parsing_status !== 'pending' && cv?.parsing_status !== 'in_progress',
-    resetKey: cvVersion,
-    apply: acceptSuggestion,
-    restore: restoreSuggestion,
-    onUsed: refreshBalance,
-  });
-  const dateUndo = useRef<DateUndo>([]);
   /** Scrolls to a part of the Canvas and focuses the first empty field there (else the first field). */
   const focusSection = (target: PreviewTarget) => {
     const group = document.querySelector<HTMLElement>(`[data-preview-target="${target}"]`);
@@ -111,7 +91,7 @@ export function CanvasPage() {
     // A section with no entry yet has no field: the "Add" button is the place to start.
     (fields.find((f) => f.value === '') ?? fields[0] ?? group.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: true });
   };
-  // /canvas?go=skills (from a "Go to" button on the Dashboard): open at that section once the CV has loaded.
+  // /canvas/advanced?go=skills (from the guided Canvas): open at that section once the CV has loaded.
   const [searchParams, setSearchParams] = useSearchParams();
   const goTo = searchParams.get('go');
   useEffect(() => {
@@ -121,74 +101,6 @@ export function CanvasPage() {
     setTimeout(() => focusSection(goTo as PreviewTarget), 100); // after the sections are on screen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goTo, load]);
-  const applyDateFix = (): boolean => {
-    const { draft: next, undo, changed } = yearOnlyDates(draft);
-    if (!changed) return false;
-    userEdited.current = true;
-    dateUndo.current = undo;
-    setDraft(next);
-    return true;
-  };
-  const undoDateFix = () => {
-    userEdited.current = true;
-    setDraft((d) => undoDates(d, dateUndo.current));
-    setFixNotice(null);
-  };
-  const showDateNotice = () =>
-    setFixNotice(
-      <p role="status" className="rounded-sm bg-success-bg p-3 text-sm text-success-text">
-        Every date now shows the year only.{' '}
-        <button type="button" onClick={undoDateFix} className="font-medium underline">
-          Undo
-        </button>
-      </p>,
-    );
-  const fixAll = () => {
-    setFixNotice(null);
-    if (applyDateFix()) showDateNotice();
-  };
-  /** The button under one failing check, chosen by its fix_kind. Nothing is invented: only the user knows the rest. */
-  const renderFix = (check: AtsCheck): ReactNode => {
-    const go = (label: string, target: PreviewTarget) => (
-      <Button size="sm" variant="secondary" onClick={() => focusSection(target)}>
-        {label}
-      </Button>
-    );
-    switch (check.fix_kind) {
-      case 'dates_format':
-        return (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setFixNotice(null);
-              if (applyDateFix()) showDateNotice();
-            }}
-          >
-            Show years only on every date
-          </Button>
-        );
-      case 'improve_wording':
-        return null; // drawn by writingChecks: one Accept button for all the checks the suggestions fix
-      case 'go_contact':
-        return go('Go to contact details', 'personal');
-      case 'go_summary':
-        return go('Go to summary', 'summary');
-      case 'go_skills':
-        return go('Go to skills', 'skills');
-      case 'go_education':
-        return go('Go to education', 'education');
-      case 'go_experience':
-        return go('Go to work experience', 'experience');
-      case 'go_sections':
-        return go(
-          draft.skills.length === 0 ? 'Go to skills' : draft.education.length === 0 ? 'Go to education' : 'Go to work experience',
-          draft.skills.length === 0 ? 'skills' : draft.education.length === 0 ? 'education' : 'experience',
-        );
-      default:
-        return null;
-    }
-  };
 
   // A note under a group's heading while its parts are still being read, or if one failed.
   const groupNote = (...groupParts: ParsePart[]) => {
@@ -212,6 +124,9 @@ export function CanvasPage() {
       >
         <div>
           <h1 className="text-2xl font-semibold">Your CV</h1>
+          <Link to="/canvas" className="text-sm font-medium text-brand hover:underline">
+            ← Back to the guided Canvas
+          </Link>
           <span className="mt-1 inline-block rounded-full bg-brand-light px-3 py-0.5 text-sm font-medium text-brand-dark">
             {privacy === 'public' ? '🌍 Public' : '🔒 Private'}
           </span>
@@ -422,20 +337,6 @@ export function CanvasPage() {
           <PrivacyToggle value={privacy} onChange={changePrivacy} error={privacyError} />
         </div>
         <div className="flex flex-col gap-6 lg:col-span-2">
-          <AtsScoreCard
-            ready={load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress'}
-            flush={flush}
-            savedCount={savedCount}
-            renderFix={renderFix}
-            renderList={(key, failing, item) =>
-              key === 'writing'
-                ? writingChecks({ failing, item, imp: improvements, draft, goExperience: () => focusSection('experience') })
-                : undefined
-            }
-            onFixAll={fixAll}
-            notice={fixNotice}
-            suggestionsRound={improvements.round}
-          />
           <PreviewPanel draft={draft} focusTarget={focusTarget} />
         </div>
       </div>

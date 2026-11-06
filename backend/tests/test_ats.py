@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.models.cv import CV
 from app.models.unmatched import UnmatchedTerm
-from app.services import dashboard_service, parsing_service
+from app.services import parsing_service
 from app.services.ats import facts as facts_mod
 from app.services.ats import layout, lists, score
 from app.services.ats import text as tx
@@ -224,100 +224,6 @@ def test_label_style_bullets_do_not_count_against_the_verb_check():
     assert check(res, "A6")["passed"]
 
 
-# --- CV strength -------------------------------------------------------------------------------
-
-def test_cv_strength_points_and_next_step():
-    full = dashboard_service.cv_strength(cv_content(projects=[{"id": "p"}], certifications=[{"name": "x"}]))
-    assert full["percent"] == 100 and full["next_step"] is None
-    part = dashboard_service.cv_strength(cv_content())
-    assert part["percent"] == 80 and part["next_step"]["section"] in ("projects", "others")
-    assert part["next_step"]["points"] == 10
-    assert part["next_step"]["text"] in ("Add a project.", "Add a certification, language or award.")
-    assert dashboard_service.cv_strength(None)["percent"] == 0
-
-
-def test_a_role_without_dates_is_not_complete():
-    c = cv_content(experience=[{"title": "T", "company": "C", "start": "", "end": ""}])
-    experience = next(s for s in dashboard_service.cv_strength(c)["sections"] if s["key"] == "experience")
-    assert experience["points"] == 10 and not experience["complete"]
-
-
-def _strength(**over):
-    return {s["key"]: s for s in dashboard_service.cv_strength(cv_content(**over))["sections"]}
-
-
-def test_the_advice_names_what_is_missing_from_a_role():
-    role = {"title": "Business Consultant", "company": "Ambience Co-work", "start": "", "end": ""}
-    both = _strength(experience=[role])
-    assert both["experience"]["advice"] == (
-        "Add the start and end dates to your role as Business Consultant at Ambience Co-work.")
-    only_end = _strength(experience=[{"title": "T", "company": "C", "start": "2020-01", "end": ""}])
-    assert only_end["experience"]["advice"] == "Add the end date to your role as T at C."
-    no_employer = _strength(experience=[{"title": "T", "company": "", "start": "2020-01", "end": "2021-01"}])
-    assert no_employer["experience"]["advice"] == "Add the employer to your role as T."
-    none = _strength(experience=[])
-    assert none["experience"]["advice"] == "Add a role with its job title, employer and dates."
-
-
-def test_contact_counts_name_email_phone_and_headline_and_the_advice_names_what_is_missing():
-    c = _strength(personal={"name": "Jane", "email": "j@x.co", "headline": "", "phone": "+44 1"})
-    assert c["contact"]["points"] == 15 and c["contact"]["max"] == 20
-    assert c["contact"]["advice"] == (
-        "Add your headline. The headline is the line under your name that says what you do.")
-    no_phone = _strength(personal={"name": "Jane", "email": "j@x.co", "headline": "Analyst", "phone": ""})
-    assert no_phone["contact"]["points"] == 15 and no_phone["contact"]["advice"] == "Add your phone number."
-    several = _strength(personal={"name": "Jane", "email": "", "headline": "", "phone": ""})
-    assert several["contact"]["advice"].startswith("Add your email, phone number and headline.")
-    assert _strength()["summary"]["advice"] is None  # a complete section has no advice
-
-
-def test_the_account_email_stands_in_when_the_cv_has_no_email():
-    content = cv_content(personal={"name": "Jane", "email": "", "headline": "Analyst", "phone": "+44 1"})
-    without = {s["key"]: s for s in dashboard_service.cv_strength(content)["sections"]}["contact"]
-    assert without["points"] == 15 and "email" in without["advice"]
-    strength = dashboard_service.cv_strength(content, "jane@signup.co")
-    with_account = {s["key"]: s for s in strength["sections"]}["contact"]
-    assert with_account["points"] == 20 and with_account["complete"] and with_account["advice"] is None
-
-
-def test_an_email_in_the_cv_is_never_replaced_by_the_account_email():
-    content = cv_content(personal={"name": "Jane", "email": "jane@cv.co", "headline": "", "phone": "+44 1"})
-    before = repr(content)
-    out = dashboard_service.cv_strength(content, "jane@signup.co")
-    assert repr(content) == before and content["personal"]["email"] == "jane@cv.co"  # the CV is not touched
-    contact = {s["key"]: s for s in out["sections"]}["contact"]
-    assert contact["points"] == 15 and "email" not in contact["advice"]  # only the headline is missing
-
-
-def test_every_missing_contact_part_is_its_own_issue_with_its_points_and_a_canvas_target():
-    out = _strength(personal={"name": "Jane", "email": "", "headline": "", "phone": ""})
-    issues = out["contact"]["issues"]
-    assert [(i["label"], i["points"], i["target"]) for i in issues] == [
-        ("Email", 5, "personal"), ("Phone number", 5, "personal"), ("Headline", 5, "personal")]
-    assert issues[1]["advice"] == "Add your phone number."
-    assert _strength()["contact"]["issues"] == []  # a complete area lists nothing
-
-
-def test_other_areas_list_what_they_would_add_and_where_to_fix_it():
-    out = _strength(skills=["Python", "SQL", "Go"], experience=[{"title": "T", "company": "C", "start": "", "end": ""}])
-    assert out["skills"]["issues"] == [{"label": "At least 5 skills", "points": 4,
-                                        "advice": "Add 2 more skills (at least 5).", "target": "skills"}]
-    assert out["experience"]["issues"] == [{"label": "Role details", "points": 20,
-                                            "advice": "Add the start and end dates to your role as T at C.",
-                                            "target": "experience"}]
-    assert out["projects"]["issues"] == [{"label": "A project", "points": 10, "advice": "Add a project.",
-                                          "target": "projects"}]
-
-
-def test_the_next_step_uses_the_specific_advice():
-    out = dashboard_service.cv_strength(cv_content(
-        experience=[{"title": "T", "company": "C", "start": "", "end": ""}]))
-    assert out["next_step"]["section"] == "experience"
-    assert out["next_step"]["text"] == "Add the start and end dates to your role as T at C."
-    assert out["next_step"]["points"] == 20 and out["next_step"]["section"] == "experience"
-    assert out["next_step"]["target"] == "experience"
-
-
 # --- API ---------------------------------------------------------------------------------------
 
 class Renderer:
@@ -345,7 +251,7 @@ def renderer(client):
 
 def test_dashboard_without_a_cv_shows_the_upload_state(client, auth):
     body = client.get("/api/dashboard", headers=auth[0]).json()
-    assert body == {"state": "no_cv", "cv_strength": None, "ats": None, "plan": "free"}
+    assert body == {"state": "no_cv", "ats": None, "plan": "free"}
 
 
 def test_dashboard_needs_login(client):
@@ -361,7 +267,7 @@ def test_dashboard_while_parsing_and_when_parsing_failed(client, auth):
         cv.parsing_status = "failed"
         db.commit()
     body = client.get("/api/dashboard", headers=auth[0]).json()
-    assert body["state"] == "needs_details" and body["cv_strength"] is None and body["ats"] is None
+    assert body["state"] == "needs_details" and "cv_strength" not in body and body["ats"] is None
 
 
 def test_dashboard_scores_the_saved_cv(client, auth, renderer):
@@ -370,7 +276,7 @@ def test_dashboard_scores_the_saved_cv(client, auth, renderer):
     assert client.patch("/api/cv", headers=auth[0], json={"content": CONTENT}).status_code == 200
     body = client.get("/api/dashboard", headers=auth[0]).json()
     assert body["state"] == "ready" and body["plan"] == "free"
-    assert 0 < body["cv_strength"]["percent"] <= 100
+    assert "cv_strength" not in body                        # retired: one score
     assert body["ats"]["framework"] == "ats-framework-v3" and 0 < body["ats"]["score"] <= 100
     ids = {c["id"] for c in body["ats"]["checks"]}
     assert {"A1", "A2", "A4", "A11"} <= ids                 # layout read from the generated PDF
@@ -394,28 +300,27 @@ def test_without_credits_the_details_are_withheld_and_a_teaser_is_sent(client, a
     failing = [c for c in full["checks"] if not c["passed"]]
     assert teaser["issues"] == len(failing)
     assert teaser["points"] == round(sum(c["max"] - c["points"] for c in failing))
-    if teaser["fix_preview"]:
-        # only the first few words of one fix are sent, never the whole text
-        text = next(c["fix"] for c in failing if c["fix"].startswith(teaser["fix_preview"]))
-        assert len(teaser["fix_preview"].split()) <= 7 and teaser["fix_preview"] != text
+    assert sorted(i["label"] for i in teaser["items"]) == sorted(c["label"] for c in failing)   # named, high level
+    assert set(teaser) == {"issues", "points", "items"} and all(set(i) == {"label", "group"} for i in teaser["items"])
     for c in failing:
-        if c["fix"] and len(c["fix"].split()) > 7:
-            assert c["fix"] not in str(body)
+        if c["fix"]:
+            assert c["fix"] not in str(body)                              # the exact change is never sent
 
 
-def test_the_teaser_names_the_date_fix_as_the_free_one():
+def test_the_teaser_names_the_issues_biggest_first_and_has_no_free_fix():
     from app.services.ats import lock
     score = {"checks": [
-        {"id": "A5", "passed": False, "points": 0, "max": 9, "fix": "Use one date format throughout the CV please.",
-         "fix_kind": "dates_format", "group": "searchability"},
-        {"id": "A6", "passed": False, "points": 2, "max": 10, "group": "writing", "fix_kind": "improve_wording",
-         "fix": "Start 3 of your bullets with a strong verb such as Led or Built."},
-        {"id": "A1", "passed": True, "points": 5, "max": 5, "fix": None, "group": "searchability"},
+        {"id": "A5", "label": "One date format", "passed": False, "points": 0, "max": 9, "group": "searchability",
+         "fix": "Use one date format throughout the CV please.", "fix_kind": "dates_format"},
+        {"id": "A6", "label": "Strong verbs", "passed": False, "points": 2, "max": 10, "group": "writing",
+         "fix": "Start 3 of your bullets with a strong verb such as Led or Built.", "fix_kind": "improve_wording"},
+        {"id": "A1", "label": "Fonts", "passed": True, "points": 5, "max": 5, "fix": None, "group": "searchability"},
     ], "groups": [{"key": "writing", "label": "Writing"}, {"key": "searchability", "label": "Searchability"}],
         "first_fix": {"text": "x"}, "score": 50, "framework": "f"}
     out = lock.apply(score, unlocked=False)
-    assert out["teaser"] == {"issues": 2, "points": 17, "group": "Writing", "fix_points": 8,
-                             "fix_preview": "Start 3 of your bullets with a", "free_fix": "dates_format"}
+    assert out["teaser"] == {"issues": 2, "points": 17, "items": [
+        {"label": "One date format", "group": "Searchability"}, {"label": "Strong verbs", "group": "Writing"}]}
+    assert "strong verb such as" not in str(out) and out["checks"] == []
     assert lock.apply(score, unlocked=True)["checks"] == score["checks"] and lock.apply(None, False) is None
 
 

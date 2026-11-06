@@ -3,36 +3,6 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class IssueOut(BaseModel):
-    label: str
-    points: int      # what fixing it adds
-    advice: str
-    target: str      # the Canvas section where it is fixed
-
-
-class SectionOut(BaseModel):
-    key: Literal["contact", "summary", "experience", "education", "skills", "projects", "others"]
-    label: str
-    points: int
-    max: int
-    complete: bool
-    advice: Optional[str] = None  # what exactly is missing; null when the section is complete
-    issues: List[IssueOut] = []   # one entry per thing that still costs points
-
-
-class NextStepOut(BaseModel):
-    section: str
-    text: str
-    points: int
-    target: Optional[str] = None  # the Canvas section where it is fixed
-
-
-class CvStrengthOut(BaseModel):
-    percent: int
-    sections: List[SectionOut]
-    next_step: Optional[NextStepOut] = None
-
-
 class AtsCheckOut(BaseModel):
     id: str
     label: str
@@ -60,14 +30,16 @@ class FirstFixOut(BaseModel):
     points: int
 
 
+class TeaserItemOut(BaseModel):
+    label: str                           # the name of a failing check, nothing about where or how to fix it
+    group: Optional[str] = None
+
+
 class TeaserOut(BaseModel):
-    """What a user without credits sees instead of the details. The fix text beyond its first words is never sent."""
+    """What a user without credits sees instead of the details: the issues by name and the most they could add."""
     issues: int
     points: int                          # up to this many points can be gained
-    group: Optional[str] = None          # label of the biggest fix's group
-    fix_points: int = 0
-    fix_preview: Optional[str] = None    # first few words of the biggest fix
-    free_fix: Optional[str] = None       # "dates_format" when the free sample fix applies
+    items: List[TeaserItemOut] = []
 
 
 class AtsScoreOut(BaseModel):
@@ -82,7 +54,6 @@ class AtsScoreOut(BaseModel):
 
 class DashboardOut(BaseModel):
     state: Literal["no_cv", "parsing", "ready", "needs_details"]
-    cv_strength: Optional[CvStrengthOut] = None
     ats: Optional[AtsScoreOut] = None
     plan: Literal["free", "pro"]
 

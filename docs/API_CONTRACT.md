@@ -314,7 +314,6 @@ AtsScore = { score: number,                      // 0-100, Mode A (docs/ATS_FRAM
              framework: string }                // e.g. "ats-framework-v2"
 
 Dashboard = { state: "no_cv" | "parsing" | "ready" | "needs_details",
-              cv_strength: CvStrength | null,   // null when state is "no_cv"
               ats: AtsScore | null,             // current score; null when state is "no_cv"
               plan: "free" | "pro" }
 ```
@@ -407,7 +406,7 @@ CV strength and the ATS score become one score. Same endpoints and shapes: `GET 
 - **Fix kinds** (what the Canvas offers): C1 and A13 `go_summary`, C2 `go_skills`, C3 `go_education`, C4 `go_contact`. The
   three new kinds are drawn as "Go to summary", "Go to skills" and "Go to education" buttons that open the Canvas at that
   section (the Dashboard list gets the same buttons).
-- **`cv_strength` stays** in `/api/dashboard` (deprecated, same rules as before) until the Dashboard shows the one score
+- **`cv_strength` was removed in stage 6** from `/api/dashboard` (it was kept, deprecated, until the Dashboard showed the one score
   (stage 6 of the plan), then it is removed.
 - **The "before" score** (the uploaded file) is stored with its `framework`. When the stored one is not v3 it is worked out
   again on read from the parsed CV (`json_resume`) and the stored layout facts, so a before and an after score are never on
@@ -782,3 +781,18 @@ already saved) and `education` (text: `Degree | School`, added as one entry). Fr
 and are saved by the normal autosave (`PATCH /api/cv`); they call no AI and charge nothing.
 "Fix a detail" (free) covers contact fields, each job's title, employer and dates, each degree and school, and the
 summary text, grouped as in the mock.
+
+## Guided Canvas (stage 6): one score, one front door
+
+- **Routes:** `/canvas` is the guided Canvas; the form is the Advanced editor at `/canvas/advanced`. `/canvas/guided`
+  redirects to `/canvas`. An old section link `/canvas?go=<section>` opens the Advanced editor at that section.
+- **`GET /api/dashboard`** no longer has `cv_strength` (the calculation, its schema and tests are removed). The Dashboard
+  shows the one score (`ats`), its areas and "Continue improving" into `/canvas`; New CV, Download PDF and JSON, and Align
+  to a job sit together on the second row.
+- **Teaser for users without credits** (`details_locked: true`): `checks` is `[]` and `first_fix` null as before.
+  `teaser` is now `{ issues, points, items: [{ label, group }] }`: the failing checks by name, biggest first, and the most
+  they could add in total. Which bullets, the exact change and the fix text are never sent. The free date fix and the
+  `fix_preview`, `fix_points`, `group` and `free_fix` fields are removed (decision D5: dates are fixed in "Fix a detail",
+  free, or by a normal correction).
+- **Retired screens:** the collapsed ATS panel, its Writing boxes ("Accept N suggested improvements") and the teaser
+  component are gone from the Advanced editor; the per-field suggestion buttons stay. The "Show years only" date fix is gone.
