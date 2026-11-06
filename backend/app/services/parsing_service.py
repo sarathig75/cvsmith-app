@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models.cv import AI_PARTS, CV, pending_parts
 from app.services import event_service
+from app.services import resume as resume_service
 from app.services.ats import service as ats_service
 from app.services.contact_patterns import find_contact
-from app.services.cv_parser import CvParser, ParseError, PartResult, merge_fragment
+from app.services.cv_parser import CvParser, ParseError, PartResult
 from app.services.storage_service import StorageService
 from app.services.text_extraction import ExtractionError, docx_header_footer_text, extract_text
 from app.services.token_usage import metadata_of
@@ -64,15 +65,15 @@ def run_parsing(
         logger.exception("Unexpected error parsing CV %s", cv_id)
         first_error = GENERIC_FAILURE
     if _finish(db, cv_id, upload_key, first_error, metadata_of(parser)):
-        _score_upload(db, storage, cv_id, upload_key)
+        _record_upload_terms(db, storage, cv_id, upload_key)
         _delete_upload(storage, cv_id, upload_key)
 
 
-def _score_upload(db: Session, storage: StorageService, cv_id: uuid.UUID, upload_key: str) -> None:
-    """Keep the ATS score of the uploaded file ("before") while the file still exists."""
+def _record_upload_terms(db: Session, storage: StorageService, cv_id: uuid.UUID, upload_key: str) -> None:
+    """Note the terms the checks did not know, once per upload, while the file (its layout) still exists."""
     cv = _current_cv(db, cv_id, upload_key)
     if cv is not None and cv.parsing_status == "complete":
-        ats_service.save_before_score(db, storage, cv, upload_key)
+        ats_service.record_upload_terms(db, storage, cv, upload_key)
 
 
 def _delete_upload(storage: StorageService, cv_id: uuid.UUID, upload_key: str) -> None:
@@ -106,7 +107,8 @@ def _save_part(db: Session, cv_id: uuid.UUID, upload_key: str, part: str, status
     if cv is None:
         return False
     if fragment is not None:
-        cv.json_resume = merge_fragment(cv.json_resume or {}, fragment)
+        # The part goes straight into the working CV, into fields and lists the user has not filled (stage 8).
+        cv.resume = resume_service.apply_parsed(cv.resume, fragment, part)
     cv.parsing_parts = {**cv.parsing_parts, part: status}
     db.commit()
     return True

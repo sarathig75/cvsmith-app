@@ -14,9 +14,9 @@ import type { CV } from '../../types';
 
 const cv: CV = {
   id: 'cv1', title: 'My CV', privacy: 'public', parsing_status: 'not_uploaded', parsing_error: null,
-  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' }, json_resume: {},
+  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' },
   content: { ...emptyDraft('a@b.co'), personal: { ...emptyDraft().personal, name: 'Saved Name' } },
-  applied_parts: [], content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
+   content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
 };
 const quota = { status: 200, data: { plan: 'free', limit: 1, used: 0, remaining: 1, resets_at: '' } };
 /** An unsigned JWT-shaped token with the given issue time (the app only reads "iat"). */

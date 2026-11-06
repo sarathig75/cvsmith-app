@@ -7,7 +7,7 @@ from app.models.cv import CV
 def state_of(cv: Optional[CV]) -> str:
     if cv is None:
         return "no_cv"
-    if cv.content:
+    if cv.content_updated_at:  # the user has saved edits: always ready
         return "ready"
     if cv.parsing_status in ("pending", "in_progress"):
         return "parsing"

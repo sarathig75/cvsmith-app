@@ -16,6 +16,7 @@ from app.models.alignment import AlignmentRun
 from app.models.cv import CV
 from app.models.user import User, utcnow
 from app.services import credits_service, cv_service, event_service, learning_service, suggestion_service
+from app.services import resume as resume_service
 from app.services.alignment_ai import AlignmentAI, AlignmentAIError
 from app.services.ats import facts as facts_mod
 from app.services.ats import service as ats_service
@@ -221,7 +222,8 @@ def apply(db: Session, user: User, row: AlignmentRun, use_headline: bool, skills
           use_summary: bool = False) -> CV:
     """Update the saved CV with the ticked changes."""
     cv = _current_cv(db, user, row)
-    cv.content = apply_selection(cv.content, row.result, use_headline, skills, use_summary)
+    cv.resume = resume_service.from_canvas(
+        apply_selection(cv.content, row.result, use_headline, skills, use_summary), cv.resume)
     cv.content_updated_at = utcnow()
     db.commit()
     return cv

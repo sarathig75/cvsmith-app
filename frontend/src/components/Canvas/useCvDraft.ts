@@ -14,9 +14,11 @@ import { markSuggestionEdited } from '../../services/suggestionService';
 import type { Balance, CV, ParsePart, SuggestionRequest } from '../../types';
 import { draftFromSaved, emptyDraft } from '../../types/cvDraft';
 import type { CvDraft } from '../../types/cvDraft';
-import { mergeParsedIntoDraft, PART_SECTIONS, resumeToDraft } from '../../utils/resumeToDraft';
+import { mergeParsedIntoDraft, PART_SECTIONS } from '../../utils/mergeParsed';
 import type { PayItem } from '../Common/PaymentModal';
 import { useAutosave } from './useAutosave';
+
+const PARTS = Object.keys(PART_SECTIONS) as ParsePart[];
 
 /**
  * Everything about the user's CV that is not about how it is shown: the draft and its autosave, loading the saved CV
@@ -137,8 +139,12 @@ export function useCvDraft() {
     setCv(loaded);
     if (!restored.current) {
       restored.current = true;
-      const savedDraft = loaded?.content ? draftFromSaved(loaded.content) : emptyDraft(user?.email ?? '');
-      const savedParts = loaded?.content ? loaded.applied_parts : [];
+      const fromServer = loaded?.content ? draftFromSaved(loaded.content) : null;
+      // A CV the user has not saved yet starts with their account email where the CV has none (as an empty draft does).
+      if (fromServer && !loaded?.content_updated_at && !fromServer.personal.email) fromServer.personal.email = user?.email ?? '';
+      const savedDraft = fromServer ?? emptyDraft(user?.email ?? '');
+      // The server's content already holds every part that has finished, so those are taken.
+      const savedParts = loaded?.content ? PARTS.filter((p) => loaded.parsing_parts?.[p] === 'complete') : [];
       setDraft(savedDraft);
       applied.current = new Set(savedParts);
       setAppliedParts(savedParts);
@@ -161,7 +167,8 @@ export function useCvDraft() {
     ready.forEach((p) => applied.current.add(p));
     setAppliedParts([...applied.current]);
     const sections = ready.flatMap((p) => PART_SECTIONS[p]);
-    setDraft((d) => mergeParsedIntoDraft(d, resumeToDraft(loaded.json_resume), user?.email, sections));
+    const parsed = loaded.content ? draftFromSaved(loaded.content) : null;
+    if (parsed) setDraft((d) => mergeParsedIntoDraft(d, parsed, user?.email, sections));
   };
   const onCvError = () => {
     if (!restored.current) setLoad('failed');

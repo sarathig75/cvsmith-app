@@ -141,7 +141,7 @@ written when chosen.
 | 6 | **Journey and Dashboard** (BUILT 2026-11-06: `/canvas` is guided, Dashboard has one score card, `cv_strength` and the old panels removed, teaser shows issue names): guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |
 
-| 8 | **Store the CV as one extended JSON Resume** (decided 2026-11-06, after the guided Canvas): see section 6a | L | A wide change to the data format; the guided screens must not change with it |
+| 8 | **Store the CV as one extended JSON Resume** (BUILT 2026-11-06; design and deviations in section 6a): see section 6a | L | A wide change to the data format; the guided screens must not change with it |
 
 Sizes are relative (S under a day of work, M a few days, L about a week); they are my estimate, not measured.
 
@@ -172,6 +172,67 @@ What the stage has to settle and build:
 - **Export JSON strips the internal fields** (ids, flags, `x-cvsmith`): the file a user downloads is plain JSON Resume. Not yet
   checked: whether the official JSON Resume schema allows extra keys everywhere; the export removes ours either way.
 - Contract first (`docs/API_CONTRACT.md`), then code, with a real-CV round trip on the test CVs.
+
+#### Design for approval (2026-11-06, replaces the loose ends above)
+
+Decisions from the user: the parsed result becomes the working CV **on the server, as each part finishes**; the stored CV is **one
+JSON Resume with an `x-cvsmith` extension**; **no data migration**: the app is in test, every saved CV is test data and is dropped.
+
+**Storage (`cvs` table): one stored copy**
+- `resume` (new, JSON): the working CV, extended JSON Resume, `x-cvsmith.version = 1`. The only copy the screens, the score, the
+  PDF, suggestions, Align and Export read. Replaces `content`, `applied_parts` and `content_updated_at` (now `resume_updated_at`).
+- **No raw parse copy.** `json_resume` and `ats_before` are dropped (decided 2026-11-06). Each parsed part is converted and written
+  into `resume` as it finishes. The "before" score is not taken from the uploaded file: it is the score when the browser session
+  began (below). Cost: the original parse can no longer be re-read to debug a parsing complaint; acceptable while in test.
+- `ats_layout_after` stays (the layout facts of the generated PDF, keyed by a hash of the content).
+- Migration 0013 adds `resume`, drops `content`, `applied_parts`, `json_resume`, `ats_before`, and deletes every row of `cvs` (test
+  data, no data migration, decided 2026-11-06). **Before the pilot has real users this must not be repeated**: after that, every
+  format change needs a real conversion.
+
+**"Before" and "after" scores = per browser session (decided 2026-11-06)**
+- Before = the score when the session began; after = the current score. When a new session starts, the current score is the new
+  before. A session lasts until the browser tab is closed: the before score is kept in `sessionStorage` per CV, so leaving for the
+  Advanced editor and coming back keeps it. A new CV (upload) starts it again.
+- `GET /api/ats` returns only the current score (`after`); `before` is removed from the contract. The guided screen's "+N since you
+  started" reads the stored before.
+
+**One conversion, on the server (`app/services/resume.py`, new)**
+- `parse_to_resume(fragment)`: parser output to working-CV sections: dates kept only as `YYYY-MM` or `YYYY` (never invent a month),
+  summary + `highlights` joined into one description block, skills flattened (a group's keywords become the skills), `studyType` +
+  `area` joined as the degree, entry ids created here (uuid), "Others" mapped by kind. This is the Python port of the browser's
+  `resumeToDraft.ts`; the browser copy is deleted.
+- Each finished part is written into `resume` only for sections the user has not edited. `x-cvsmith.edited` is not a version: it is
+  a field inside the working CV listing the sections the user has saved a change to (it replaces `applied_parts` and the merge in
+  `mergeParsedIntoDraft`).
+- `ats/facts.content_from_resume` (a second, partial copy of the conversion) is deleted. One reader: `facts.from_resume(resume)`.
+
+**Shape of `resume` (what is stored)**
+| Canvas draft | JSON Resume | extension |
+|---|---|---|
+| name, headline, email, phone, portfolio | `basics.name, label, email, phone, url` | |
+| location (one text) | `basics.location.address` | |
+| LinkedIn | `basics.profiles[network=LinkedIn].url` | |
+| summary | `basics.summary` | |
+| job: title, company, dates | `work[].position, name, startDate, endDate` | `x-cvsmith.id`, `current` (true: no end date) |
+| job description (text with "•" lines) | `work[].summary` (lines without a bullet) + `highlights` (bullet lines) | |
+| project | `projects[].name, url, startDate, endDate, description, highlights` | `id` |
+| education | `education[].institution, studyType, score, startDate, endDate` | `id` |
+| skills | `skills[].name` (one per skill) | |
+| certifications | `certificates[].name, issuer, date` | `id` |
+| languages, awards, volunteer, interests | the matching JSON Resume sections | `id` |
+| custom sections and other items | `x-cvsmith.customSections[]` | |
+The "years only" flag is no longer stored: a date written as `YYYY` is year-only.
+
+**API change (contract first)**: `GET /api/cv` returns `resume` (and the parsing fields) and no longer `json_resume` or `content`;
+`PATCH /api/cv` takes `{resume}` and marks the sections that changed as edited. `GET /api/cv/export` strips `x-cvsmith` and the
+ids and returns plain JSON Resume. Everything that read `cv.content` now reads `cv.resume` through one reader.
+
+**Browser**: `useCvDraft` keeps the draft shape for the screens and adds a thin pure adapter, `resume <-> draft` (description text to
+`summary` + `highlights` and back). Round-trip tests: text and bullets must come back byte for byte. The screens do not change.
+
+**Order of work (one PR)**: contract text; `resume.py` with round-trip and parse tests on synthetic CVs; migration 0013; readers
+(`ats/facts.py`, scoring and preview, `dashboard`, suggestions `cv_facts`, alignment, export, PDF route, CLI, evals); browser
+adapter and the session-kept before score; delete `resumeToDraft.ts`, `content_from_resume`, `applied_parts`, `ats_before`; real-API run on the test CVs (never committed); handoff.
 
 ## 7. Retired by the end
 
@@ -227,3 +288,14 @@ screen and the old form stays only at `/canvas/advanced`.
 
 Chat agent, job search, auto-apply, templates, the mobile app, cover letters, payments (Razorpay is still its own track), the
 Dashboard redesign (revisited after stage 6).
+
+#### What was built for stage 8 (differences from the design above)
+
+- The API keeps the **Canvas draft** as `content` (a view of the stored resume, converted on the server), so the screens, the
+  autosave and the tests did not change, and there is **one conversion, in Python** (`app/services/resume.py`). The browser
+  adapter proposed above was not needed; `resumeToDraft.ts` was deleted and only the "fill what is empty" merge stayed (`mergeParsed.ts`).
+- Not editing what the user changed is done by `applied_parts` (sent with each save, not stored) instead of an `x-cvsmith.edited` list:
+  a section whose part is pending, or finished but not yet taken by the browser, is not wiped by an empty value from the browser.
+- The "years only" flag and every other draft key are kept per entry under `x-cvsmith`, so a draft comes back exactly as saved.
+- Migration 0013 deletes all saved CVs (test data). Real-API check: one real CV parsed, stored, read back and exported with the
+  stored copy and the draft identical after a round trip (the other test CVs were not at hand in this session).

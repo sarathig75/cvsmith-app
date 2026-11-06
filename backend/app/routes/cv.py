@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.models.cv import PARSING_PARTS
-from app.models.user import User
 from app.routes.deps import get_current_user
 from app.schemas.cv import CVOut, CVSave, PrivacyIn
+from app.models.user import User, utcnow
+from app.schemas.common import as_utc
 from app.services import account_service, credits_service, cv_service, event_service, export_service
+from app.services import resume as resume_service
 from app.services.parse_queue import ParseQueue, get_parse_queue
 from app.services.pdf_service import PdfError, PdfRenderer, get_pdf_renderer
 from app.services.storage_service import StorageService, get_storage
@@ -113,7 +115,8 @@ def export_json(user: User = Depends(get_current_user), db: Session = Depends(ge
         event_service.record(db, user.id, "payment_prompt_shown", {"item": "export"})
         raise errors.payment_required("export")
     try:
-        resume = export_service.to_json_resume(cv.content, cv)
+        resume = resume_service.export(
+            cv.resume, cv.privacy, as_utc(cv.content_updated_at or cv.created_at or utcnow()).isoformat())
         body = json.dumps(resume, indent=2, ensure_ascii=False)
     except Exception:
         credits_service.give_back(db, user, "export")

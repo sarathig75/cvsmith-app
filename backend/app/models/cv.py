@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -29,9 +29,6 @@ class CV(Base):
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="My CV")
-    json_resume: Mapped[Dict[str, Any]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
     privacy: Mapped[str] = mapped_column(String(20), nullable=False, default="public")
     parsing_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pending"
@@ -40,13 +37,11 @@ class CV(Base):
     # Per-part status ("pending" | "complete" | "failed"); see docs/API_CONTRACT.md.
     parsing_parts: Mapped[Dict[str, str]] = mapped_column(JSON, nullable=False, default=pending_parts)
     raw_upload_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
-    # The user's canvas as saved by PATCH /api/cv (json_resume is parser output only).
-    content: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
-    applied_parts: Mapped[List[str]] = mapped_column(JSON, nullable=False, default=list)
+    # The one stored copy of the CV: extended JSON Resume (docs/API_CONTRACT.md, "One stored CV"). The parser writes
+    # each finished part into it; PATCH /api/cv writes the user's edits. Only app/services/resume.py converts it.
+    resume: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    # When the user last saved an edit (not when the parser wrote a part).
     content_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    # ATS score of the uploaded file, kept when parsing finishes (the file is deleted afterwards):
-    # {"score", "checks", "first_fix", "framework", "layout"}. Numbers and check names only.
-    ats_before: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # Layout facts of the generated PDF for the saved CV, with the hash of the content they belong to.
     ats_layout_after: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -57,3 +52,10 @@ class CV(Base):
     )
 
     user = relationship("User", back_populates="cv")
+
+    @property
+    def content(self) -> Optional[Dict[str, Any]]:
+        """The working CV as the Canvas draft (what the screens, the score, suggestions, Align and the PDF read)."""
+        from app.services.resume import to_canvas  # not at the top: the service layer imports this model
+
+        return to_canvas(self.resume)

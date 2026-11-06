@@ -21,8 +21,8 @@ const content = {
 };
 const cv: CV = {
   id: 'cv1', title: 'My CV', privacy: 'public', parsing_status: 'not_uploaded', parsing_error: null,
-  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' }, json_resume: {},
-  content, applied_parts: [], content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
+  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' },
+  content,  content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
 };
 const balance = (free: number): Balance => ({
   suggestion_credits: 0, free_suggestion_left: free, resets_at: '2026-11-01T00:00:00Z', export_tokens: 0, alignment_tokens: 0, details_unlocked: false,

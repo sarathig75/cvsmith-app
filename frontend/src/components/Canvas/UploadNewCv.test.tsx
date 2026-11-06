@@ -11,11 +11,11 @@ import type { CV } from '../../types';
 
 const saved: CV = {
   id: 'cv1', title: 'Old CV', privacy: 'public', parsing_status: 'complete', parsing_error: null,
-  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' }, json_resume: {},
+  parsing_parts: { basics: 'complete', experience: 'complete', extras: 'complete' },
   content: { ...emptyDraft('a@b.co'), personal: { ...emptyDraft().personal, name: 'Old Name' } },
-  applied_parts: ['basics', 'experience', 'extras'], content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
+   content_updated_at: null, created_at: '2026-01-01T00:00:00Z',
 };
-const none: CV = { ...saved, parsing_status: 'not_uploaded', content: null, applied_parts: [] };
+const none: CV = { ...saved, parsing_status: 'not_uploaded', content: null };
 const pdf = () => new File(['%PDF-1.4'], 'new-cv.pdf', { type: 'application/pdf' });
 
 function setup(initial: CV | null) {
@@ -23,7 +23,7 @@ function setup(initial: CV | null) {
   const calls = mockHttp((req) => {
     if (req.url === '/api/suggestions/quota') return { status: 200, data: { plan: 'free', limit: 1, used: 0, remaining: 1, resets_at: '' } };
     if (req.method === 'post' && req.url === '/api/cv/upload') {
-      cv = { ...saved, title: 'new-cv', parsing_status: 'pending', content: null, applied_parts: [],
+      cv = { ...saved, title: 'new-cv', parsing_status: 'pending', content: null, 
              parsing_parts: { basics: 'pending', experience: 'pending', extras: 'pending' } };
       return { status: 201, data: cv };
     }

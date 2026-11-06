@@ -40,7 +40,7 @@ export function GuidedCanvasPage() {
   const c = useCvDraft();
   const { draft, load, cv } = c;
   const ready = load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress';
-  const { score, started, failed, refresh } = useGuideScore(ready, c.flush, c.savedCount, c.cvVersion);
+  const { score, started, failed, refresh } = useGuideScore(ready, c.flush, c.savedCount, c.cvVersion, cv?.id);
 
   const [view, setView] = useState<View>({ kind: 'menu' });
   const [done, setDone] = useState<Done[]>([]);

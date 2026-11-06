@@ -1,11 +1,14 @@
 from app.models.cv import CV
 from app.models.event import Event
 from app.services import event_service, google_service, parsing_service
+from app.services import resume as resume_service
 from app.services.storage_service import LocalStorage
 from tests.conftest import PDF_MIME, make_pdf, signup
 from tests.test_parsing import CV_TEXT, FakeParser, make_text_pdf
 
 DRAFT = {"personal": {"name": "Jane Typed"}, "summary": "", "experience": [], "others": []}
+# What comes back: the stored CV as the full draft (every section present, empty where nothing was typed).
+FULL = resume_service.to_canvas(resume_service.from_canvas(DRAFT))
 
 
 def save(client, headers, **body):
@@ -30,10 +33,10 @@ def test_first_save_without_upload_creates_the_cv(client, auth):
     r = save(client, auth[0], applied_parts=["extras", "basics", "basics"])
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["parsing_status"] == "not_uploaded" and body["json_resume"] == {}
-    assert body["content"] == DRAFT and body["applied_parts"] == ["basics", "extras"]
+    assert body["parsing_status"] == "not_uploaded" and "json_resume" not in body and "applied_parts" not in body
+    assert body["content"] == FULL and body["content"]["personal"]["name"] == "Jane Typed"
     assert body["content_updated_at"] is not None
-    assert client.get("/api/cv", headers=auth[0]).json()["content"] == DRAFT
+    assert client.get("/api/cv", headers=auth[0]).json()["content"] == FULL
 
 
 def test_save_and_parsing_never_overwrite_each_other(client, auth):
@@ -51,15 +54,16 @@ def test_save_and_parsing_never_overwrite_each_other(client, auth):
     with client.session_factory() as db:
         parsing_service.run_parsing(db, storage, SavesWhileParsing(), cv_id, key)
     body = client.get("/api/cv", headers=auth[0]).json()
-    assert body["content"] == DRAFT and body["applied_parts"] == ["basics"]
-    assert body["json_resume"]["work"][0]["name"] == "Acme Ltd"
+    # what the user typed is kept, and the parts that finished afterwards were not wiped by the save (empty sections)
+    assert body["content"]["personal"]["name"] == "Jane Typed"
+    assert body["content"]["experience"][0]["company"] == "Acme Ltd"
     assert body["parsing_status"] == "complete"
 
 
 def test_new_upload_replaces_saved_edits(client, auth):
     save(client, auth[0])
     r = client.post("/api/cv/upload", headers=auth[0], files={"file": ("cv.pdf", make_pdf(), PDF_MIME)})
-    assert r.json()["content"] is None and r.json()["applied_parts"] == []
+    assert r.json()["content"] is None
     assert r.json()["parsing_status"] == "pending"
 
 
@@ -136,4 +140,18 @@ def test_a_failing_event_never_breaks_the_action(client, monkeypatch):
     headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert save(client, headers, edited=True).status_code == 200
     with client.session_factory() as db:
-        assert db.query(CV).one().content == DRAFT
+        assert db.query(CV).one().content == FULL
+
+
+def test_a_save_before_the_browser_has_the_parsed_parts_does_not_wipe_them(client, auth):
+    storage = LocalStorage(str(client.upload_dir))
+    client.post("/api/cv/upload", headers=auth[0], files={"file": ("a.pdf", make_text_pdf(CV_TEXT), PDF_MIME)})
+    cv_id, key = client.queued_parse_jobs[0]
+    with client.session_factory() as db:
+        parsing_service.run_parsing(db, storage, FakeParser(), cv_id, key)
+    # the browser's draft is still empty (it has not taken the parsed parts yet): the parsed experience stays
+    r = save(client, auth[0], applied_parts=["contact"])
+    assert r.json()["content"]["experience"][0]["company"] == "Acme Ltd"
+    # once it has taken every part, its draft is the truth: the user may delete a job
+    r = save(client, auth[0], applied_parts=["contact", "basics", "experience", "extras"])
+    assert r.json()["content"]["experience"] == [] and r.json()["content"]["personal"]["name"] == "Jane Typed"
