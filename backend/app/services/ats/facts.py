@@ -184,7 +184,8 @@ def content_from_resume(resume: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 def apply_texts(content: Dict[str, Any], changes: List[Dict[str, Any]]) -> Dict[str, Any]:
     """A copy of the canvas content with the changed texts in place of the saved ones. A change names its field
-    (summary, headline, experience or projects), the entry id for the last two, and the new text."""
+    (summary, headline, experience, projects, skills or education), the entry id for experience and projects, and
+    the new text (skills: comma separated; education: "Degree | School")."""
     import copy
 
     out = copy.deepcopy(content)
@@ -193,6 +194,13 @@ def apply_texts(content: Dict[str, Any], changes: List[Dict[str, Any]]) -> Dict[
             out["summary"] = ch["text"]
         elif ch["field"] == "headline":
             out.setdefault("personal", {})["headline"] = ch["text"]
+        elif ch["field"] == "skills":  # skills to add, separated by commas
+            have = [x for x in (out.get("skills") or []) if isinstance(x, str)]
+            out["skills"] = have + [x.strip() for x in ch["text"].split(",") if x.strip() and x.strip() not in have]
+        elif ch["field"] == "education":  # one entry to add: "Degree | School"
+            degree, _, school = ch["text"].partition("|")
+            out.setdefault("education", []).append(
+                {"id": "preview", "degree": degree.strip(), "school": school.strip(), "start": "", "end": ""})
         else:
             for entry in out.get(ch["field"]) or []:
                 if isinstance(entry, dict) and entry.get("id") == ch.get("entry_id"):

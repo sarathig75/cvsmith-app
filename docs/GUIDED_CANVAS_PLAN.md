@@ -137,7 +137,7 @@ written when chosen.
 | 2 | **Summary limit** (BUILT 2026-11-06) (A13, writer rule, quality guard, house-style rule, "Shorten your summary" works in today's Canvas) | S | Valuable alone, no UI change |
 | 3 | **Refactor the Canvas** (BUILT 2026-11-06: `useCvDraft`, `/canvas/advanced`) into a shared draft hook; add `/canvas/advanced`; no visible change | M | Lets the guided screen reuse draft, autosave, download |
 | 4 | **Guided shell** at `/canvas/guided` (BUILT 2026-11-06): options, confirm screens for job descriptions, summary and shorten; score ring; live preview | L | Uses existing suggestion and preview APIs |
-| 5 | **Needs you and Fix a detail**: question sets, from-answers endpoint and guard, detail list, events | L | The only new AI function |
+| 5 | **Needs you and Fix a detail** (BUILT 2026-11-06: questions for empty roles, free skills and education, one combined "Add what is missing" flow as in the mock; Fix a detail for contact, titles, employers, dates, degrees, schools and summary text; the no-invention check alerts instead of refusing): question sets, from-answers endpoint and guard, detail list, events | L | The only new AI function |
 | 6 | **Journey and Dashboard**: guided becomes the default, Dashboard shows one score, deep links, retire `cv_strength`, the teaser, the old Writing boxes | M | Switch after the pilot has seen it |
 | 7 | Phone layouts, accessibility, handoff, pilot feedback fixes | M | Last |
 

@@ -20,6 +20,7 @@ VERB_LIMIT = 4  # A10: a verb may open at most this many bullets in the whole CV
 GOOD_SHARE = 0.8  # A9: full marks when this share of the bullets is 15 to 30 words
 
 
+SUMMARY_TARGET_WORDS = 85  # asked for, so a rewrite that lands a little high is still within the limit
 SUMMARY_MIN_WORDS = 25  # a shortened summary that is shorter than this has lost too much
 
 
@@ -84,8 +85,9 @@ def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> L
     if field == "summary":
         n = summary_words(suggested)
         if n > SUMMARY_MAX_WORDS:
-            return [f"The summary has {n} words. It must have {SUMMARY_MAX_WORDS} or fewer: leave out the least "
-                    f"important details, keep the strongest claims, names and numbers, and add nothing."]
+            return [f"The summary has {n} words. It must have {SUMMARY_MAX_WORDS} or fewer, so write about "
+                    f"{SUMMARY_TARGET_WORDS}: leave out the least important details, keep the strongest claims, names "
+                    f"and numbers, and add nothing."]
         if shortening(original, field) and n < SUMMARY_MIN_WORDS:
             return [f"The summary has only {n} words. Keep the strongest claims, names and numbers: use up to "
                     f"{SUMMARY_MAX_WORDS} words."]
@@ -121,6 +123,32 @@ def problems(original: str, suggested: str, field: str, elsewhere: Counter) -> L
     return notes
 
 
+MAX_ANSWER_BULLETS = 6
+
+
+def answer_problems(suggested: str, elsewhere: Counter) -> List[str]:
+    """What is wrong with a description written from the user's answers (there is no earlier text to compare)."""
+    new = bullets_of(suggested)
+    notes: List[str] = []
+    if not new:
+        return ["Return bullet points, one per line, each starting with \"• \"."]
+    if len(new) > MAX_ANSWER_BULLETS:
+        notes.append(f"You wrote {len(new)} bullets. Write at most {MAX_ANSWER_BULLETS}: "
+                     "leave out the least important.")
+    if _share_in_range(new) < GOOD_SHARE:
+        notes.append(f"Every bullet must be {MIN_WORDS} to {MAX_WORDS} words. Join a short bullet with a related one, "
+                     f"and use only facts from the answers.")
+    filler = tx.filler_found(new)
+    if filler:
+        notes.append("These filler words are in the text: " + ", ".join(f"'{f}'" for f in filler) + ". Leave them out.")
+    mine = Counter(tx.opening_word(b) for b in new)
+    over = [v for v, n in mine.items() if v and elsewhere[v] + n > VERB_LIMIT]
+    if over:
+        notes.append("These verbs open too many bullets in the CV: " + ", ".join(v.capitalize() for v in over)
+                     + ". Open some bullets with other listed verbs.")
+    return notes
+
+
 def worse(original: str, suggested: str, field: str) -> bool:
     """A rewrite that adds bullets or lowers the share of 15 to 30 word bullets is never offered (A9 and A7 suffer)."""
     if field == "summary":
@@ -133,9 +161,9 @@ def worse(original: str, suggested: str, field: str) -> bool:
 
 
 def summary_note(text: str) -> str:
-    return ("<summary_length>\nThis summary has %d words. Shorten it to %d words or fewer: leave out the least "
-            "important details, keep the strongest claims, names and numbers, and add nothing.\n</summary_length>"
-            % (summary_words(text), SUMMARY_MAX_WORDS))
+    return ("<summary_length>\nThis summary has %d words. Shorten it to about %d words, and never more than %d: leave "
+            "out the least important details, keep the strongest claims, names and numbers, and add nothing.\n"
+            "</summary_length>" % (summary_words(text), SUMMARY_TARGET_WORDS, SUMMARY_MAX_WORDS))
 
 
 def context_for(text: str, field: str, cv_content: Optional[dict]) -> Dict[str, str]:

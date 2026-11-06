@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.routes.deps import get_current_user
-from app.schemas.suggestion import DecisionIn, SuggestionIn, SuggestionOut
+from app.schemas.suggestion import AnswersIn, DecisionIn, SuggestionIn, SuggestionOut
 from app.services import cv_service, event_service, learning_service, suggestion_service
 from app.services.suggestion_service import SuggestionWriter, get_writer
 from app.services.token_usage import metadata_of
@@ -36,6 +36,29 @@ def create_suggestion(
     event_service.record(db, user.id, "suggestion_requested",
                          {"field": body.field, "changed": row.changed,
                           "source": getattr(row, "source", "ai"), **metadata_of(writer)})
+    return row
+
+
+@router.post("/from-answers", response_model=SuggestionOut, status_code=status.HTTP_201_CREATED)
+def create_from_answers(
+    body: AnswersIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    writer: SuggestionWriter = Depends(get_writer),
+):
+    cv = cv_service.get_cv(db, user)
+    try:
+        row = suggestion_service.suggest_from_answers(
+            db, user, writer, body.field, body.entry_id,
+            {"did": body.did, "tools": body.tools, "numbers": body.numbers},
+            body.context.model_dump(), cv.id if cv else None, cv.content if cv else None,
+        )
+    except AppError as exc:
+        if exc.code == "PAYMENT_REQUIRED":
+            event_service.record(db, user.id, "payment_prompt_shown", {"item": "suggestion", "field": body.field})
+        raise
+    event_service.record(db, user.id, "suggestion_requested",
+                         {"field": body.field, "changed": True, "source": "answers", **metadata_of(writer)})
     return row
 
 

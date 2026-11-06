@@ -96,7 +96,7 @@ class AtsOut(BaseModel):
 class PreviewChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    field: Literal["experience", "projects", "summary", "headline"]
+    field: Literal["experience", "projects", "summary", "headline", "skills", "education"]
     entry_id: Optional[str] = Field(None, max_length=64)
     text: str = Field(..., max_length=20000)
 

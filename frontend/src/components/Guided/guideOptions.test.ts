@@ -54,13 +54,16 @@ describe('guideOptions', () => {
     expect(o.some((x) => x.id === 'headline' && x.targets[0].request.field === 'headline')).toBe(true);
   });
 
-  it('puts what only the user can supply in one "add what is missing" option that opens the editor at the first section', () => {
+  it('puts the other things only the user can supply in one option that opens the editor at the first section', () => {
+    const d = draft();
+    d.skills = ['SQL'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never; // present, so the free "add" options do not apply
     const o = guideOptions(score([
       check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
       check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
-    ]), draft());
+    ]), d);
     expect(o).toHaveLength(1);
-    expect(o[0]).toMatchObject({ id: 'missing', kind: 'needs', gain: 11, goTo: 'skills' });
+    expect(o[0]).toMatchObject({ id: 'needs', kind: 'needs', gain: 11, goTo: 'skills' });
     expect(o[0].description).toBe('Check C2, Check C3.');
   });
 
@@ -74,8 +77,37 @@ describe('guideOptions', () => {
   });
 
   it('without the details of the score (no credits) it still offers what the CV itself calls for, without points', () => {
-    const o = guideOptions(score([], true), draft());
+    const d = draft();
+    d.skills = ['SQL'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
+    const o = guideOptions(score([], true), d);
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ id: 'jobs', gain: null });
+  });
+
+  it('"Add what is missing" is one option, first: empty roles, skills and education together, with the points of those checks', () => {
+    const d = draft();
+    d.experience = [
+      { id: 'e1', title: 'Manager', company: 'Acme', description: '• Led it' },
+      { id: 'e2', title: 'Analyst', company: 'Beta', description: '' },
+    ] as never;
+    d.skills = [];
+    const o = guideOptions(score([
+      check('A6', { max: 20 }), check('A7', { max: 5 }), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
+      check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
+    ]), d);
+    expect(o.map((x) => [x.id, x.kind])).toEqual([['missing', 'answers'], ['jobs', 'rewrite']]);
+    expect(o[0]).toMatchObject({ title: 'Add what is missing', gain: 36, extras: { skills: true, education: true } });
+    expect(o[0].description).toBe('One role has no description and your skills list is empty and you have no education listed. We will ask you a few questions.');
+    expect(o[0].targets.map((t) => t.label)).toEqual(['Analyst at Beta']);
+    expect(o[0].targets[0].request).toMatchObject({ field: 'experience', entry_id: 'e2', text: '' });
+  });
+
+  it('with only skills missing there is nothing to write: just the free skills question', () => {
+    const d = draft();
+    d.skills = [];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
+    const o = guideOptions(score([check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 })]), d);
+    expect(o[0]).toMatchObject({ id: 'missing', targets: [], extras: { skills: true, education: false } });
   });
 });

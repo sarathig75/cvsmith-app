@@ -756,3 +756,29 @@ Second fix after testing (2026-11-06): with another CV the first load showed "+3
 one that is downloaded. On a file with a messy layout those differ a lot (on two clean test CVs by 5 to 6 points; the user's CV,
 not available here, by 39). The guided Canvas now saves first and then scores, so its first number, "started" and every later
 one are of the saved CV. (The Dashboard still scores an unsaved parse with the file's layout until the first save.)
+
+## Guided Canvas (stage 5): answers, details and events
+
+**`POST /api/suggestions/from-answers`** (auth). Body `{field: "experience"|"projects", entry_id?, did, tools?, numbers?,
+context?: {title, company}}`; `did` ("what I did") is required (422 when empty). Writes the description of a job or
+project that has none, from the answers only. Returns a normal `Suggestion` (`original: ""`, `status: "pending"`), 201.
+Same money rules as any suggestion: nothing is charged when it is written, 402 `PAYMENT_REQUIRED` before any AI call
+when there is no free suggestion or credit, the credit is taken by `PATCH /api/suggestions/:id` `{status: "accepted"}`.
+Never reuses an earlier suggestion. The text is checked for 15 to 30 word bullets, verb limits and filler and asked for
+once more if it fails. **It is never refused for invented details**: names (capitalised words) and numbers that neither
+the answers nor the CV contain are returned in `missing_details`, and the app alerts the user, who may still apply it.
+Event `suggestion_requested` with `source: "answers"`.
+
+**`POST /api/events`** (auth), 204. Body `{event, option?, source?}` where `event` is one of `guide_option_chosen`,
+`guide_correction_applied`, `guide_correction_skipped`, `detail_fixed`, `advanced_editor_opened`, `summary_shortened`;
+`option` a short lowercase word (`^[a-z_]{1,30}$`); `source` `ai`, `answers` or `free`. Anything else is 422.
+
+**"Add what is missing"** is one option in the guide (as in the approved mock): questions for a role with no description
+and, on the first screen, skills and an education entry to type in. The role is written by `from-answers`; the confirm
+screen shows the written role and what is added to Skills and Education with one predicted score and one
+"Apply (1 credit)". With no role to write (only skills or education missing) nothing is written and it is free.
+`POST /api/ats/preview` accepts two more change fields for this: `skills` (text: comma separated, added to the skills
+already saved) and `education` (text: `Degree | School`, added as one entry). Free steps change the CV in the browser
+and are saved by the normal autosave (`PATCH /api/cv`); they call no AI and charge nothing.
+"Fix a detail" (free) covers contact fields, each job's title, employer and dates, each degree and school, and the
+summary text, grouped as in the mock.

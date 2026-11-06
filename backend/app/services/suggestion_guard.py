@@ -58,6 +58,12 @@ def _names(text: str) -> List[str]:
     return list(dict.fromkeys(w.lower() for w in found))
 
 
+def unsupported_numbers(suggested: str, *sources: str) -> List[str]:
+    """Numbers in the suggestion that none of the sources (the user's answers, the CV text) contain."""
+    known = " ".join(sources).replace(",", "")
+    return [n for n in _numbers(suggested) if n not in known]
+
+
 def drops_details(original: str, suggested: str, field: str) -> bool:
     """True when a rewrite has lost much of what the text said: half or more of its numbers are gone (at least two),
     or a third or more of its names are gone (at least two), or a job or project description is now under 60% of its

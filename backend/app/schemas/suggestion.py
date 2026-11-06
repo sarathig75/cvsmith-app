@@ -26,6 +26,18 @@ class SuggestionIn(BaseModel):
     context: SuggestionContext = SuggestionContext()
 
 
+class AnswersIn(BaseModel):
+    """Answers about one job or project that has no description yet; the AI writes the description from them."""
+    model_config = ConfigDict(extra="forbid")
+
+    field: Literal["experience", "projects"]
+    entry_id: Optional[str] = Field(None, max_length=64)
+    did: str = Field("", max_length=2000)
+    tools: str = Field("", max_length=1000)
+    numbers: str = Field("", max_length=1000)
+    context: SuggestionContext = SuggestionContext()
+
+
 class SuggestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
