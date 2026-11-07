@@ -111,7 +111,12 @@ export function RewriteStep({
   const skip = (s: Suggestion) => {
     decideSuggestion(s.id, 'declined').catch(() => undefined);
     recordGuideEvent('guide_correction_skipped', option.id, answers ? 'answers' : facts ? 'facts' : 'ai');
-    void onEnd('skipped');
+    // A description or bullet we said would not change the score, and the user skipped, is settled: it is not asked about
+    // again, and it does not keep "up to +N" on the menu for something rewriting it cannot earn. (A skip with a gain, or one
+    // where the score could not be predicted, comes back as before.) Only for job and project descriptions.
+    const noGain = !!view && view.kind === 'result' && !!view.predicted && view.predicted.after <= view.predicted.now;
+    const description = s.field === 'experience' || s.field === 'projects';
+    void onEnd(noGain && description ? 'unchanged' : 'skipped');
   };
 
   return (

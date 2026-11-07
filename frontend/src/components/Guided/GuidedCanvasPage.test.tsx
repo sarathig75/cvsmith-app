@@ -251,6 +251,29 @@ describe('guided Canvas', () => {
     }, { timeout: 6000 });
   }, 40000);
 
+  it('skipping a rewrite we said would not change the score settles it: not asked again, and no "up to +N" for it on the menu', async () => {
+    open({ preview: { now: 74, after: 74 }, scores: [score(60, failing)] });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
+    await waitFor(() => expect(screen.getByTestId('no-gain')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await screen.findByText(/Nothing was changed/, {}, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: /Rewrite your job descriptions/ })).not.toBeInTheDocument(); // nothing left to rewrite
+    const still = screen.getByRole('region', { name: 'Still open' });                                       // said plainly instead
+    expect(within(still).getByText('Check A6')).toBeInTheDocument();
+  }, 30000);
+
+  it('skipping a rewrite that would have gained points still brings it back', async () => {
+    open({ scores: [score(60, failing)] });                                   // the default preview: 60 -> 70
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Skip' }, { timeout: 4000 }));
+    expect(await screen.findByRole('button', { name: /Rewrite your job descriptions/ }, { timeout: 5000 })).toBeInTheDocument();
+  }, 30000);
+
   it('Skip declines it, changes nothing and goes back to the options', async () => {
     const calls = open();
     const user = userEvent.setup();
