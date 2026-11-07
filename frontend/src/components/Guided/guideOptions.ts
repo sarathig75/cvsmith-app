@@ -137,7 +137,10 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
       asksEducation && 'you have no education listed',
     ].filter(Boolean) as string[];
     const text = gaps.join(' and ');
-    const handledChecks = [...(asksRoles ? roleFail : []), ...(asksSkills ? skillsFail : []), ...(asksEducation ? eduFail : [])];
+    // "Standard section headings" fails while the CV we generate has no Skills or Education heading: the template prints a
+    // section only when it has something in it, so adding the missing skills or education is what fixes that check too.
+    const headingsFail = asksSkills || asksEducation ? failing(['A2']) : [];
+    const handledChecks = [...(asksRoles ? roleFail : []), ...(asksSkills ? skillsFail : []), ...(asksEducation ? eduFail : []), ...headingsFail];
     const missingSteps: DetailStep[] = [
       ...(asksSkills ? [{ kind: 'skills' } as DetailStep] : []),
       ...(asksEducation ? [{ kind: 'education' } as DetailStep] : []),
@@ -170,13 +173,14 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
     });
   }
 
+  const coveredByMissing = new Set(options.find((o) => o.id === 'missing')?.checks.map((c) => c.id) ?? []);
   const handled = [asksSkills && 'go_skills', asksEducation && 'go_education'].filter(Boolean) as string[];
   // A missing headline has its own option (we write it), so it is not also listed as something only the user knows.
   const headlineOffered = options.some((o) => o.id === 'headline');
   const needs = (checks ?? []).filter(
     (c) =>
       c.fix && NEEDS_KINDS.includes(c.fix_kind ?? '') && !handled.includes(c.fix_kind ?? '') &&
-      !(headlineOffered && c.id === 'C4') && !(steps.length > 0 && stepChecks.includes(c.id)),
+      !(headlineOffered && c.id === 'C4') && !(steps.length > 0 && stepChecks.includes(c.id)) && !coveredByMissing.has(c.id),
   );
   if (needs.length > 0) {
     options.push({

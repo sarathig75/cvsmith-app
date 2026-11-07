@@ -155,4 +155,24 @@ describe('guideOptions', () => {
     expect(o.map((x) => x.id)).toEqual(['needs']);
     expect(o[0]).toMatchObject({ title: 'More to check in the Advanced editor' });
   });
+
+  it('"Standard section headings" is fixed by adding the missing skills or education, so it is part of those questions', () => {
+    const d = draft();
+    d.skills = [];
+    const o = guideOptions(score([
+      check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
+      check('A2', { label: 'Standard section headings', group: 'searchability', fix_kind: 'go_sections', max: 6 }),
+    ]), d);
+    expect(o.map((x) => x.id)).toEqual(['missing']);          // not also a link to the Advanced editor
+    expect(o[0].gain).toBe(12);                                // the points of both checks
+    expect(o[0].checks.map((c) => c.id)).toEqual(['C2', 'A2']);
+  });
+
+  it('the headings check stays a link to the Advanced editor when nothing we can ask would fix it', () => {
+    const d = draft();
+    d.skills = ['SQL'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
+    const o = guideOptions(score([check('A2', { group: 'searchability', fix_kind: 'go_sections', max: 6 })]), d);
+    expect(o.map((x) => x.id)).toEqual(['needs']);
+  });
 });
