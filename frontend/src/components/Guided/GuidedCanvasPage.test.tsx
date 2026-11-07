@@ -550,7 +550,8 @@ describe('guided Canvas', () => {
       expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'dates', source: 'free' }));
       expect(events).toContain(JSON.stringify({ event: 'guide_correction_applied', option: 'details', source: 'facts' }));
       await user.click(screen.getByRole('button', { name: 'Back to options' }));
-      expect(await screen.findByText('Done')).toBeInTheDocument();
+      // nothing is left to ask, so the option is gone; it is not kept as a stale "Done"
+      await waitFor(() => expect(screen.queryByRole('button', { name: /Add the details only you know/ })).not.toBeInTheDocument());
     }, 40000);
 
     it('every question can be skipped, nothing is changed or charged, and the numbers step needs a real number', async () => {
@@ -592,6 +593,16 @@ describe('guided Canvas', () => {
       await user.click(screen.getByRole('button', { name: 'Change my answers' }));
       expect(screen.getAllByLabelText('Any numbers for this bullet?')[0]).toHaveValue('14 engineers');
     }, 30000);
+
+    it('a stale "Done" kept from an earlier CV cannot hide the questions: they come from what is in the CV now', async () => {
+      sessionStorage.setItem('cvsmith-guide-done:cv1', JSON.stringify([
+        { id: 'details', title: 'Add the details only you know' }, { id: 'missing', title: 'Add what is missing' },
+      ]));
+      open({ cv: detailsCv, scores: [score(50, wanting)] });
+      await waitMenu();
+      expect(screen.getByRole('button', { name: /Add the details only you know/ })).toBeInTheDocument();
+      expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    }, 20000);
 
     it('a question that was skipped is not marked Done: the session is still offered, with only what is left', async () => {
       open({ cv: detailsCv, scores: [score(50, wanting), score(55, wanting)] });

@@ -27,6 +27,12 @@ import type { SuggestionCache } from './suggestionCache';
 import { useGuideScore } from './useGuideScore';
 
 type Done = { id: string; title: string };
+/**
+ * Only these options are hidden once done: their condition (a check that keeps failing, a summary still long) can outlast a
+ * correction the writer cannot make. The others (what is missing, the details, the headline) come from what is in the CV right
+ * now, so they disappear when there is nothing left to ask and come back for what was skipped: nothing stale can hide them.
+ */
+const HIDE_WHEN_DONE = ['jobs', 'summary'];
 type View =
   | { kind: 'menu' }
   | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; skipped: number; shortened?: boolean }
@@ -55,7 +61,9 @@ export function GuidedCanvasPage() {
     loadedKey.current = doneKey;
     try {
       const saved = JSON.parse(sessionStorage.getItem(doneKey) ?? '[]');
-      if (Array.isArray(saved)) setDone(saved.filter((d): d is Done => typeof d?.id === 'string' && typeof d?.title === 'string'));
+      if (Array.isArray(saved)) {
+        setDone(saved.filter((d): d is Done => typeof d?.id === 'string' && typeof d?.title === 'string' && HIDE_WHEN_DONE.includes(d.id)));
+      }
     } catch {
       /* no storage: Done lasts only while this page is open */
     }
@@ -128,7 +136,7 @@ export function GuidedCanvasPage() {
       return;
     }
     // "Done" only when something was applied and nothing was skipped: a skipped question is still offered.
-    setDone((d) => (applied > 0 && skipped === 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
+    setDone((d) => (applied > 0 && skipped === 0 && HIDE_WHEN_DONE.includes(view.option.id) ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
     setNote(
       applied === 0
         ? how === 'unchanged' && view.option.id === 'summary'
@@ -239,7 +247,7 @@ export function GuidedCanvasPage() {
                 refresh={refresh}
                 onBack={() => setView({ kind: 'menu' })}
                 onFinish={(applied, skipped) => {
-                  if (applied > 0 && skipped === 0) setDone((d) => [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }]);
+                  if (applied > 0 && skipped === 0 && HIDE_WHEN_DONE.includes(view.option.id)) setDone((d) => [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }]);
                   setNote(applied === 0 ? 'Nothing was changed.' : skipped > 0 ? 'The questions you skipped are still offered.' : '');
                   setView({ kind: 'menu' });
                 }}
