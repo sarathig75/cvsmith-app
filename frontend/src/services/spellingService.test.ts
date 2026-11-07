@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { checkSpelling, fixWord } from './spellingService';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { checkSpelling, fixWord, keepWord } from './spellingService';
 import { apiError, mockHttp } from '../test/mockHttp';
+
+beforeEach(() => sessionStorage.clear());
 
 describe('fixWord', () => {
   it('replaces a whole word everywhere in the text, and nothing inside another word', () => {
@@ -22,5 +24,12 @@ describe('checkSpelling', () => {
   it('gives no issues when the check fails, so a save is never blocked', async () => {
     mockHttp(() => apiError(503, 'SPELLING_UNAVAILABLE'));
     expect(await checkSpelling([{ id: 'a', text: 'Managment' }])).toEqual([]);
+  });
+
+  it('does not ask again about a word the user chose to keep as typed (case does not matter)', async () => {
+    mockHttp(() => ({ status: 200, data: { issues: [{ id: 'a', wrong: 'Pega', right: 'Pager' }, { id: 'a', wrong: 'Managment', right: 'Management' }] } }));
+    expect((await checkSpelling([{ id: 'a', text: 'Pega Managment' }])).map((i) => i.wrong)).toEqual(['Pega', 'Managment']);
+    keepWord('PEGA');
+    expect((await checkSpelling([{ id: 'a', text: 'Pega Managment' }])).map((i) => i.wrong)).toEqual(['Managment']);
   });
 });

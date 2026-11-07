@@ -5,6 +5,7 @@ import type { SuggestionRequest } from '../../types';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { Button } from '../Common/Button';
 import { DateField } from '../Common/DateField';
+import { bulletKey } from '../../utils/rewritten';
 import { hasMetric, stepGain, yearOnlyEverywhere } from './detailSteps';
 import type { ContactField, DetailStep } from './detailSteps';
 import type { GuideOption } from './guideOptions';
@@ -32,7 +33,7 @@ const digits = (v: string) => v.replace(/\D/g, '').length;
  * step can be skipped. The steps are fixed when the session starts, so they do not move while it runs.
  */
 export function DetailsSession({
-  option, draft, patch, score, scale, startScore, flush, accept, onUsed, cache, refresh, onFinish, onBack,
+  option, draft, patch, score, scale, startScore, flush, accept, onSettle, onUsed, cache, refresh, onFinish, onBack,
 }: {
   option: GuideOption;
   draft: CvDraft;
@@ -43,6 +44,8 @@ export function DetailsSession({
   startScore: number | null;
   flush: () => Promise<unknown>;
   accept: (request: SuggestionRequest, text: string, suggestionId: string) => void;
+  /** Remembers what the user has dealt with, so the next pass does not ask again (bullets left without a number). */
+  onSettle: (entries: Record<string, string>) => void;
   onUsed: () => void;
   cache: SuggestionCache;
   refresh: () => Promise<void>;
@@ -136,6 +139,11 @@ export function DetailsSession({
         onUsed={onUsed}
         onEnd={(how: StepEnd) => {
           const done = step.kind === 'numbers' ? `Numbers added to ${step.label}` : `Description written for ${step.label}`;
+          // bullets the user left empty, or that numbers could not be added to, are not asked about again
+          if (step.kind === 'numbers' && (how === 'applied' || how === 'unchanged')) {
+            const given = new Set((facts ?? []).map((f) => f.bullet));
+            onSettle(Object.fromEntries(step.bullets.filter((b) => how === 'unchanged' || !given.has(b.n)).map((b) => [bulletKey(b.text), '1'])));
+          }
           if (how === 'applied') next({ text: done, how: 'credit' });
           else skip(step.kind === 'numbers' ? `numbers for ${step.label}` : `the description of ${step.label}`);
         }}

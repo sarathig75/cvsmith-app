@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { checkSpelling, fixWord } from '../../services/spellingService';
+import { checkSpelling, fixWord, keepWord } from '../../services/spellingService';
 import type { SpellIssue } from '../../services/spellingService';
 import { Button } from '../Common/Button';
 
@@ -33,6 +33,7 @@ export function useSpellGate() {
     const out = { ...pending.values };
     pending.issues.forEach((issue, i) => {
       if (fix[i]) out[issue.id] = fixWord(out[issue.id], issue.wrong, issue.right);
+      else keepWord(issue.wrong); // kept as typed: not asked about again
     });
     const done = pending.done;
     setPending(null);

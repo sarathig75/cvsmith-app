@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { recordGuideEvent } from '../../services/suggestionService';
-import { checkSpelling, fixWord } from '../../services/spellingService';
+import { checkSpelling, fixWord, keepWord } from '../../services/spellingService';
 import type { SpellIssue } from '../../services/spellingService';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { Button } from '../Common/Button';
@@ -129,7 +129,7 @@ export function SpellingSession({ draft, patch, onFinish, onBack }: { draft: CvD
         <Button onClick={() => { patch(applyFix(draft, issue.id, issue.wrong, issue.right)); recordGuideEvent('detail_fixed', 'spelling', 'free'); setFixed((n) => n + 1); setIndex((i) => i + 1); }}>
           Fix to {issue.right}
         </Button>
-        <Button variant="secondary" onClick={() => setIndex((i) => i + 1)}>Keep as typed</Button>
+        <Button variant="secondary" onClick={() => { keepWord(issue.wrong); setIndex((i) => i + 1); }}>Keep as typed</Button>
       </div>
     </div>
   );

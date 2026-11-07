@@ -3,6 +3,24 @@ import { api } from './api';
 export type SpellItem = { id: string; text: string };
 export type SpellIssue = { id: string; wrong: string; right: string };
 
+const KEPT = 'cvsmith-guide-kept';
+const kept = (): string[] => {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(KEPT) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+/** The user chose "Keep as typed" for this word (a name, a tool): it is not asked about again in this browser session. */
+export const keepWord = (word: string): void => {
+  try {
+    sessionStorage.setItem(KEPT, JSON.stringify([...new Set([...kept(), word.toLowerCase()])]));
+  } catch {
+    /* no storage: asked again */
+  }
+};
+
 /**
  * Likely typos in the given texts, each with the right spelling (free; nothing is stored). A failure gives no issues: a spelling
  * check never stops a save. Up to 40 items per request; longer lists are sent in batches.
@@ -18,7 +36,8 @@ export async function checkSpelling(items: SpellItem[]): Promise<SpellIssue[]> {
       /* the check is a help, not a gate */
     }
   }
-  return issues;
+  const keptWords = kept();
+  return issues.filter((i) => !keptWords.includes(i.wrong.toLowerCase()));
 }
 
 const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

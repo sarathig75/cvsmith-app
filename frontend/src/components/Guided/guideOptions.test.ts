@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { guideOptions as allOptions, descriptionTargets } from './guideOptions';
+import { hashText, rewriteKey } from '../../utils/rewritten';
 import type { AtsCheck, AtsScore } from '../../types';
 import { emptyDraft } from '../../types/cvDraft';
 
@@ -205,5 +206,17 @@ describe('guideOptions', () => {
     expect(o.find((x) => x.id === 'jobs')?.gain).toBe(3);       // 4 check points
     const total = o.reduce((n, x) => n + (x.gain ?? 0), 0);
     expect(total).toBeLessThanOrEqual(23);                       // 100 - 77: 77 + 20 + 3 is 100, never 107
+  });
+
+  it('offers only the descriptions not yet rewritten (or found fine); an edited one is offered again', () => {
+    const d = draft();
+    d.experience = [
+      { id: 'e1', title: 'A', company: 'B', description: '• Led it' },
+      { id: 'e2', title: 'C', company: 'D', description: '• Ran it' },
+    ] as never;
+    const settled = { [rewriteKey('e1')]: hashText('• Led it') };
+    expect(descriptionTargets(d, settled).map((t) => t.request.entry_id)).toEqual(['e2', 'p1']); // the job not yet rewritten, then the project
+    d.experience[0].description = '• Led it, edited by the user';
+    expect(descriptionTargets(d, settled).map((t) => t.request.entry_id)).toEqual(['e1', 'e2', 'p1']);
   });
 });

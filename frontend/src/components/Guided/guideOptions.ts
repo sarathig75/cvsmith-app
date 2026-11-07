@@ -1,8 +1,10 @@
 import type { AtsCheck, AtsScore, SuggestionRequest } from '../../types';
-import type { CvDraft } from '../../types/cvDraft';
+import type { CvDraft, Entry } from '../../types/cvDraft';
 import { gain } from '../Common/ScoreGroups';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import { scoreScale } from '../../utils/scorePoints';
+import { hashText, rewriteKey } from '../../utils/rewritten';
+import type { Settled } from '../../utils/rewritten';
 import { detailSteps, STEP_CHECK } from './detailSteps';
 import type { DetailStep } from './detailSteps';
 
@@ -37,10 +39,11 @@ const SECTION_OF: Record<string, string> = {
 export const sectionOf = (c: AtsCheck): string => SECTION_OF[c.fix_kind ?? ''] ?? 'experience';
 
 /** The job and project descriptions, in the order they are rewritten. */
-export function descriptionTargets(draft: CvDraft): Target[] {
+export function descriptionTargets(draft: CvDraft, settled: Settled = {}): Target[] {
   const targets: Target[] = [];
+  const open = (e: Entry) => !!e.description?.trim() && settled[rewriteKey(e.id)] !== hashText(e.description); // not applied or found fine already
   for (const e of draft.experience) {
-    if (!e.description?.trim()) continue;
+    if (!open(e)) continue;
     const who = [e.title, e.company].filter(Boolean).join(' at ');
     targets.push({
       label: who || 'A job',
@@ -48,7 +51,7 @@ export function descriptionTargets(draft: CvDraft): Target[] {
     });
   }
   for (const e of draft.projects) {
-    if (!e.description?.trim()) continue;
+    if (!open(e)) continue;
     targets.push({
       label: e.name ? `Project: ${e.name}` : 'A project',
       request: { field: 'projects', entry_id: e.id, text: e.description, context: { title: e.name ?? '' } },
@@ -80,7 +83,7 @@ const hasExperience = (d: CvDraft) => d.experience.some((e) => e.title || e.comp
  * The options for what to improve, biggest first. They come from the CV itself and, when the score has its details (the
  * user has credits), from the failing checks, which also give the points each could add.
  */
-export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOption[] {
+export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Settled = {}): GuideOption[] {
   const checks = score && !score.details_locked && Array.isArray(score.checks) ? score.checks : null;
   const failing = (ids: string[]) => (checks ?? []).filter((c) => ids.includes(c.id) && c.fix);
   // Points in the menu are score points (see scorePoints.ts), and never more than what is left to 100.
@@ -89,7 +92,7 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
   const sum = (cs: AtsCheck[]) => Math.min(Math.round(cs.reduce((n, c) => n + gain(c), 0) * scale), left);
   const options: GuideOption[] = [];
 
-  const jobs = descriptionTargets(draft);
+  const jobs = descriptionTargets(draft, settled);
   const wording = failing(WORDING);
   if (jobs.length > 0 && (checks === null || wording.length > 0)) {
     options.push({
@@ -159,7 +162,7 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
   }
 
   // The details only the user knows: a short session of questions (contact, jobs, dates, numbers).
-  const steps = detailSteps(draft);
+  const steps = detailSteps(draft, settled);
   const stepChecks = [...new Set(steps.map((s) => STEP_CHECK[s.kind]))];
   const stepFail = failing(stepChecks);
   if (steps.length > 0 && (checks === null || stepFail.length > 0)) {

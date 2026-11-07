@@ -190,6 +190,36 @@ describe('guided Canvas', () => {
     expect(within(open_).getByRole('link', { name: 'Open the Advanced editor' })).toHaveAttribute('href', '/canvas/advanced?go=experience');
   }, 30000);
 
+  it('the second time, "Rewrite your job descriptions" asks only about the descriptions still open', async () => {
+    const SECOND = '• Built the order portal for the retail client in six markets, managing a team of eight engineers.';
+    const two: CV = {
+      ...cv,
+      content: { ...draft, experience: [
+        { id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: NOW },
+        { id: 'e2', title: 'Lead', company: 'Harbor', start: '2018-01', end: '2021-02', description: '• Built it' },
+      ] },
+    };
+    open({
+      cv: two, scores: [score(60, failing), score(71, failing)],
+      suggestions: (body) => {
+        const b = body as { entry_id: string; text: string };
+        return { status: 201, data: suggestion({ id: `s-${b.entry_id}`, entry_id: b.entry_id, original: b.text, suggested: b.entry_id === 'e1' ? PROPOSED : SECOND }) };
+      },
+    });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    await screen.findByText('Question 2 of 2', {}, { timeout: 6000 });
+    await user.click(await screen.findByRole('button', { name: 'Skip' })); // the second is skipped
+    const again = await screen.findByRole('button', { name: /Rewrite your job descriptions/ }, { timeout: 5000 });
+    expect(again).toHaveTextContent('1 description:');                       // not 2: the applied one is not offered again
+    await user.click(again);
+    expect(await screen.findByText(/Lead at Harbor/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Manager at Northwind/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Question /)).not.toBeInTheDocument();        // one left: no counter
+  }, 40000);
+
   it('accepted rewrites are kept and saved even when a later description is skipped', async () => {
     const SECOND = '• Built the order portal for the retail client in six markets, managing a team of eight engineers.';
     const two: CV = {
@@ -719,6 +749,20 @@ describe('guided Canvas', () => {
       expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Received the award');
       await user.click(screen.getByRole('button', { name: 'Back to options' }));
       expect(screen.getByRole('button', { name: /Check spelling/ })).toBeInTheDocument(); // can be run again
+    }, 30000);
+
+    it('a word kept as typed is not asked about again the next time', async () => {
+      open({
+        cv: noSkills, scores: [score(50, [])],
+        spelling: (items) => items.filter((i) => i.text.includes('Recieved')).map((i) => ({ id: i.id, wrong: 'Recieved', right: 'Received' })),
+      });
+      sessionStorage.removeItem('cvsmith-guide-kept');
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /Check spelling/ }, { timeout: 4000 }));
+      await user.click(await screen.findByRole('button', { name: 'Keep as typed' }, { timeout: 4000 }));
+      await user.click(await screen.findByRole('button', { name: 'Back to options' }));
+      await user.click(screen.getByRole('button', { name: /Check spelling/ }));
+      expect(await screen.findByRole('heading', { name: 'No spelling mistakes found' }, { timeout: 4000 })).toBeInTheDocument();
     }, 30000);
 
     it('says so when there is nothing to fix', async () => {

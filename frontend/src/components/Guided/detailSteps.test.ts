@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { bulletKey } from '../../utils/rewritten';
 import { detailSteps, hasMetric, roleDateProblem, stepGain, yearOnlyEverywhere } from './detailSteps';
 import type { DetailStep } from './detailSteps';
 import type { AtsCheck } from '../../types';
@@ -98,5 +99,16 @@ describe('detailSteps', () => {
     expect(stepGain(steps[5], steps, checks)).toBe(11);         // education 5 + headings 6
     expect(stepGain(steps[0], steps, [])).toBeNull();           // without credits the points are not known
     expect(stepGain({ kind: 'role', label: 'r', target: { label: 'r', request: { field: 'experience', text: '' } } }, steps, checks)).toBeNull();
+  });
+
+  it('does not ask again about bullets the user left without a number, or that numbers could not help', () => {
+    const d = complete();
+    d.experience[0].description = '• Led the team\n• Ran the plan\n• Kept the budget';
+    expect(detailSteps(d).find((s) => s.kind === 'numbers')).toMatchObject({ bullets: [{ n: 1 }, { n: 2 }, { n: 3 }] });
+    const settled = { [bulletKey('Led the team')]: '1', [bulletKey('Ran the plan')]: '1' };
+    const step = detailSteps(d, settled).find((s) => s.kind === 'numbers');
+    expect(step).toMatchObject({ bullets: [{ n: 3, text: 'Kept the budget' }] });
+    const all = { ...settled, [bulletKey('Kept the budget')]: '1' };
+    expect(detailSteps(d, all).some((s) => s.kind === 'numbers')).toBe(false);   // nothing left to ask
   });
 });

@@ -1,6 +1,8 @@
 import type { AtsCheck } from '../../types';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { bulletsOf } from '../../utils/bulletLengths';
+import { bulletKey } from '../../utils/rewritten';
+import type { Settled } from '../../utils/rewritten';
 import type { Target } from './guideOptions';
 
 /** The short questions of "the details only you know" (docs/GUIDED_CANVAS_PLAN.md, stage 9). Each fixes one check. */
@@ -70,7 +72,7 @@ export function roleDateProblem(e: Entry): boolean {
 }
 
 /** The steps the CV calls for, in the order they are asked: free ones first, then the numbers (they use a credit). */
-export function detailSteps(draft: CvDraft): DetailStep[] {
+export function detailSteps(draft: CvDraft, settled: Settled = {}): DetailStep[] {
   const steps: DetailStep[] = [];
   const p = draft.personal;
   const missing: ContactField[] = [];
@@ -105,7 +107,7 @@ export function detailSteps(draft: CvDraft): DetailStep[] {
     const add = (field: 'experience' | 'projects', e: Entry, label: string) => {
       const bullets = bulletsOf(e.description)
         .map((text, i) => ({ n: i + 1, text }))
-        .filter((b) => !hasMetric(b.text))
+        .filter((b) => !hasMetric(b.text) && !settled[bulletKey(b.text)]) // not one the user left empty or numbers could not help
         .slice(0, MAX_BULLETS_ASKED);
       if (!e.description?.trim() || bullets.length === 0) return;
       steps.push({

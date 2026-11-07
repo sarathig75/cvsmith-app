@@ -1,5 +1,5 @@
 /** What the guided Canvas keeps for the browser session, per CV id: the options marked Done and the score the session began with. */
-const PREFIXES = ['cvsmith-guide-done:', 'cvsmith-score-start:'];
+const PREFIXES = ['cvsmith-guide-done:', 'cvsmith-score-start:', 'cvsmith-guide-rewritten:', 'cvsmith-guide-kept'];
 
 /**
  * Forgets all of it. Uploading a CV replaces the one stored CV but keeps its id, so a "Done" or a starting score kept for the

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
 import { recordGuideEvent } from '../../services/suggestionService';
 import type { AtsCheck } from '../../types';
+import { hashText, loadSettled, rewriteKey, saveSettled } from '../../utils/rewritten';
+import type { Settled } from '../../utils/rewritten';
 import { scoreScale } from '../../utils/scorePoints';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import { useUploadStore } from '../../store/uploadStore';
@@ -53,12 +55,23 @@ export function GuidedCanvasPage() {
 
   const [view, setView] = useState<View>({ kind: 'menu' });
   const [done, setDone] = useState<Done[]>([]);
+  // The descriptions already dealt with (applied, or found fine), so a second pass asks only about the rest.
+  const [settled, setSettled] = useState<Settled>({});
+  const settle = (entries: Record<string, string>) => {
+    if (!cv) return;
+    setSettled((s) => {
+      const next = { ...s, ...entries };
+      saveSettled(cv.id, next);
+      return next;
+    });
+  };
   // "Done" is remembered for this CV for the browser session, so leaving for the Advanced editor and coming back keeps it.
   const doneKey = cv ? `cvsmith-guide-done:${cv.id}` : null;
   const loadedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!doneKey || loadedKey.current === doneKey) return;
     loadedKey.current = doneKey;
+    setSettled(cv ? loadSettled(cv.id) : {});
     try {
       const saved = JSON.parse(sessionStorage.getItem(doneKey) ?? '[]');
       if (Array.isArray(saved)) {
@@ -95,7 +108,7 @@ export function GuidedCanvasPage() {
     seen.current = stepKey;
   }, [stepKey]);
 
-  const options = guideOptions(score, draft).filter((o) => !done.some((d) => d.id === o.id));
+  const options = guideOptions(score, draft, settled).filter((o) => !done.some((d) => d.id === o.id));
   // Checks that still fail but that no option on the menu is about (a rewrite that could not change a weak opening verb, a date
   // that was skipped): the menu says so, instead of "nothing is left" while the Dashboard still lists them.
   const covered = new Set(options.flatMap((o) => o.checks.map((c) => c.id)));
@@ -108,6 +121,7 @@ export function GuidedCanvasPage() {
     lastVersion.current = c.cvVersion;
     setView({ kind: 'menu' });
     setDone([]);
+    setSettled({});
     setNote('');
     cache.current = new Map();
     prefetched.current = null;
@@ -127,6 +141,10 @@ export function GuidedCanvasPage() {
     if (view.kind !== 'rewrite') return;
     const applied = view.applied + (how === 'applied' ? 1 : 0);
     const skipped = view.skipped + (how === 'skipped' ? 1 : 0);
+    if (how === 'unchanged') {
+      const t = view.option.targets[view.index]?.request;
+      if (t?.entry_id) settle({ [rewriteKey(t.entry_id)]: hashText(t.text) }); // the writer found nothing to improve: not asked about again
+    }
     if (how === 'applied') {
       if (view.shortened) recordGuideEvent('summary_shortened', 'summary');
       await refresh();
@@ -242,6 +260,7 @@ export function GuidedCanvasPage() {
                 startScore={view.startScore}
                 flush={c.flush}
                 accept={c.acceptSuggestion}
+                onSettle={settle}
                 onUsed={c.refreshBalance}
                 cache={cache.current}
                 refresh={refresh}
@@ -268,7 +287,7 @@ export function GuidedCanvasPage() {
                 index={view.index}
                 cache={cache.current}
                 flush={c.flush}
-                accept={c.acceptSuggestion}
+                accept={(request, text, id) => { c.acceptSuggestion(request, text, id); if (request.entry_id) settle({ [rewriteKey(request.entry_id)]: hashText(text) }); }}
                 onUsed={c.refreshBalance}
                 onEnd={end}
                 onBack={() => setView({ kind: 'menu' })}
