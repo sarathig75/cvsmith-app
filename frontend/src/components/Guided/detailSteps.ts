@@ -14,7 +14,7 @@ export type DetailStep =
   | { kind: 'styles'; ids: string[] }
   | { kind: 'numbers'; label: string; target: Target; bullets: { n: number; text: string }[] }
   // "Add what is missing": skills and education are typed in (free); a role with no description is written from answers.
-  | { kind: 'skills' }
+  | { kind: 'skills'; have: number } // have: skills already listed (fewer than five still cost points)
   | { kind: 'education' }
   | { kind: 'role'; label: string; target: Target };
 

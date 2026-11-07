@@ -92,7 +92,7 @@ describe('detailSteps', () => {
     const c = (id: string, max: number, points = 0): AtsCheck => ({ id, label: id, passed: false, points, max, fix: 'x', group: 'g' });
     const checks = [c('A3', 11, 2), c('A5', 9), c('A7', 6), c('C2', 6), c('C3', 5), c('A2', 6)];
     const dates = (id: string): DetailStep => ({ kind: 'dates', id, label: id });
-    const steps: DetailStep[] = [{ kind: 'contact', missing: ['phone'] }, dates('a'), dates('b'), dates('c'), { kind: 'skills' }, { kind: 'education' }];
+    const steps: DetailStep[] = [{ kind: 'contact', missing: ['phone'] }, dates('a'), dates('b'), dates('c'), { kind: 'skills', have: 0 }, { kind: 'education' }];
     expect(stepGain(steps[0], steps, checks)).toBe(9);          // 11 - 2 earned
     expect(stepGain(steps[1], steps, checks)).toBe(3);          // the 9 points of "Consistent dates" shared by 3 questions
     expect(stepGain(steps[4], steps, checks)).toBe(6);          // skills: the headings come with the last of skills and education

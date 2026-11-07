@@ -41,7 +41,7 @@ const score = (n: number, checks: AtsCheck[]): AtsScore => ({
 });
 const failing = [
   check('A6'), check('A9', { max: 4 }),
-  check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 5 }),
+  check('A2', { label: 'Standard section headings', group: 'searchability', fix_kind: 'go_sections', max: 5 }),
 ];
 const suggestion = (over = {}) => ({
   id: 's1', field: 'experience', entry_id: 'e1', original: NOW, suggested: PROPOSED, changed: true, status: 'pending', created_at: '', ...over,
@@ -107,7 +107,7 @@ describe('guided Canvas', () => {
     const jobs = screen.getByRole('button', { name: /Rewrite your job descriptions/ });
     expect(jobs).toHaveTextContent('up to +10'); // A6 6 + A9 4
     const missing = screen.getByRole('link', { name: /More to check in the Advanced editor/ });
-    expect(missing).toHaveAttribute('href', '/canvas/advanced?go=skills');
+    expect(missing).toHaveAttribute('href', '/canvas/advanced?go=experience');
     expect(missing).toHaveTextContent(/opens the Advanced editor/);
     expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Led it'); // the live CV
   });
@@ -138,7 +138,7 @@ describe('guided Canvas', () => {
   }, 20000);
 
   it('Apply takes the credit, puts the text in the CV, works the score out again and marks the option done', async () => {
-    const calls = open({ scores: [score(60, failing), score(71, [check('C2', { group: 'completeness', fix_kind: 'go_skills' })])] });
+    const calls = open({ scores: [score(60, failing), score(71, [check('A2', { group: 'searchability', fix_kind: 'go_sections' })])] });
     const user = userEvent.setup();
     await waitMenu();
     await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
@@ -309,7 +309,7 @@ describe('guided Canvas', () => {
     const user = userEvent.setup();
     await waitMenu();
     await user.click(screen.getByRole('link', { name: /More to check in the Advanced editor/ }));
-    expect(await screen.findByTestId('where')).toHaveTextContent('/canvas/advanced?go=skills');
+    expect(await screen.findByTestId('where')).toHaveTextContent('/canvas/advanced?go=experience');
   });
 
   it('a new CV starts the guide again: nothing stays "Done", and the score is the new CV\'s', async () => {
@@ -373,7 +373,7 @@ describe('guided Canvas', () => {
       ...cv,
       content: { ...draft, experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: '' }], skills: [], education: [] },
     };
-    const onlyRole: CV = { ...emptyRole, content: { ...emptyRole.content, skills: ['SQL'], education: [{ id: 'd1', degree: 'BSc', school: 'X' }] } };
+    const onlyRole: CV = { ...emptyRole, content: { ...emptyRole.content, skills: ['SQL', 'Excel', 'Jira', 'Scrum', 'Agile'], education: [{ id: 'd1', degree: 'BSc', school: 'X' }] } };
     const wanting = [check('A6'), check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 5 }), check('C3', { group: 'completeness', fix_kind: 'go_education', max: 4 })];
 
     it('"Add what is missing" is a run of separate questions: skills and education free, then each empty role written from answers (1 credit)', async () => {
@@ -450,7 +450,7 @@ describe('guided Canvas', () => {
     }, 40000);
 
     it('alerts, and still allows applying, when the text has names or numbers the answers lack', async () => {
-      open({ cv: onlyRole, scores: [score(50, wanting)], answers: () => ({ status: 201, data: suggestion({ original: '', missing_details: ['Tableau', '40'] }) }) });
+      open({ cv: onlyRole, scores: [score(50, [check('A6')])], answers: () => ({ status: 201, data: suggestion({ original: '', missing_details: ['Tableau', '40'] }) }) });
       const user = userEvent.setup();
       await waitMenu();
       await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
@@ -461,7 +461,7 @@ describe('guided Canvas', () => {
     }, 20000);
 
     it('"Change my answers" goes back to the questions with the answers kept', async () => {
-      open({ cv: onlyRole, scores: [score(50, wanting)] });
+      open({ cv: onlyRole, scores: [score(50, [check('A6')])] });
       const user = userEvent.setup();
       await waitMenu();
       await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
@@ -470,6 +470,21 @@ describe('guided Canvas', () => {
       await user.click(await screen.findByRole('button', { name: 'Change my answers' }, { timeout: 4000 }));
       expect(screen.getByLabelText('What did you do in this role?')).toHaveValue('Ran the team');
     }, 20000);
+
+    it('with 3 of 5 skills the question asks for more (with a live count) and never sends the user to the Advanced editor', async () => {
+      const three: CV = { ...emptyRole, content: { ...emptyRole.content, skills: ['SQL', 'Excel', 'Jira'], education: [{ id: 'd1', degree: 'BSc', school: 'X' }], experience: [{ ...(emptyRole.content as typeof draft).experience[0], description: '• Led 5 teams' }] } };
+      const wantMore = [check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6, points: 3.6 })];
+      open({ cv: three, scores: [score(50, wantMore), score(56, [])] });
+      const user = userEvent.setup();
+      await waitMenu();
+      expect(screen.queryByRole('link', { name: /More to check in the Advanced editor/ })).not.toBeInTheDocument(); // not a link to the editor
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
+      expect(screen.getByText(/You have 3 listed; five or more count fully, so add 2 more/)).toBeInTheDocument();
+      await user.type(screen.getByLabelText('Skills to add'), 'Scrum');
+      expect(screen.getByTestId('skill-count')).toHaveTextContent('4 of 5: add 1 more for full points.');
+      await user.type(screen.getByLabelText('Skills to add'), ', Agile');
+      expect(screen.getByTestId('skill-count')).toHaveTextContent('5 skills: full points.');
+    }, 30000);
 
     it('a single question has no counter, but the same frame; skipping it changes nothing and charges nothing', async () => {
       const skillsOnly: CV = { ...emptyRole, content: { ...emptyRole.content, education: [{ id: 'd1', degree: 'BSc', school: 'X' }], experience: [{ ...(emptyRole.content as typeof draft).experience[0], description: '• Led it' }] } };

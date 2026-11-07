@@ -181,7 +181,7 @@ export function DetailsSession({
         />
       )}
       {step.kind === 'skills' && (
-        <SkillsForm key={index} onSave={(list) => { patch({ skills: [...draft.skills, ...list.filter((x) => !draft.skills.includes(x))] }); free('Skills added', 'skills'); }} onSkip={() => skip('your skills')} />
+        <SkillsForm key={index} have={step.have} onSave={(list) => { patch({ skills: [...draft.skills, ...list.filter((x) => !draft.skills.includes(x))] }); free('Skills added', 'skills'); }} onSkip={() => skip('your skills')} />
       )}
       {step.kind === 'education' && (
         <EducationForm key={index} onSave={(degree, school) => { patch({ education: [...draft.education, { id: crypto.randomUUID(), degree, school, start: '', end: '', score: '', yearOnly: '' }] }); free('Education added', 'education'); }} onSkip={() => skip('your education')} />
@@ -384,7 +384,7 @@ function NumbersForm({ step, typed, onType, onResult, onSkip }: {
   );
 }
 
-function SkillsForm({ onSave, onSkip }: { onSave: (skills: string[]) => void; onSkip: () => void }) {
+function SkillsForm({ have, onSave, onSkip }: { have: number; onSave: (skills: string[]) => void; onSkip: () => void }) {
   const [v, setV] = useState('');
   const gate = useSpellGate();
   const list = v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -394,11 +394,20 @@ function SkillsForm({ onSave, onSkip }: { onSave: (skills: string[]) => void; on
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (list.length && !gate.checking) save(); }}>
       <h2 className="text-xl font-semibold">Your skills</h2>
-      <p className="mb-4 mt-1 text-sm text-slate-600">You have none listed. Type them in; only you know them.</p>
+      <p className="mb-4 mt-1 text-sm text-slate-600">
+        {have === 0 ? 'You have none listed.' : `You have ${have} listed; five or more count fully, so add ${Math.max(5 - have, 1)} more.`} Type them in; only you know them.
+      </p>
       <label htmlFor="s-skills" className="mb-1 block text-sm font-medium">Skills to add</label>
       <input id="s-skills" value={v} onChange={(e) => setV(e.target.value)} className={field} aria-describedby="s-skills-hint" />
       <p id="s-skills-hint" className="mb-3 mt-1 text-xs text-slate-500">Separate them with commas. Five or more count fully.</p>
-      {list.length > 0 && <p className="mb-3 text-sm text-slate-700">Will add: {list.join(' · ')}</p>}
+      {list.length > 0 && (
+        <p className="mb-3 text-sm text-slate-700">
+          Will add: {list.join(' · ')}.{' '}
+          <span className="font-semibold" data-testid="skill-count">
+            {have + list.length >= 5 ? `${have + list.length} skills: full points.` : `${have + list.length} of 5: add ${5 - have - list.length} more for full points.`}
+          </span>
+        </p>
+      )}
       <Actions ready={list.length > 0 && !gate.checking} label={gate.checking ? 'Checking spelling…' : undefined} onSkip={onSkip} />
     </form>
   );

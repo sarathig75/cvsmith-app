@@ -62,17 +62,29 @@ describe('guideOptions', () => {
     expect(o.some((x) => x.id === 'headline' && x.targets[0].request.field === 'headline')).toBe(true);
   });
 
-  it('puts the other things only the user can supply in one option that opens the editor at the first section', () => {
+  it('puts what no question can fix in one option that opens the editor at the first section', () => {
     const d = draft();
-    d.skills = ['SQL'];
-    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never; // present, so the free "add" options do not apply
+    d.skills = ['SQL', 'Excel', 'Jira', 'Scrum', 'Agile'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
     const o = guideOptions(score([
-      check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }),
-      check('C3', { group: 'completeness', fix_kind: 'go_education', max: 5 }),
+      check('A2', { label: 'Standard section headings', group: 'searchability', fix_kind: 'go_sections', max: 6 }),
     ]), d);
     expect(o).toHaveLength(1);
-    expect(o[0]).toMatchObject({ id: 'needs', kind: 'needs', gain: 11, goTo: 'skills' });
-    expect(o[0].description).toBe('Check C2, Check C3.');
+    expect(o[0]).toMatchObject({ id: 'needs', kind: 'needs', gain: 6, goTo: 'experience' });
+    expect(o[0].description).toBe('Standard section headings.');
+  });
+
+  it('fewer than five skills is a question ("add more"), not a link to the Advanced editor', () => {
+    const d = draft();
+    d.skills = ['SQL', 'Excel', 'Jira'];
+    d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
+    const o = guideOptions(score([check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6, points: 3.6 })]), d);
+    expect(o.map((x) => x.id)).toEqual(['missing']);
+    expect(o[0].steps).toEqual([{ kind: 'skills', have: 3 }]);
+    expect(o[0].description).toBe('You have 3 skills and five or more count fully. We will ask you a few questions. All free.');
+    expect(o[0].gain).toBe(2);                                           // 6 - 3.6 = 2.4 check points
+    const done = guideOptions(score([{ ...check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 }), passed: true, points: 6, fix: null }]), d);
+    expect(done.some((x) => x.id === 'missing')).toBe(false);            // five reached: nothing to ask
   });
 
   it('a missing headline is offered once, as "Write your headline", not again under other details', () => {

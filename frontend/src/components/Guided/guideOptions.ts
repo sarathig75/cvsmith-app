@@ -135,12 +135,13 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Se
   const skillsFail = failing(['C2']);
   const eduFail = failing(['C3']);
   const asksRoles = empty.length > 0;
-  const asksSkills = noSkills && (checks === null || skillsFail.length > 0);
+  // Fewer than 5 skills still costs points (C2), so "add more" is a question too, not a link to the Advanced editor.
+  const asksSkills = (noSkills && (checks === null || skillsFail.length > 0)) || (draft.skills.length > 0 && skillsFail.length > 0);
   const asksEducation = noEducation && (checks === null || eduFail.length > 0);
   if (asksRoles || asksSkills || asksEducation) {
     const gaps = [
       asksRoles && `${empty.length === 1 ? 'one role has' : `${empty.length} roles have`} no description`,
-      asksSkills && 'your skills list is empty',
+      asksSkills && (noSkills ? 'your skills list is empty' : `you have ${draft.skills.length} ${draft.skills.length === 1 ? 'skill' : 'skills'} and five or more count fully`),
       asksEducation && 'you have no education listed',
     ].filter(Boolean) as string[];
     const text = gaps.join(' and ');
@@ -149,7 +150,7 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Se
     const headingsFail = asksSkills || asksEducation ? failing(['A2']) : [];
     const handledChecks = [...(asksRoles ? roleFail : []), ...(asksSkills ? skillsFail : []), ...(asksEducation ? eduFail : []), ...headingsFail];
     const missingSteps: DetailStep[] = [
-      ...(asksSkills ? [{ kind: 'skills' } as DetailStep] : []),
+      ...(asksSkills ? [{ kind: 'skills', have: draft.skills.length } as DetailStep] : []),
       ...(asksEducation ? [{ kind: 'education' } as DetailStep] : []),
       ...(asksRoles ? empty.map((t) => ({ kind: 'role', label: t.label, target: t }) as DetailStep) : []),
     ];
