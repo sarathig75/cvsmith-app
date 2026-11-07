@@ -5,7 +5,7 @@ import type { SuggestionRequest } from '../../types';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { Button } from '../Common/Button';
 import { DateField } from '../Common/DateField';
-import { hasMetric, yearOnlyEverywhere } from './detailSteps';
+import { hasMetric, stepGain, yearOnlyEverywhere } from './detailSteps';
 import type { ContactField, DetailStep } from './detailSteps';
 import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
@@ -118,7 +118,7 @@ export function DetailsSession({
   }
 
   const paid = step.kind === 'numbers' || step.kind === 'role';
-  const header = <StepFrame index={index} total={total} cost={paid ? 'credit' : 'free'} onBack={onBack} />;
+  const header = <StepFrame index={index} total={total} cost={paid ? 'credit' : 'free'} gain={stepGain(step, steps, option.checks)} onBack={onBack} />;
   if ((step.kind === 'numbers' && facts) || (step.kind === 'role' && answers)) {
     const target = step.kind === 'numbers' || step.kind === 'role' ? step.target : null;
     return (

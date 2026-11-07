@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { detailSteps, hasMetric, roleDateProblem, yearOnlyEverywhere } from './detailSteps';
+import { detailSteps, hasMetric, roleDateProblem, stepGain, yearOnlyEverywhere } from './detailSteps';
+import type { DetailStep } from './detailSteps';
+import type { AtsCheck } from '../../types';
 import { emptyDraft } from '../../types/cvDraft';
 import type { CvDraft } from '../../types/cvDraft';
 
@@ -83,5 +85,18 @@ describe('detailSteps', () => {
     const out = yearOnlyEverywhere(d);
     expect(out.experience[0]).toMatchObject({ start: '2020', end: '2022', yearOnly: 'true' });
     expect(out.education[0]).toMatchObject({ start: '2008', end: '2012', yearOnly: 'true' });
+  });
+
+  it('says what a question could add: the points of its check, shared by the questions that fix the same check', () => {
+    const c = (id: string, max: number, points = 0): AtsCheck => ({ id, label: id, passed: false, points, max, fix: 'x', group: 'g' });
+    const checks = [c('A3', 11, 2), c('A5', 9), c('A7', 6), c('C2', 6), c('C3', 5), c('A2', 6)];
+    const dates = (id: string): DetailStep => ({ kind: 'dates', id, label: id });
+    const steps: DetailStep[] = [{ kind: 'contact', missing: ['phone'] }, dates('a'), dates('b'), dates('c'), { kind: 'skills' }, { kind: 'education' }];
+    expect(stepGain(steps[0], steps, checks)).toBe(9);          // 11 - 2 earned
+    expect(stepGain(steps[1], steps, checks)).toBe(3);          // the 9 points of "Consistent dates" shared by 3 questions
+    expect(stepGain(steps[4], steps, checks)).toBe(6);          // skills: the headings come with the last of skills and education
+    expect(stepGain(steps[5], steps, checks)).toBe(11);         // education 5 + headings 6
+    expect(stepGain(steps[0], steps, [])).toBeNull();           // without credits the points are not known
+    expect(stepGain({ kind: 'role', label: 'r', target: { label: 'r', request: { field: 'experience', text: '' } } }, steps, checks)).toBeNull();
   });
 });

@@ -435,6 +435,7 @@ describe('guided Canvas', () => {
 
       // 1. contact (free): only what is missing
       expect(screen.getByText('Question 1 of 3')).toBeInTheDocument();
+      expect(screen.getByText('up to +11')).toBeInTheDocument(); // what this question could add (the points of "Contact details complete")
       expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled();
       await user.type(screen.getByLabelText('Phone'), '12');
@@ -447,6 +448,7 @@ describe('guided Canvas', () => {
 
       // 2. dates (free)
       expect(await screen.findByRole('heading', { name: 'Dates for Manager at Northwind' })).toBeInTheDocument();
+      expect(screen.getByText('up to +9')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Dates for Manager at Northwind' })).toHaveFocus(); // the screen reader hears the new question
       await user.selectOptions(screen.getByLabelText('Start date year'), '2019');
       await user.selectOptions(screen.getByLabelText('Start date month'), '03');

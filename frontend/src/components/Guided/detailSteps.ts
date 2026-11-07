@@ -1,3 +1,4 @@
+import type { AtsCheck } from '../../types';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { bulletsOf } from '../../utils/bulletLengths';
 import type { Target } from './guideOptions';
@@ -19,6 +20,31 @@ export type DetailStep =
 export const STEP_CHECK: Record<DetailStep['kind'], string> = {
   contact: 'A3', job: 'A12', dates: 'A5', styles: 'A5', numbers: 'A7', skills: 'C2', education: 'C3', role: 'A7',
 };
+
+const gainOf = (c: AtsCheck | undefined) => (c ? Math.max(Math.round(c.max - c.points), 0) : 0);
+
+/**
+ * What answering one question could add to the score: the points of the check it fixes, shared by the questions that fix the same
+ * check (three dates questions share the points of "Consistent dates"). "Standard section headings" comes with the skills and
+ * education questions, on the last of them. null when the points are not known (no credits) or the check already passes.
+ */
+export function stepGain(step: DetailStep, steps: DetailStep[], checks: AtsCheck[]): number | null {
+  const of = (id: string) => gainOf(checks.find((c) => c.id === id && c.fix));
+  const sharing = (kinds: DetailStep['kind'][]) => Math.max(steps.filter((s) => kinds.includes(s.kind)).length, 1);
+  let total = 0;
+  switch (step.kind) {
+    case 'contact': total = of('A3'); break;
+    case 'job': total = of('A12') / sharing(['job']); break;
+    case 'dates':
+    case 'styles': total = of('A5') / sharing(['dates', 'styles']); break;
+    case 'numbers': total = of('A7') / sharing(['numbers']); break;
+    case 'skills': total = of('C2') + (steps.some((s) => s.kind === 'education') ? 0 : of('A2')); break;
+    case 'education': total = of('C3') + of('A2'); break;
+    default: return null; // a role description: its confirm screen shows the predicted score
+  }
+  const n = Math.round(total);
+  return n > 0 ? n : null;
+}
 
 const MAX_BULLETS_ASKED = 5;
 const YEAR = /\b(19|20)\d{2}\b/g;
