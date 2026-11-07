@@ -32,6 +32,9 @@ const SECTION_OF: Record<string, string> = {
   go_experience: 'experience', go_sections: 'experience', dates_format: 'experience',
 };
 
+/** The section of the Advanced editor where a failing check is fixed. */
+export const sectionOf = (c: AtsCheck): string => SECTION_OF[c.fix_kind ?? ''] ?? 'experience';
+
 /** The job and project descriptions, in the order they are rewritten. */
 export function descriptionTargets(draft: CvDraft): Target[] {
   const targets: Target[] = [];

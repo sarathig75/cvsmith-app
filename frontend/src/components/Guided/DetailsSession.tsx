@@ -43,7 +43,7 @@ export function DetailsSession({
   onUsed: () => void;
   cache: SuggestionCache;
   refresh: () => Promise<void>;
-  onFinish: (applied: number) => void;
+  onFinish: (applied: number, skipped: number) => void;
   onBack: () => void;
 }) {
   const steps = option.steps ?? [];
@@ -95,6 +95,7 @@ export function DetailsSession({
 
   if (finished) {
     const applied = results.filter((r) => r.how !== 'skipped').length;
+    const skippedCount = results.length - applied;
     return (
       <div>
         <h2 className="text-xl font-semibold">{applied > 0 ? `Done. Your CV is at ${score ?? '…'}` : 'Nothing was changed'}</h2>
@@ -111,7 +112,7 @@ export function DetailsSession({
             </li>
           ))}
         </ul>
-        <Button onClick={() => onFinish(applied)}>Back to options</Button>
+        <Button onClick={() => onFinish(applied, skippedCount)}>Back to options</Button>
       </div>
     );
   }

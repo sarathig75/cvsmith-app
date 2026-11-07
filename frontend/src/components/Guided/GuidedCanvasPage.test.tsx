@@ -157,6 +157,21 @@ describe('guided Canvas', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rewrite' }));
   }, 20000);
 
+  it('after a rewrite, a check that still fails is listed as still open, with the Advanced editor, and not hidden as "nothing left"', async () => {
+    const weak = check('A6', { label: 'Bullets start with a strong verb', fix: 'Some bullets open with a word that does not name an action you took (Communicated, Got).' });
+    open({ scores: [score(60, failing), score(71, [weak])] });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    expect(await screen.findByText(/A few things are still open/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is left to improve/)).not.toBeInTheDocument();
+    const open_ = screen.getByRole('region', { name: 'Still open' });
+    expect(within(open_).getByText('Bullets start with a strong verb')).toBeInTheDocument();
+    expect(within(open_).getByText(/Communicated, Got/)).toBeInTheDocument();
+    expect(within(open_).getByRole('link', { name: 'Open the Advanced editor' })).toHaveAttribute('href', '/canvas/advanced?go=experience');
+  }, 30000);
+
   it('Skip declines it, changes nothing and goes back to the options', async () => {
     const calls = open();
     const user = userEvent.setup();
@@ -505,6 +520,21 @@ describe('guided Canvas', () => {
       await user.click(screen.getByRole('button', { name: 'Change my answers' }));
       expect(screen.getAllByLabelText('Any numbers for this bullet?')[0]).toHaveValue('14 engineers');
     }, 30000);
+
+    it('a question that was skipped is not marked Done: the session is still offered, with only what is left', async () => {
+      open({ cv: detailsCv, scores: [score(50, wanting), score(55, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add the details only you know/ }));
+      await user.type(screen.getByLabelText('Phone'), '+91 98765 43210');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' })); // dates
+      await user.click(screen.getByRole('button', { name: 'Skip' })); // numbers
+      await user.click(await screen.findByRole('button', { name: 'Back to options' }));
+      expect(await screen.findByText(/The questions you skipped are still offered/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Add the details only you know/ })).toBeInTheDocument();
+      expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    }, 40000);
 
     it('shows the date styles question with an Undo when the dates are all shown as years', async () => {
       const mixed: CV = {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
 import { recordGuideEvent } from '../../services/suggestionService';
+import type { AtsCheck } from '../../types';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile } from '../../utils/postAuth';
@@ -14,7 +15,7 @@ import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 import { useCvDraft } from '../Canvas/useCvDraft';
 import { DetailFixer } from './DetailFixer';
 import { DetailsSession } from './DetailsSession';
-import { guideOptions } from './guideOptions';
+import { guideOptions, sectionOf } from './guideOptions';
 import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
 import type { StepEnd } from './RewriteStep';
@@ -26,7 +27,7 @@ import { useGuideScore } from './useGuideScore';
 type Done = { id: string; title: string };
 type View =
   | { kind: 'menu' }
-  | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
+  | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; skipped: number; shortened?: boolean }
   | { kind: 'session'; option: GuideOption; startScore: number | null }
   | { kind: 'detail' };
 
@@ -84,6 +85,10 @@ export function GuidedCanvasPage() {
   }, [stepKey]);
 
   const options = guideOptions(score, draft).filter((o) => !done.some((d) => d.id === o.id));
+  // Checks that still fail but that no option on the menu is about (a rewrite that could not change a weak opening verb, a date
+  // that was skipped): the menu says so, instead of "nothing is left" while the Dashboard still lists them.
+  const covered = new Set(options.flatMap((o) => o.checks.map((c) => c.id)));
+  const leftovers = score && !score.details_locked && Array.isArray(score.checks) ? score.checks.filter((c) => c.fix && !covered.has(c.id)) : [];
 
   // A new CV starts the guide again: nothing is "Done", no screen is open, and nothing written for the old CV is reused.
   const lastVersion = useRef(c.cvVersion);
@@ -110,15 +115,17 @@ export function GuidedCanvasPage() {
   const end = async (how: StepEnd) => {
     if (view.kind !== 'rewrite') return;
     const applied = view.applied + (how === 'applied' ? 1 : 0);
+    const skipped = view.skipped + (how === 'skipped' ? 1 : 0);
     if (how === 'applied') {
       if (view.shortened) recordGuideEvent('summary_shortened', 'summary');
       await refresh();
     }
     if (view.index + 1 < view.option.targets.length) {
-      setView({ ...view, index: view.index + 1, applied });
+      setView({ ...view, index: view.index + 1, applied, skipped });
       return;
     }
-    setDone((d) => (applied > 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
+    // "Done" only when something was applied and nothing was skipped: a skipped question is still offered.
+    setDone((d) => (applied > 0 && skipped === 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
     setNote(
       applied === 0
         ? how === 'unchanged' && view.option.id === 'summary'
@@ -133,7 +140,7 @@ export function GuidedCanvasPage() {
     setNote('');
     recordGuideEvent('guide_option_chosen', o.id);
     if (o.kind === 'session') setView({ kind: 'session', option: o, startScore: score?.score ?? null });
-    else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
+    else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, skipped: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
   };
 
   const uploadNewCv = async (file: File) => {
@@ -207,7 +214,7 @@ export function GuidedCanvasPage() {
               </p>
             )}
             {ready && score && view.kind === 'menu' && (
-              <Menu score={score.score} options={options} done={done} note={note} credits={credits} first={done.length === 0}
+              <Menu score={score.score} options={options} leftovers={leftovers} done={done} note={note} credits={credits} first={done.length === 0}
                 onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
             )}
             {ready && score && view.kind === 'session' && (
@@ -223,9 +230,9 @@ export function GuidedCanvasPage() {
                 cache={cache.current}
                 refresh={refresh}
                 onBack={() => setView({ kind: 'menu' })}
-                onFinish={(applied) => {
-                  if (applied > 0) setDone((d) => [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }]);
-                  setNote(applied === 0 ? 'Nothing was changed.' : '');
+                onFinish={(applied, skipped) => {
+                  if (applied > 0 && skipped === 0) setDone((d) => [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }]);
+                  setNote(applied === 0 ? 'Nothing was changed.' : skipped > 0 ? 'The questions you skipped are still offered.' : '');
                   setView({ kind: 'menu' });
                 }}
               />
@@ -270,10 +277,11 @@ export function GuidedCanvasPage() {
 }
 
 function Menu({
-  score, options, done, note, credits, first, onPick, onDetail,
+  score, options, leftovers, done, note, credits, first, onPick, onDetail,
 }: {
   score: number;
   options: GuideOption[];
+  leftovers: AtsCheck[];
   done: Done[];
   note: string;
   credits: string;
@@ -285,11 +293,13 @@ function Menu({
   return (
     <div>
       <h2 className="text-xl font-semibold">
-        {finished ? `Your CV is at ${score}. Nothing is left to improve here.` : first ? `Your CV is at ${score}. Where should we start?` : `Your CV is at ${score}. What next?`}
+        {finished ? (leftovers.length > 0 ? `Your CV is at ${score}. A few things are still open.` : `Your CV is at ${score}. Nothing is left to improve here.`) : first ? `Your CV is at ${score}. Where should we start?` : `Your CV is at ${score}. What next?`}
       </h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">
         {finished
-          ? 'It is ready to download. Use the Advanced editor for anything else.'
+          ? leftovers.length > 0
+            ? 'We cannot write these for you. Use the Advanced editor, or download the CV as it is.'
+            : 'It is ready to download. Use the Advanced editor for anything else.'
           : 'Pick one. We write the correction and you confirm it before anything changes. Each confirmed correction uses 1 credit.'}
       </p>
       {note && <p role="status" className="mb-3 text-sm text-slate-600">{note}</p>}
@@ -326,6 +336,24 @@ function Menu({
           );
         })}
       </ul>
+      {leftovers.length > 0 && (
+        <section aria-label="Still open" className="mt-4 rounded-md border border-slate-200 p-3">
+          <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">Still open</h3>
+          <p className="mb-2 mt-1 text-sm text-slate-600">These need your own words or details, so we cannot write them for you.</p>
+          <ul className="flex flex-col gap-2">
+            {leftovers.map((c) => (
+              <li key={c.id} className="text-sm">
+                <span className="font-semibold text-slate-800">{c.label}</span>
+                <span className="block text-slate-600">{c.fix}</span>
+              </li>
+            ))}
+          </ul>
+          <Link to={`/canvas/advanced?go=${sectionOf(leftovers[0])}`} className="mt-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand underline"
+            onClick={() => recordGuideEvent('advanced_editor_opened', 'leftover')}>
+            Open the Advanced editor
+          </Link>
+        </section>
+      )}
       {credits && <p className="mt-3 text-xs text-slate-500">{credits}</p>}
       <p className="mt-4 flex flex-wrap items-center gap-x-1 text-xs text-slate-500">
         Something wrong in your CV?
