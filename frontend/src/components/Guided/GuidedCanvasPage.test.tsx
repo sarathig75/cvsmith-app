@@ -28,8 +28,12 @@ const cv: CV = {
 const check = (id: string, over: Partial<AtsCheck> = {}): AtsCheck => ({
   id, label: `Check ${id}`, passed: false, points: 0, max: 6, fix: `Fix ${id}`, group: 'writing', fix_kind: 'improve_wording', ...over,
 });
+/** A passing check that makes the points available add up to 100, so a check point is a score point (the scale is 1). */
+const rest = (checks: AtsCheck[]): AtsCheck => ({
+  id: 'A1', label: 'Rest', passed: true, points: 5, max: Math.max(100 - checks.reduce((n, c) => n + c.max, 0), 5), fix: null, group: 'searchability',
+});
 const score = (n: number, checks: AtsCheck[]): AtsScore => ({
-  score: n, framework: 'ats-framework-v3', first_fix: null, checks,
+  score: n, framework: 'ats-framework-v3', first_fix: null, checks: [...checks, rest(checks)],
   groups: [
     { key: 'completeness', label: 'Completeness', points: 10, max: 21, percent: 48, issues: 1 },
     { key: 'writing', label: 'Writing', points: 10, max: 40, percent: 25, issues: 2 },
@@ -49,7 +53,7 @@ function Where() {
 }
 
 function open(
-  handlers: { facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
+  handlers: { spelling?: (items: { id: string; text: string }[]) => { id: string; wrong: string; right: string }[]; preview?: { now: number; after: number }; facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
 ) {
   useAuthStore.getState().setAuth('t', sampleUser);
   useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
@@ -59,6 +63,9 @@ function open(
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
+    if (req.method === 'post' && req.url === '/api/spelling/check') {
+      return { status: 200, data: { issues: handlers.spelling?.((req.data as { items: { id: string; text: string }[] }).items) ?? [] } };
+    }
     if (req.method === 'post' && req.url === '/api/suggestions/add-facts') {
       return handlers.facts?.(req.data) ?? { status: 201, data: suggestion() };
     }
@@ -67,7 +74,7 @@ function open(
     }
     if (req.method === 'post' && req.url === '/api/suggestions') return handlers.suggestions?.(req.data) ?? { status: 201, data: suggestion() };
     if (req.method === 'post' && req.url === '/api/ats/preview') {
-      return { status: 200, data: { score_now: 60, score_after: 70, checks_now: [], checks_after: [] } };
+      return { status: 200, data: { score_now: handlers.preview?.now ?? 60, score_after: handlers.preview?.after ?? 70, checks_now: [], checks_after: [] } };
     }
     if (req.method === 'patch' && req.url.startsWith('/api/suggestions/')) return { status: 200, data: {} };
     if (req.method === 'post' && req.url === '/api/cv/upload' && handlers.afterUpload) {
@@ -118,6 +125,17 @@ describe('guided Canvas', () => {
     expect(screen.getByTestId('preview-scroll')).not.toHaveTextContent('replatforming');
     expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged
   });
+
+  it('when a correction does not change the score on its own, it says why and that Skip keeps the credit', async () => {
+    open({ preview: { now: 74, after: 74 } });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
+    await waitFor(() => expect(screen.getByTestId('predicted')).toHaveTextContent('Score if you apply: 74 → 74'));
+    expect(screen.getByTestId('no-gain')).toHaveTextContent('checks count in steps');
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+  }, 20000);
 
   it('Apply takes the credit, puts the text in the CV, works the score out again and marks the option done', async () => {
     const calls = open({ scores: [score(60, failing), score(71, [check('C2', { group: 'completeness', fix_kind: 'go_skills' })])] });
@@ -171,6 +189,37 @@ describe('guided Canvas', () => {
     expect(within(open_).getByText(/Communicated, Got/)).toBeInTheDocument();
     expect(within(open_).getByRole('link', { name: 'Open the Advanced editor' })).toHaveAttribute('href', '/canvas/advanced?go=experience');
   }, 30000);
+
+  it('accepted rewrites are kept and saved even when a later description is skipped', async () => {
+    const SECOND = '• Built the order portal for the retail client in six markets, managing a team of eight engineers.';
+    const two: CV = {
+      ...cv,
+      content: { ...draft, experience: [
+        { id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: NOW },
+        { id: 'e2', title: 'Lead', company: 'Harbor', start: '2018-01', end: '2021-02', description: '• Built it' },
+      ] },
+    };
+    const calls = open({
+      cv: two, scores: [score(60, failing), score(71, failing)],
+      suggestions: (body) => {
+        const b = body as { entry_id: string; text: string };
+        return { status: 201, data: suggestion({ id: `s-${b.entry_id}`, entry_id: b.entry_id, original: b.text, suggested: b.entry_id === 'e1' ? PROPOSED : SECOND }) };
+      },
+    });
+    const user = userEvent.setup();
+    await waitMenu();
+    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
+    await screen.findByText('Question 2 of 2', {}, { timeout: 6000 });
+    await user.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText(/What next\?|Where should we start\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming'); // the accepted one is on the CV
+    expect(screen.getByTestId('preview-scroll')).not.toHaveTextContent('order portal'); // the skipped one is not
+    await waitFor(() => {
+      const saved = calls.filter((c) => c.method === 'patch' && c.url === '/api/cv').map((c) => JSON.stringify(c.data)).join('');
+      expect(saved).toContain('replatforming');
+    }, { timeout: 6000 });
+  }, 40000);
 
   it('Skip declines it, changes nothing and goes back to the options', async () => {
     const calls = open();
@@ -347,6 +396,27 @@ describe('guided Canvas', () => {
       expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'skills', source: 'free' }));
       expect(events).toContain(JSON.stringify({ event: 'detail_fixed', option: 'education', source: 'free' }));
       expect(events).toContain(JSON.stringify({ event: 'guide_correction_applied', option: 'missing', source: 'answers' }));
+    }, 40000);
+
+    it('skills and education typed in "Add what is missing" are kept and saved when the role question is skipped', async () => {
+      const calls = open({ cv: emptyRole, scores: [score(50, wanting), score(55, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
+      await user.type(screen.getByLabelText('Skills to add'), 'Excel, SQL');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await user.type(await screen.findByLabelText('Degree'), 'BSc Computer Science');
+      await user.type(screen.getByLabelText('School or university'), 'Pune University');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await user.click(await screen.findByRole('button', { name: 'Skip' })); // the role
+      await user.click(await screen.findByRole('button', { name: 'Back to options' }));
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Excel');
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Pune University');
+      await waitFor(() => {
+        const saved = calls.filter((c) => c.method === 'patch' && c.url === '/api/cv').map((c) => JSON.stringify(c.data)).join('');
+        expect(saved).toContain('Excel');
+        expect(saved).toContain('Pune University');
+      }, { timeout: 6000 });
     }, 40000);
 
     it('alerts, and still allows applying, when the text has names or numbers the answers lack', async () => {
@@ -538,6 +608,28 @@ describe('guided Canvas', () => {
       expect(screen.queryByText('Done')).not.toBeInTheDocument();
     }, 40000);
 
+    it('what the user accepted in a session is kept and saved even when a later question is skipped', async () => {
+      const calls = open({ cv: detailsCv, scores: [score(50, wanting), score(55, wanting)] });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add the details only you know/ }));
+      await user.type(screen.getByLabelText('Phone'), '+91 98765 43210');
+      await user.type(screen.getByLabelText('Location'), 'Pune, India');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await user.selectOptions(await screen.findByLabelText('Start date year'), '2019');
+      await user.click(screen.getByLabelText('I still work here'));
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await user.click(await screen.findByRole('button', { name: 'Skip' })); // numbers
+      await user.click(await screen.findByRole('button', { name: 'Back to options' }));
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('+91 98765 43210'); // on the CV on screen
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Pune, India');
+      await waitFor(() => {
+        const saved = calls.filter((c) => c.method === 'patch' && c.url === '/api/cv').map((c) => JSON.stringify(c.data)).join('');
+        expect(saved).toContain('+91 98765 43210');
+        expect(saved).toContain('"start":"2019"');
+      }, { timeout: 6000 });
+    }, 40000);
+
     it('shows the date styles question with an Undo when the dates are all shown as years', async () => {
       const mixed: CV = {
         ...cv,
@@ -564,5 +656,65 @@ describe('guided Canvas', () => {
       expect(await screen.findByText(/Done\./, {}, { timeout: 4000 })).toBeInTheDocument();
       await waitFor(() => expect(calls.some((c) => c.method === 'patch' && c.url === '/api/cv' && JSON.stringify(c.data).includes('"start":"2020"'))).toBe(true), { timeout: 5000 });
     }, 30000);
+  });
+
+  describe('spelling', () => {
+    const noSkills: CV = { ...cv, content: { ...draft, skills: [], education: [{ id: 'd1', degree: 'BSc', school: 'X' }], experience: [{ id: 'e1', title: 'Manager', company: 'Northwind', start: '2021-03', end: '', current: 'true', description: '• Recieved the award for the replatforming programme' }] } };
+    const wantSkills = [check('C2', { group: 'completeness', fix_kind: 'go_skills', max: 6 })];
+
+    it('before a typed answer is saved, a typo is shown as "Did you mean?" and the user chooses Fix or Keep as typed', async () => {
+      const calls = open({
+        cv: noSkills, scores: [score(50, wantSkills)],
+        spelling: (items) => items.filter((i) => i.text.includes('Managment')).map((i) => ({ id: i.id, wrong: 'Managment', right: 'Management' })),
+      });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
+      await user.type(screen.getByLabelText('Skills to add'), 'Project Managment, Scrum');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      expect(await screen.findByRole('heading', { name: 'Did you mean?' })).toBeInTheDocument();
+      expect(screen.getByText('Managment')).toBeInTheDocument();
+      expect(calls.some((c) => c.method === 'patch' && c.url === '/api/cv' && JSON.stringify(c.data).includes('Managment'))).toBe(false); // nothing saved yet
+      expect(screen.getByRole('radio', { name: 'Fix to Management' })).toHaveAttribute('aria-checked', 'true');
+      await user.click(screen.getByRole('button', { name: 'Save with these choices' }));
+      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Project Management'), { timeout: 5000 });
+      expect(screen.getByTestId('preview-scroll')).not.toHaveTextContent('Managment');
+    }, 30000);
+
+    it('"Keep as typed" saves what the user wrote, and a spelling check that fails never stops the save', async () => {
+      open({ cv: noSkills, scores: [score(50, wantSkills)], spelling: (items) => items.map((i) => ({ id: i.id, wrong: 'Managment', right: 'Management' })) });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ }));
+      await user.type(screen.getByLabelText('Skills to add'), 'Managment');
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await user.click(await screen.findByRole('radio', { name: 'Keep as typed' }));
+      await user.click(screen.getByRole('button', { name: 'Save with these choices' }));
+      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Managment'), { timeout: 5000 });
+    }, 30000);
+
+    it('"Check spelling" looks through the whole CV and asks about each typo, one question at a time', async () => {
+      open({
+        cv: noSkills, scores: [score(50, [])],
+        spelling: (items) => items.filter((i) => i.text.includes('Recieved')).map((i) => ({ id: i.id, wrong: 'Recieved', right: 'Received' })),
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /Check spelling/ }, { timeout: 4000 }));
+      expect(await screen.findByRole('heading', { name: 'Did you mean “Received”?' }, { timeout: 4000 })).toBeInTheDocument();
+      expect(screen.getByText('Description of Manager at Northwind')).toBeInTheDocument();
+      expect(screen.getByText('Free')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Fix to Received' }));
+      expect(await screen.findByRole('heading', { name: 'Done. 1 fixed' })).toBeInTheDocument();
+      expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Received the award');
+      await user.click(screen.getByRole('button', { name: 'Back to options' }));
+      expect(screen.getByRole('button', { name: /Check spelling/ })).toBeInTheDocument(); // can be run again
+    }, 30000);
+
+    it('says so when there is nothing to fix', async () => {
+      open({ cv: noSkills, scores: [score(50, [])] });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /Check spelling/ }, { timeout: 4000 }));
+      expect(await screen.findByRole('heading', { name: 'No spelling mistakes found' }, { timeout: 4000 })).toBeInTheDocument();
+    }, 20000);
   });
 });

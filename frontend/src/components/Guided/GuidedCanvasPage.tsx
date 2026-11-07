@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
 import { recordGuideEvent } from '../../services/suggestionService';
 import type { AtsCheck } from '../../types';
+import { scoreScale } from '../../utils/scorePoints';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile } from '../../utils/postAuth';
@@ -20,6 +21,7 @@ import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
 import type { StepEnd } from './RewriteStep';
 import { ScorePanel } from './ScorePanel';
+import { SpellingSession } from './SpellingSession';
 import { fetchSuggestion } from './suggestionCache';
 import type { SuggestionCache } from './suggestionCache';
 import { useGuideScore } from './useGuideScore';
@@ -29,6 +31,7 @@ type View =
   | { kind: 'menu' }
   | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; skipped: number; shortened?: boolean }
   | { kind: 'session'; option: GuideOption; startScore: number | null }
+  | { kind: 'spelling' }
   | { kind: 'detail' };
 
 
@@ -139,7 +142,8 @@ export function GuidedCanvasPage() {
   const pick = (o: GuideOption) => {
     setNote('');
     recordGuideEvent('guide_option_chosen', o.id);
-    if (o.kind === 'session') setView({ kind: 'session', option: o, startScore: score?.score ?? null });
+    if (o.id === 'spelling') setView({ kind: 'spelling' });
+    else if (o.kind === 'session') setView({ kind: 'session', option: o, startScore: score?.score ?? null });
     else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, skipped: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
   };
 
@@ -217,12 +221,16 @@ export function GuidedCanvasPage() {
               <Menu score={score.score} options={options} leftovers={leftovers} done={done} note={note} credits={credits} first={done.length === 0}
                 onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
             )}
+            {ready && score && view.kind === 'spelling' && (
+              <SpellingSession draft={draft} patch={c.patch} onBack={() => setView({ kind: 'menu' })} onFinish={() => setView({ kind: 'menu' })} />
+            )}
             {ready && score && view.kind === 'session' && (
               <DetailsSession
                 option={view.option}
                 draft={draft}
                 patch={c.patch}
                 score={score.score}
+                scale={scoreScale(score.checks ?? [])}
                 startScore={view.startScore}
                 flush={c.flush}
                 accept={c.acceptSuggestion}
@@ -289,7 +297,7 @@ function Menu({
   onPick: (o: GuideOption) => void;
   onDetail: () => void;
 }) {
-  const finished = options.length === 0;
+  const finished = options.filter((o) => o.id !== 'spelling').length === 0; // the spelling check is always there
   return (
     <div>
       <h2 className="text-xl font-semibold">

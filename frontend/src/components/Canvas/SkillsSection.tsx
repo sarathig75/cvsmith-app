@@ -27,6 +27,7 @@ export function SkillsSection({ skills, onChange }: Props) {
           Add a skill
         </label>
         <input
+          spellCheck
           id="skill-input"
           className="field-input"
           placeholder="Type a skill and press Enter (separate several with commas)"

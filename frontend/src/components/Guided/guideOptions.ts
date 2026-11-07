@@ -2,12 +2,13 @@ import type { AtsCheck, AtsScore, SuggestionRequest } from '../../types';
 import type { CvDraft } from '../../types/cvDraft';
 import { gain } from '../Common/ScoreGroups';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
+import { scoreScale } from '../../utils/scorePoints';
 import { detailSteps, STEP_CHECK } from './detailSteps';
 import type { DetailStep } from './detailSteps';
 
 /** One thing the guided Canvas can offer (docs/GUIDED_CANVAS_PLAN.md, section 4). */
 export type GuideOption = {
-  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'details' | 'needs';
+  id: 'jobs' | 'summary' | 'headline' | 'missing' | 'details' | 'spelling' | 'needs';
   title: string;
   description: string;
   /** The most the checks it fixes could add ("up to +N"); null when the details of the score are not available. */
@@ -73,7 +74,6 @@ export function emptyTargets(draft: CvDraft): Target[] {
   return targets;
 }
 
-const sum = (checks: AtsCheck[]) => checks.reduce((n, c) => n + gain(c), 0);
 const hasExperience = (d: CvDraft) => d.experience.some((e) => e.title || e.company || e.description?.trim());
 
 /**
@@ -83,6 +83,10 @@ const hasExperience = (d: CvDraft) => d.experience.some((e) => e.title || e.comp
 export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOption[] {
   const checks = score && !score.details_locked && Array.isArray(score.checks) ? score.checks : null;
   const failing = (ids: string[]) => (checks ?? []).filter((c) => ids.includes(c.id) && c.fix);
+  // Points in the menu are score points (see scorePoints.ts), and never more than what is left to 100.
+  const scale = checks ? scoreScale(checks) : 1;
+  const left = score ? Math.max(100 - score.score, 0) : 100;
+  const sum = (cs: AtsCheck[]) => Math.min(Math.round(cs.reduce((n, c) => n + gain(c), 0) * scale), left);
   const options: GuideOption[] = [];
 
   const jobs = descriptionTargets(draft);
@@ -190,7 +194,16 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft): GuideOptio
     });
   }
 
+  // A spelling check of everything on the CV: always available, free, last on the menu.
+  if (draft.skills.length > 0 || draft.summary.trim() || hasExperience(draft)) {
+    options.push({
+      id: 'spelling', kind: 'session', title: 'Check spelling',
+      description: 'We look for typing mistakes in your skills, titles, summary and descriptions. Free; you choose each fix.',
+      gain: null, targets: [], checks: [], steps: [],
+    });
+  }
+
   // What is missing comes first (the user's choice: empty roles, then skills, then education); then the biggest gain.
-  const first = (o: GuideOption) => (o.id === 'missing' ? 0 : 1);
+  const first = (o: GuideOption) => (o.id === 'missing' ? 0 : o.id === 'spelling' ? 2 : 1);
   return options.sort((a, b) => first(a) - first(b) || (b.gain ?? -1) - (a.gain ?? -1));
 }

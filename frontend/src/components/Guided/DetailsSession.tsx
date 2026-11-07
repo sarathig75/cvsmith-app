@@ -10,6 +10,7 @@ import type { ContactField, DetailStep } from './detailSteps';
 import type { GuideOption } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
 import type { StepEnd } from './RewriteStep';
+import { useSpellGate } from './SpellGate';
 import { StepFrame } from './StepFrame';
 import type { SuggestionCache } from './suggestionCache';
 
@@ -31,12 +32,14 @@ const digits = (v: string) => v.replace(/\D/g, '').length;
  * step can be skipped. The steps are fixed when the session starts, so they do not move while it runs.
  */
 export function DetailsSession({
-  option, draft, patch, score, startScore, flush, accept, onUsed, cache, refresh, onFinish, onBack,
+  option, draft, patch, score, scale, startScore, flush, accept, onUsed, cache, refresh, onFinish, onBack,
 }: {
   option: GuideOption;
   draft: CvDraft;
   patch: (p: Partial<CvDraft>) => void;
   score: number | null;
+  /** Score points per check point (utils/scorePoints.ts), for the "up to +N" on each question. */
+  scale: number;
   startScore: number | null;
   flush: () => Promise<unknown>;
   accept: (request: SuggestionRequest, text: string, suggestionId: string) => void;
@@ -118,7 +121,7 @@ export function DetailsSession({
   }
 
   const paid = step.kind === 'numbers' || step.kind === 'role';
-  const header = <StepFrame index={index} total={total} cost={paid ? 'credit' : 'free'} gain={stepGain(step, steps, option.checks)} onBack={onBack} />;
+  const header = <StepFrame index={index} total={total} cost={paid ? 'credit' : 'free'} gain={stepGain(step, steps, option.checks, scale)} onBack={onBack} />;
   if ((step.kind === 'numbers' && facts) || (step.kind === 'role' && answers)) {
     const target = step.kind === 'numbers' || step.kind === 'role' ? step.target : null;
     return (
@@ -206,6 +209,7 @@ function ContactForm({ missing, onSave, onSkip }: { missing: ContactField[]; onS
   };
   const filled = missing.filter((k) => (v[k] ?? '').trim());
   const ready = filled.length > 0 && filled.every((k) => !bad(k));
+  const gate = useSpellGate();
   const save = () => {
     const p: Partial<CvDraft['personal']> = {};
     for (const k of filled) {
@@ -216,10 +220,12 @@ function ContactForm({ missing, onSave, onSkip }: { missing: ContactField[]; onS
         else p.portfolio = link;
       } else p[k] = t;
     }
-    onSave(p);
+    if (p.location) void gate.run({ location: p.location }, (fixed) => onSave({ ...p, location: fixed.location }));
+    else onSave(p);
   };
+  if (gate.review) return <>{gate.review}</>;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (ready) save(); }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (ready && !gate.checking) save(); }}>
       <h2 className="text-xl font-semibold">Your contact details</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">Recruiters and ATS tools look for these. Only the ones missing are asked.</p>
       {missing.map((k) => (
@@ -231,17 +237,20 @@ function ContactForm({ missing, onSave, onSkip }: { missing: ContactField[]; onS
           {bad(k) && <p id={`c-${k}-err`} role="alert" className="mt-1 text-xs text-error-text">{bad(k)}</p>}
         </div>
       ))}
-      <Actions ready={ready} onSkip={onSkip} />
+      <Actions ready={ready && !gate.checking} label={gate.checking ? 'Checking spelling…' : undefined} onSkip={onSkip} />
     </form>
   );
 }
 
 function JobForm({ step, entry, onSave, onSkip }: { step: Extract<DetailStep, { kind: 'job' }>; entry?: Entry; onSave: (v: Record<string, string>) => void; onSkip: () => void }) {
   const [v, setV] = useState<Record<string, string>>({});
+  const gate = useSpellGate();
   const filled = step.missing.filter((k) => (v[k] ?? '').trim());
-  const ready = filled.length > 0;
+  const ready = filled.length > 0 && !gate.checking;
+  const save = () => void gate.run(Object.fromEntries(filled.map((k) => [k, v[k].trim()])), onSave);
+  if (gate.review) return <>{gate.review}</>;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (ready) onSave(Object.fromEntries(filled.map((k) => [k, v[k].trim()]))); }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (ready) save(); }}>
       <h2 className="text-xl font-semibold">Job details: {step.label}</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">Every job needs a job title and an employer.</p>
       {step.missing.map((k) => (
@@ -251,7 +260,7 @@ function JobForm({ step, entry, onSave, onSkip }: { step: Extract<DetailStep, { 
         </div>
       ))}
       {entry?.description && <p className="mb-2 text-xs text-slate-500">This job has a description already; only the missing details are asked.</p>}
-      <Actions ready={ready} onSkip={onSkip} />
+      <Actions ready={ready} label={gate.checking ? 'Checking spelling…' : undefined} onSkip={onSkip} />
     </form>
   );
 }
@@ -369,16 +378,20 @@ function NumbersForm({ step, typed, onType, onResult, onSkip }: {
 
 function SkillsForm({ onSave, onSkip }: { onSave: (skills: string[]) => void; onSkip: () => void }) {
   const [v, setV] = useState('');
+  const gate = useSpellGate();
   const list = v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+  const save = () =>
+    void gate.run(Object.fromEntries(list.map((x, i) => [`s${i}`, x])), (fixed) => onSave(list.map((_, i) => fixed[`s${i}`])));
+  if (gate.review) return <>{gate.review}</>;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (list.length) onSave(list); }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (list.length && !gate.checking) save(); }}>
       <h2 className="text-xl font-semibold">Your skills</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">You have none listed. Type them in; only you know them.</p>
       <label htmlFor="s-skills" className="mb-1 block text-sm font-medium">Skills to add</label>
       <input id="s-skills" value={v} onChange={(e) => setV(e.target.value)} className={field} aria-describedby="s-skills-hint" />
       <p id="s-skills-hint" className="mb-3 mt-1 text-xs text-slate-500">Separate them with commas. Five or more count fully.</p>
       {list.length > 0 && <p className="mb-3 text-sm text-slate-700">Will add: {list.join(' · ')}</p>}
-      <Actions ready={list.length > 0} onSkip={onSkip} />
+      <Actions ready={list.length > 0 && !gate.checking} label={gate.checking ? 'Checking spelling…' : undefined} onSkip={onSkip} />
     </form>
   );
 }
@@ -386,9 +399,12 @@ function SkillsForm({ onSave, onSkip }: { onSave: (skills: string[]) => void; on
 function EducationForm({ onSave, onSkip }: { onSave: (degree: string, school: string) => void; onSkip: () => void }) {
   const [degree, setDegree] = useState('');
   const [school, setSchool] = useState('');
-  const ready = degree.trim() !== '' && school.trim() !== '';
+  const gate = useSpellGate();
+  const ready = degree.trim() !== '' && school.trim() !== '' && !gate.checking;
+  const save = () => void gate.run({ degree: degree.trim(), school: school.trim() }, (f) => onSave(f.degree, f.school));
+  if (gate.review) return <>{gate.review}</>;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (ready) onSave(degree.trim(), school.trim()); }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (ready) save(); }}>
       <h2 className="text-xl font-semibold">Your education</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">You have none listed. Add your highest degree first.</p>
       <div className="mb-3">
@@ -399,7 +415,7 @@ function EducationForm({ onSave, onSkip }: { onSave: (degree: string, school: st
         <label htmlFor="e-school" className="mb-1 block text-sm font-medium">School or university</label>
         <input id="e-school" value={school} onChange={(e) => setSchool(e.target.value)} className={field} />
       </div>
-      <Actions ready={ready} onSkip={onSkip} />
+      <Actions ready={ready} label={gate.checking ? 'Checking spelling…' : undefined} onSkip={onSkip} />
     </form>
   );
 }

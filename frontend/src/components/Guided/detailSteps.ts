@@ -28,7 +28,7 @@ const gainOf = (c: AtsCheck | undefined) => (c ? Math.max(Math.round(c.max - c.p
  * check (three dates questions share the points of "Consistent dates"). "Standard section headings" comes with the skills and
  * education questions, on the last of them. null when the points are not known (no credits) or the check already passes.
  */
-export function stepGain(step: DetailStep, steps: DetailStep[], checks: AtsCheck[]): number | null {
+export function stepGain(step: DetailStep, steps: DetailStep[], checks: AtsCheck[], scale = 1): number | null {
   const of = (id: string) => gainOf(checks.find((c) => c.id === id && c.fix));
   const sharing = (kinds: DetailStep['kind'][]) => Math.max(steps.filter((s) => kinds.includes(s.kind)).length, 1);
   let total = 0;
@@ -42,7 +42,7 @@ export function stepGain(step: DetailStep, steps: DetailStep[], checks: AtsCheck
     case 'education': total = of('C3') + of('A2'); break;
     default: return null; // a role description: its confirm screen shows the predicted score
   }
-  const n = Math.round(total);
+  const n = Math.round(total * scale);
   return n > 0 ? n : null;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guideOptions, descriptionTargets } from './guideOptions';
+import { guideOptions as allOptions, descriptionTargets } from './guideOptions';
 import type { AtsCheck, AtsScore } from '../../types';
 import { emptyDraft } from '../../types/cvDraft';
 
@@ -7,8 +7,12 @@ const words = (n: number) => Array(n).fill('word').join(' ');
 const check = (id: string, over: Partial<AtsCheck> = {}): AtsCheck => ({
   id, label: `Check ${id}`, passed: false, points: 0, max: 5, fix: `Fix ${id}`, group: 'writing', fix_kind: 'improve_wording', ...over,
 });
+/** A passing check that makes the points available add up to 100, so a check point is a score point (the scale is 1). */
+const rest = (checks: AtsCheck[]): AtsCheck => ({
+  id: 'A1', label: 'Rest', passed: true, points: 5, max: Math.max(100 - checks.reduce((n, c) => n + c.max, 0), 5), fix: null, group: 'searchability',
+});
 const score = (checks: AtsCheck[], locked = false): AtsScore => ({
-  score: 60, framework: 'ats-framework-v3', first_fix: null, checks, groups: [], details_locked: locked,
+  score: 60, framework: 'ats-framework-v3', first_fix: null, checks: locked ? checks : [...checks, rest(checks)], groups: [], details_locked: locked,
 });
 const draft = () => {
   const d = emptyDraft('a@b.c');
@@ -18,6 +22,9 @@ const draft = () => {
   d.projects = [{ id: 'p1', name: 'Portal', description: '• Built 3 portals' }] as never;
   return d;
 };
+
+/** The menu without the always-present spelling check (it has its own tests below). */
+const guideOptions = (...args: Parameters<typeof allOptions>) => allOptions(...args).filter((o) => o.id !== 'spelling');
 
 describe('guideOptions', () => {
   it('lists the descriptions of jobs then projects, one confirm screen each', () => {
@@ -174,5 +181,29 @@ describe('guideOptions', () => {
     d.education = [{ id: 'd1', degree: 'BSc', school: 'X' }] as never;
     const o = guideOptions(score([check('A2', { group: 'searchability', fix_kind: 'go_sections', max: 6 })]), d);
     expect(o.map((x) => x.id)).toEqual(['needs']);
+  });
+
+  it('always offers a free spelling check, last, when there is something written', () => {
+    const o = allOptions(score([check('A6')]), draft());
+    expect(o[o.length - 1]).toMatchObject({ id: 'spelling', title: 'Check spelling', kind: 'session', gain: null });
+    expect(allOptions(score([]), emptyDraft('a@b.c')).some((x) => x.id === 'spelling')).toBe(false); // an empty CV has nothing to check
+  });
+
+  it('shows score points, not check points: together they can never be more than what is left to 100', () => {
+    const d = draft();
+    d.personal.phone = '';
+    d.experience[0].description = '• Led the team\n• Ran the plan';
+    // 130 points are available and 100 are earned: the score is 77, 23 is left. A check worth 13 adds 13 / 130 * 100 = 10.
+    const checks = [
+      check('A3', { group: 'searchability', fix_kind: 'go_contact', max: 13 }),
+      check('A7', { group: 'writing', fix_kind: 'go_experience', max: 13 }),
+      check('A6', { max: 4 }),
+      { ...check('A1', { group: 'searchability' }), passed: true, points: 100, max: 100, fix: null },
+    ];
+    const o = allOptions({ ...score([], false), score: 77, checks }, d);
+    expect(o.find((x) => x.id === 'details')?.gain).toBe(20);   // 26 check points are 20 score points
+    expect(o.find((x) => x.id === 'jobs')?.gain).toBe(3);       // 4 check points
+    const total = o.reduce((n, x) => n + (x.gain ?? 0), 0);
+    expect(total).toBeLessThanOrEqual(23);                       // 100 - 77: 77 + 20 + 3 is 100, never 107
   });
 });

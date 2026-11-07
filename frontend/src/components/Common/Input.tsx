@@ -43,6 +43,8 @@ export const Input = forwardRef<HTMLInputElement, Props>(function Input(
         aria-describedby={describedBy}
         onChange={(e) => onChange?.(e.target.value)}
         className={cx('field-input', className)}
+        // The browser underlines typos in words; not in emails, links, phone numbers or passwords.
+        spellCheck={['email', 'url', 'tel', 'password'].includes(rest.type ?? '') ? false : true}
         {...rest}
       />
       {hint && (

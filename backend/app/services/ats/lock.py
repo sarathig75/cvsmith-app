@@ -20,7 +20,10 @@ def _teaser(score: Dict[str, Any]) -> Dict[str, Any]:
         {"label": str(c.get("label") or c.get("id")), "group": labels.get(c.get("group") or "")}
         for c in sorted(failing, key=_gain, reverse=True)
     ]
-    return {"issues": len(failing), "points": round(sum(_gain(c) for c in failing)), "items": items}
+    # Score points, not check points: the score is earned over available, times 100 (API contract, "Score points").
+    total = sum(float(c.get("max", 0)) for c in score.get("checks", []))
+    points = round(sum(_gain(c) for c in failing) / total * 100) if total else 0
+    return {"issues": len(failing), "points": points, "items": items}
 
 
 def apply(score: Optional[Dict[str, Any]], unlocked: bool) -> Optional[Dict[str, Any]]:

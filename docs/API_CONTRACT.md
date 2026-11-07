@@ -842,3 +842,22 @@ summary text, grouped as in the mock.
   uses `POST /api/suggestions/from-answers` as before (1 credit, on accept, event source `answers`). `detail_fixed` options
   also include `skills` and `education`. The earlier combined confirm (role plus skills plus education, one credit) and the
   `skills` and `education` change fields of `POST /api/ats/preview` are no longer used by the app (the endpoint still accepts them).
+
+## Score points and spelling (stage 9, after the user's tests)
+
+- **Score points.** A check's `max` and `points` are check points; the score is `round(earned / available * 100)`, where
+  `available` is the sum of `max` of the checks that apply. So a check worth 13 of 130 available adds 10 to the score. Every
+  "+N" and "up to +N" shown to the user is in **score points**: `round((max - points) / available * 100)`, and the menu never
+  shows more than `100 - score` for an option (found by the user: 77 + 13 + 13 + 4 = 107). `teaser.points` for users without
+  credits is in score points too (it was check points). `first_fix.points` already was.
+- **`POST /api/spelling/check`** (auth): body `{items: [{id, text}]}` (1 to 40 items, each text up to 4,000 characters);
+  returns `{issues: [{id, wrong, right}]}`: likely typos with the right spelling, at most 5 per item. Free: no credit is used,
+  nothing is stored or changed. The server keeps an issue only if `wrong` is a whole word in that item's text, is not a number
+  or an acronym, and `right` is a small correction of it (so names, tools and other languages are left alone). 503
+  `SPELLING_UNAVAILABLE` when the check cannot run; the app then saves as typed. Event `spelling_checked` with `items`, `found`
+  and token counts, never text. Settings `SPELLING_MODEL` (empty: the suggestion model) and `SPELLING_EFFORT` (default `low`).
+- **In the app:** the browser's own underline is on the fields people type words into; typed skills, job titles, employers,
+  degrees, schools and locations in the guide are checked before they are saved ("Did you mean?": Fix or Keep as typed, nothing
+  changes without the user's choice); and the menu option "Check spelling" looks through skills, headline, summary, job titles,
+  employers, descriptions, projects, education and certifications, one question per typo. Fixes are events `detail_fixed` with
+  option `spelling`.

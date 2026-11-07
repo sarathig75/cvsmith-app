@@ -154,9 +154,17 @@ export function RewriteStep({
                 : `This version mentions ${view.suggestion.missing_details.join(', ')}, which is not in your CV yet. Skip it and add ${view.suggestion.missing_details.length > 1 ? 'them' : 'it'} in the Advanced editor first, or apply it as it is.`}
             </p>
           )}
-          <p className="mb-3 mt-3 min-h-[1.5rem] text-sm font-semibold tabular-nums text-brand" data-testid="predicted">
+          <p className="mt-3 min-h-[1.5rem] text-sm font-semibold tabular-nums text-brand" data-testid="predicted">
             {view.predicted ? `Score if you apply: ${view.predicted.now} → ${view.predicted.after}` : ''}
           </p>
+          {view.predicted && view.predicted.after <= view.predicted.now && (
+            <p role="note" data-testid="no-gain" className="mb-3 mt-1 text-xs text-slate-600">
+              This does not change your score on its own: the checks count in steps (for example filler phrases: none, one to three,
+              or more), so one description often does not move it. It still counts once the other descriptions are improved too.
+              Skip it if you would rather keep your credit for now.
+            </p>
+          )}
+          {!(view.predicted && view.predicted.after <= view.predicted.now) && <div className="mb-3" />}
           <div className="flex flex-wrap gap-3">
             <Button onClick={() => void apply(view.suggestion)} loading={applying}>
               Apply (1 credit)

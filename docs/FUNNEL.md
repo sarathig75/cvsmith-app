@@ -20,11 +20,12 @@ time, the user id and small metadata; never CV content, names, emails or file na
 | `cv_deleted` | the user deleted their CV (Settings) | none |
 | `account_deleted` | the user deleted their account; their events stay with `user_id` empty | none |
 
-| `guide_option_chosen` | the user picked an option in the guided Canvas | `option` (`jobs`, `summary`, `headline`, `missing`, `details`, `detail`) |
+| `guide_option_chosen` | the user picked an option in the guided Canvas | `option` (`jobs`, `summary`, `headline`, `missing`, `details`, `spelling`, `detail`) |
 | `guide_correction_applied` | a correction was applied (credit used unless `source` is `free`) | `option`, `source` (`ai`, `answers`, `facts`, `free`) |
 | `guide_correction_skipped` | the user skipped a proposed correction | `option`, `source` |
-| `detail_fixed` | a detail was fixed in "Fix a detail" (free) | `option` (`contact`, `role`, `dates`, `skills`, `education`, `summary`), `source: free` |
+| `detail_fixed` | a detail was fixed in "Fix a detail" (free) | `option` (`contact`, `role`, `dates`, `skills`, `education`, `summary`, `spelling`), `source: free` |
 | `advanced_editor_opened` | the user left the guide for the Advanced editor | `option` (`menu`, `missing`) |
+| `spelling_checked` | a spelling check ran (before a save, or the "Check spelling" option) | `items`, `found`, token counts |
 | `summary_shortened` | a summary over 100 words was shortened | `option: summary` |
 
 The six guided Canvas events are sent by the browser to `POST /api/events`, which accepts only these names and only

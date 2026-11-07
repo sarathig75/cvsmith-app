@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AtsCheck, AtsScore } from '../../types';
+import { scoreScale, toScorePoints } from '../../utils/scorePoints';
 import { bandColor } from './ScoreRing';
 
 /**
@@ -32,14 +33,17 @@ export function ScoreGroups({
   const base = useId();
   const [open, setOpen] = useState<string[]>([]);
   const groups = Array.isArray(score.groups) ? score.groups : [];
+  const scale = scoreScale(score.checks ?? []); // the "+N" are score points, not check points
   // Without credits the list of checks is not sent: the count is plain text and there is nothing to open.
   const openable = interactive && !score.details_locked && !expandAll;
   if (groups.length === 0) return null;
-  const item = (c: AtsCheck, opts: ItemOptions = {}) => (
+  const item = (c: AtsCheck, opts: ItemOptions = {}) => {
+    const points = opts.points ?? toScorePoints(gain(c), scale);
+    return (
     <li key={c.id} className="text-xs text-slate-700">
       <div className="flex items-baseline gap-2">
-        <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${opts.points ?? gain(c)} points to gain`}>
-          +{opts.points ?? gain(c)}
+        <span className="w-10 shrink-0 font-mono font-semibold text-success-text" aria-label={`${points} points to gain`}>
+          +{points}
         </span>
         <span className="font-medium text-slate-800">{c.label}</span>
       </div>
@@ -47,7 +51,8 @@ export function ScoreGroups({
       {opts.below && <div className="ml-12 mt-1.5">{opts.below}</div>}
       {renderFix && opts.fix !== false && <div className="ml-12 mt-1.5">{renderFix(c)}</div>}
     </li>
-  );
+    );
+  };
   const toggle = (key: string) => setOpen((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]));
   return (
     <div className="flex flex-col gap-3.5">

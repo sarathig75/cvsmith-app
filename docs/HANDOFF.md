@@ -15,8 +15,8 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   Menu options: "Add what is missing" (questions: skills free, education free, then each empty role written from answers, 1 credit each),
   "Add the details only you know" (questions: contact, job title/employer, dates, one date style, numbers for bullets; free except numbers,
   1 credit per job description), "Rewrite your job descriptions", "Shorten/Write your summary" (summary at most 100 words), "Write your
-  headline", and "Fix a detail" (free pick-from-a-list: contact, job title/employer/dates, degree/school, summary text). Left-overs that
-  questions cannot fix (e.g. standard headings) stay as "More to check in the Advanced editor".
+  headline", and "Fix a detail" (free pick-from-a-list: contact, job title/employer/dates, degree/school, summary text). "Check spelling" (free, last: typos across the whole CV, one question each). Left-overs that questions cannot fix stay as "More to check in the Advanced editor"; "Standard section headings" is part of the skills/education questions (the template prints a section only when it has content).
+- **Points are score points** (`utils/scorePoints.ts`, API contract "Score points"): a check's points scaled by 100 / points available; the menu never shows more than 100 - score. Typed answers get the browser underline and a free "Did you mean?" before saving (`POST /api/spelling/check`, `SpellGate.tsx`).
 - **One frame for every question screen** (`StepFrame.tsx`): way back, "Question i of N" (hidden when only one), cost (Free or "1 credit,
   after you confirm"), progress bar, then the question, the main button and Skip. Steps are fixed when a session starts (`DetailsSession.tsx`).
   Writing from answers or from the user's numbers never refuses: names/numbers not in the answers, the numbers typed or the CV are shown as an
