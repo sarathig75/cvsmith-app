@@ -1,6 +1,6 @@
 # CVSmith handoff
 
-Updated: 2026-11-06 · Last commit on main: 4fb4244 Merge pull request #28 (stage 8, one stored CV). This note is on `claude/guided-details`.
+Updated: 2026-11-07 · Last commit on main: 4fb4244 Merge pull request #28 (stage 8, one stored CV); stage 9 (PR for `claude/guided-details`) merges after it.
 Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 
 ## Product decisions (stable)
@@ -10,13 +10,18 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   month (UTC); 20 credits Rs. 149 (no expiry); JSON export Rs. 199; job alignment Rs. 199. The Pro plan is retired.
 - **A correction's credit is taken when the user accepts it** (free one first). Export and alignment tokens are taken before the work
   and given back if it fails.
-- **Guided Canvas (plan `docs/GUIDED_CANVAS_PLAN.md`, stages 1 to 7 built):** `/canvas` is the guided screen; the form is the Advanced editor at
+- **Guided Canvas (plan `docs/GUIDED_CANVAS_PLAN.md`, stages 1 to 9 built):** `/canvas` is the guided screen; the form is the Advanced editor at
   `/canvas/advanced`. ONE score (`ats-framework-v3`: completeness, searchability, writing, hard skills, job fit); `cv_strength` is gone.
-  Options: "Add what is missing" (questions for roles with no description + free skills/education, one confirm, 1 credit),
-  "Rewrite your job descriptions", "Shorten/Write your summary" (summary at most 100 words), "Write your headline", "Fix a detail"
-  (free: contact, job title/employer/dates, degree/school, summary text). Writing from answers never refuses: names/numbers not in the
-  answers or CV are shown as an alert (`missing_details`). Users without credits see the score, the issue names and "up to +N", never
-  the details or fixes (`ats/lock.py`). Guide events go to `POST /api/events` (allowlist, no CV text; `docs/FUNNEL.md`).
+  Menu options: "Add what is missing" (questions: skills free, education free, then each empty role written from answers, 1 credit each),
+  "Add the details only you know" (questions: contact, job title/employer, dates, one date style, numbers for bullets; free except numbers,
+  1 credit per job description), "Rewrite your job descriptions", "Shorten/Write your summary" (summary at most 100 words), "Write your
+  headline", and "Fix a detail" (free pick-from-a-list: contact, job title/employer/dates, degree/school, summary text). Left-overs that
+  questions cannot fix (e.g. standard headings) stay as "More to check in the Advanced editor".
+- **One frame for every question screen** (`StepFrame.tsx`): way back, "Question i of N" (hidden when only one), cost (Free or "1 credit,
+  after you confirm"), progress bar, then the question, the main button and Skip. Steps are fixed when a session starts (`DetailsSession.tsx`).
+  Writing from answers or from the user's numbers never refuses: names/numbers not in the answers, the numbers typed or the CV are shown as an
+  alert (`missing_details`). Users without credits see the score, the issue names and "up to +N", never the details or fixes (`ats/lock.py`).
+  Guide events go to `POST /api/events` (allowlist, no CV text; `docs/FUNNEL.md`). No "walk me through everything" item: the user picks the order.
 - **One stored CV (stage 8, merged in #28, 4fb4244):** `cvs.resume` is the only copy, extended JSON Resume with
   CVSmith extras under `x-cvsmith` (`app/services/resume.py` is the only converter). The API still sends and takes the Canvas draft as
   `content` (a server-made view), so the screens did not change. The parser writes each finished part into `resume` (empty fields only);
@@ -35,33 +40,33 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
 - Events hold no CV content. AI calls record token counts (numbers only).
 
 ## Current state
-- Backend: 395 tests pass, flake8 clean; migrations up to 0013 (stage 8; it deleted all saved CVs).
+- Backend: 395 tests pass, flake8 clean; migrations up to 0013 (stage 8; it deleted all saved CVs). Real API: the add-numbers writer was run 3 times on a sample (figures in the named bullets only, no invented number).
 - Frontend: type-check clean, vitest 207/207 (34 files), production build passes. CI green on #25 to #28.
 - Phones: checked with Playwright screenshots at 375, 768 and 1280 px against mocked API data (no horizontal overflow; tap targets
   at least 44 px on touch; axe finds nothing on the guided Canvas, Dashboard, Prices, Settings, Align, Next and the landing page; Advanced editor
   has one moderate "landmark-unique" note). Not checked on a real phone.
-- Open branches / PRs: `claude/guided-details` (stage 9, the details only you know; no PR yet). Old merged `claude/*` branches can be deleted.
+- Open branches / PRs: stage 9 on `claude/guided-details` (PR opened 2026-11-07, merges when CI is green). Old merged `claude/*` branches can be deleted.
 - Google sign-in: consent screen in Testing, origin `http://localhost:5173` only. Privacy notice is a DRAFT with placeholders.
 
-## Done this session (2026-11-06)
+## Done this session (2026-11-06 to 11-07)
 - Guided Canvas stages 1 to 6, merged: #19 to #26 (last: 4213a44). Found by testing with the user's CVs: ring and preview disagreeing,
   "Done" not resetting, a rewrite lowering the score, stale second confirm screen, "Done" lost when leaving for the Advanced editor,
   a 294-word summary that could not be shortened (landed at 103 words twice).
-- Stage 7 (#27, b48da0c): header on phones in two rows (links no longer cut off; credits and Log out reachable); score above the guide on phones;
-  44 px tap targets; accessible names that contain their visible text (Download PDF, credits chip, upload box); focus moves to the new
-  heading when the guide changes screen; a missing headline is offered once; menu footer layout.
-- Stage 9 (this branch): "Other details only you know" is a session of short questions (contact, job title/employer, dates, one date style, numbers for bullets); free except numbers (`POST /api/suggestions/add-facts`, 1 credit on accept). Mock and design approved by the user.
-- Stage 8 (#28): the design agreed with the user (server-side conversion, one stored copy, no data migration, before = per tab session), `resume.py`,
-  migration 0013, readers moved to the one copy, `useGuideScore` keeps the starting score per CV in `sessionStorage`.
+- Stage 7 (#27, b48da0c): header on phones in two rows; score above the guide on phones; 44 px tap targets; accessible names that contain
+  their visible text; focus moves to the new heading when the guide changes screen; a missing headline is offered once.
+- Stage 8 (#28, 4fb4244): one stored CV (`cvs.resume`), one converter (`resume.py`), migration 0013, per-tab "before" score. Design agreed first.
+- Stage 9 (`claude/guided-details`): "the details only you know" as a session (`POST /api/suggestions/add-facts`, contact/jobs/dates free);
+  one frame for every question screen; "Add what is missing" split into separate questions. Mock and design approved by the user.
 
 ## Next steps
-1. Stage 9 (details only you know): the user tests (`git checkout claude/guided-details`, `docker compose up -d --build`), then PR and merge when green. Run the other test CVs through `app.services.resume` too (stage 8 round trip was checked on one CV).
-2. Pilot go-live checklist item: before real users exist, any further format change needs a real conversion (stage 8 deleted the test data).
-3. Razorpay (needs the user's account): orders, verify, webhook, `purchases`, receipt email, automatic refund.
-4. Parsing speed (per-job split of the experience part) was parked by the user; revisit.
-5. Rebuild and re-upload `cv-house-style.zip` to claude.ai (rule 17 was added after the last zip; the zip is never committed).
-6. Terms, refund policy, final privacy notice, grievance contact; Razorpay verification; domain; pilot go-live.
-7. Optional: remove `www.rezi.ai` and `rezi.ai` from the cloud environment's allowed hosts.
+1. After the stage 9 merge the user keeps testing on the laptop (`git pull`, `docker compose up -d --build`). Run the other test CVs through
+   `app.services.resume` (the stage 8 round trip was checked on one CV only).
+2. Razorpay (needs the user's account): orders, verify, webhook, `purchases`, receipt email, automatic refund. GST decisions are open (below).
+3. Parsing speed (per-job split of the experience part) was parked by the user; revisit.
+4. Rebuild and re-upload `cv-house-style.zip` to claude.ai (rule 17 was added after the last zip; the zip is never committed).
+5. Pilot go-live checklist: terms, refund policy, final privacy notice, grievance contact; Razorpay verification; domain. Before real users
+   exist, any further format change needs a real conversion (stage 8 deleted the test data).
+6. Optional: remove `www.rezi.ai` and `rezi.ai` from the cloud environment's allowed hosts.
 
 ## Open questions for the user
 - GST (accountant): registration, GSTIN, invoice format, foreign buyers. Which domain? Operator name, contact email, law for the privacy notice.
