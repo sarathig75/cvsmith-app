@@ -765,6 +765,25 @@ describe('guided Canvas', () => {
       expect(await screen.findByRole('heading', { name: 'No spelling mistakes found' }, { timeout: 4000 })).toBeInTheDocument();
     }, 30000);
 
+    it('says it could not check, instead of "no mistakes", when the spelling service does not answer', async () => {
+      open({ cv: noSkills, scores: [score(50, [])] });
+      // the mock answers every /api/spelling/check; make this one fail by replacing the transport for that URL
+      const { api } = await import('../../services/api');
+      const adapter = api.defaults.adapter as (c: unknown) => Promise<unknown>;
+      api.defaults.adapter = (async (config: { url?: string }) => {
+        if (config.url === '/api/spelling/check') {
+          const { AxiosError } = await import('axios');
+          throw new AxiosError('down', '503', config as never, null, { status: 503, data: {}, statusText: '', headers: {}, config: config as never });
+        }
+        return adapter(config);
+      }) as never;
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /Check spelling/ }, { timeout: 4000 }));
+      expect(await screen.findByRole('heading', { name: 'We could not check the spelling' }, { timeout: 4000 })).toBeInTheDocument();
+      expect(screen.queryByText('No spelling mistakes found')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    }, 30000);
+
     it('says so when there is nothing to fix', async () => {
       open({ cv: noSkills, scores: [score(50, [])] });
       const user = userEvent.setup();

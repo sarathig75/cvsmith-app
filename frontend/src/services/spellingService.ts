@@ -25,19 +25,24 @@ export const keepWord = (word: string): void => {
  * Likely typos in the given texts, each with the right spelling (free; nothing is stored). A failure gives no issues: a spelling
  * check never stops a save. Up to 40 items per request; longer lists are sent in batches.
  */
-export async function checkSpelling(items: SpellItem[]): Promise<SpellIssue[]> {
+export async function checkSpellingResult(items: SpellItem[]): Promise<{ issues: SpellIssue[]; failed: boolean }> {
   const filled = items.filter((i) => i.text.trim());
   const issues: SpellIssue[] = [];
+  let failed = false;
   for (let at = 0; at < filled.length; at += 40) {
     try {
       const { data } = await api.post<{ issues: SpellIssue[] }>('/api/spelling/check', { items: filled.slice(at, at + 40) }, { timeout: 20000 });
       issues.push(...data.issues);
     } catch {
-      /* the check is a help, not a gate */
+      failed = true; // the check is a help, not a gate: a save goes on; the "Check spelling" screen says it could not check
     }
   }
   const keptWords = kept();
-  return issues.filter((i) => !keptWords.includes(i.wrong.toLowerCase()));
+  return { issues: issues.filter((i) => !keptWords.includes(i.wrong.toLowerCase())), failed };
+}
+
+export async function checkSpelling(items: SpellItem[]): Promise<SpellIssue[]> {
+  return (await checkSpellingResult(items)).issues;
 }
 
 const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

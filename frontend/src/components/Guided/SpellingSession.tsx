@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { recordGuideEvent } from '../../services/suggestionService';
-import { checkSpelling, fixWord, keepWord } from '../../services/spellingService';
+import { checkSpellingResult, fixWord, keepWord } from '../../services/spellingService';
 import type { SpellIssue } from '../../services/spellingService';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { Button } from '../Common/Button';
@@ -56,21 +56,26 @@ export function SpellingSession({ draft, patch, onFinish, onBack }: { draft: CvD
   const [found, setFound] = useState<Found[] | null>(null);
   const [index, setIndex] = useState(0);
   const [fixed, setFixed] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
+    setFound(null);
+    setFailed(false);
     const fields = spellFields(draft);
-    void checkSpelling(fields.map(({ id, text }) => ({ id, text }))).then((issues) => {
+    void checkSpellingResult(fields.map(({ id, text }) => ({ id, text }))).then(({ issues, failed: down }) => {
       if (!alive) return;
+      if (down && issues.length === 0) setFailed(true); // not "nothing found": the check did not run
       const by = new Map(fields.map((f) => [f.id, f]));
       setFound(issues.flatMap((i) => (by.get(i.id) ? [{ ...i, label: by.get(i.id)!.label, text: by.get(i.id)!.text }] : [])));
     });
     return () => {
       alive = false;
     };
-    // checked once, when the session opens
+    // checked when the session opens, and again on "Try again"
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // Moves the focus to the new question for a screen reader.
   const first = useState({ current: true })[0];
@@ -94,6 +99,21 @@ export function SpellingSession({ draft, patch, onFinish, onBack }: { draft: CvD
         <p role="status" className="flex items-center gap-2 py-6 text-slate-600">
           <Spinner className="h-5 w-5" label="" /> Reading your CV for typing mistakes…
         </p>
+      </div>
+    );
+  }
+  if (failed) {
+    return (
+      <div>
+        <StepFrame index={0} total={1} cost="free" onBack={onBack} />
+        <h2 className="text-xl font-semibold">We could not check the spelling</h2>
+        <p role="alert" className="mb-4 mt-1 rounded-sm bg-warning-bg p-3 text-sm text-warning-text">
+          The spelling check did not answer just now. Nothing was changed. Please try again in a moment.
+        </p>
+        <div className="flex gap-3">
+          <Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+          <Button variant="secondary" onClick={onBack}>Back</Button>
+        </div>
       </div>
     );
   }
