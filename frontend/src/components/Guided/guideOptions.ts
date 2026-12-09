@@ -125,7 +125,8 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Se
   // Points in the menu are score points (see scorePoints.ts), and never more than what is left to 100.
   const scale = checks ? scoreScale(checks) : 1;
   const left = score ? Math.max(100 - score.score, 0) : 100;
-  const sum = (cs: AtsCheck[]) => Math.min(Math.round(cs.reduce((n, c) => n + gain(c), 0) * scale), left);
+  // Not rounded yet: the options share out whole numbers together at the end (shareOut), so they never add up to more than `left`.
+  const sum = (cs: AtsCheck[]) => Math.min(cs.reduce((n, c) => n + gain(c), 0) * scale, left);
   const options: GuideOption[] = [];
 
   const jobs = jobQueue(draft, settled, weak);
@@ -247,7 +248,35 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Se
     });
   }
 
+  shareOut(options, left);
+
   // What is missing comes first (the user's choice: empty roles, then skills, then education); then the biggest gain.
   const first = (o: GuideOption) => (o.id === 'missing' ? 0 : o.id === 'spelling' ? 2 : 1);
   return options.sort((a, b) => first(a) - first(b) || (b.gain ?? -1) - (a.gain ?? -1));
+}
+
+/**
+ * Rounds the "up to +N" of the options together, so that they add up to what the checks could really add and never to more than
+ * the points left to 100. Rounded one by one they could add up to one or two more: 10 + 13 + 10 + 3 + 3 = 39 with 38 left
+ * (found by the user). Largest remainder: every option gets its whole part, and the last points go to the biggest fractions.
+ * Options that cover the same check (the roles' descriptions count the wording checks too) can add up to more than is left on
+ * their own, so then each is just rounded: the same points are counted by both, and getting them once is what counts.
+ */
+export function shareOut(options: GuideOption[], left: number): void {
+  const items = options.filter((o) => o.gain !== null);
+  const exact = items.map((o) => o.gain as number);
+  const total = exact.reduce((a, b) => a + b, 0);
+  if (total > left + 0.5) {
+    items.forEach((o) => { o.gain = Math.round(o.gain as number); });
+    return;
+  }
+  const whole = exact.map((g) => Math.floor(g));
+  let extra = Math.min(Math.round(total), left) - whole.reduce((a, b) => a + b, 0);
+  const byFraction = exact.map((_g, i) => i).sort((a, b) => (exact[b] - whole[b]) - (exact[a] - whole[a]));
+  for (const i of byFraction) {
+    if (extra <= 0) break;
+    whole[i] += 1;
+    extra -= 1;
+  }
+  items.forEach((o, i) => { o.gain = whole[i]; });
 }

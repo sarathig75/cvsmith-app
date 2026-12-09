@@ -232,3 +232,32 @@ describe('guideOptions', () => {
     expect(descriptionTargets(d, settled).map((t) => t.request.entry_id)).toEqual(['e1', 'e2', 'p1']);
   });
 });
+
+describe('the "up to" numbers of the menu add up to what is left', () => {
+  const opt = (gain: number | null) => ({ id: 'x', title: '', description: '', gain, kind: 'rewrite', targets: [], checks: [] }) as never;
+  const gains = (options: never[]) => options.map((o: { gain: number | null }) => o.gain);
+
+  it('never add up to more than the points left to 100, whatever the rounding', async () => {
+    const { shareOut } = await import('./guideOptions');
+    // The numbers the user saw: score 62, so 38 left, but 10 + 13 + 10 + 3 + 3 = 39 rounded one by one.
+    const options = [opt(9.6), opt(12.6), opt(9.6), opt(3.4), opt(2.6)]; // exact: 37.8
+    shareOut(options, 38);
+    const g = gains(options) as number[];
+    expect(g.reduce((a, b) => a + b, 0)).toBe(38);
+    g.forEach((n, i) => expect(Math.abs(n - [9.6, 12.6, 9.6, 3.4, 2.6][i])).toBeLessThan(1)); // each stays within a point of its exact value
+  });
+
+  it('leaves options without points alone', async () => {
+    const { shareOut } = await import('./guideOptions');
+    const options = [opt(6.5), opt(null), opt(3.5)];
+    shareOut(options, 20);
+    expect(gains(options)).toEqual([7, null, 3]);                       // 10 exactly: 6.5 and 3.5 share the last point by fraction
+  });
+
+  it('options that count the same checks are only rounded, since together they can pass what is left', async () => {
+    const { shareOut } = await import('./guideOptions');
+    const options = [opt(36), opt(20.4)];
+    shareOut(options, 40);
+    expect(gains(options)).toEqual([36, 20]);
+  });
+});
