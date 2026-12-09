@@ -104,7 +104,7 @@ export function DetailsSession({
     const skippedCount = results.length - applied;
     return (
       <div>
-        <h2 className="text-xl font-semibold">{applied > 0 ? `Done. Your CV is at ${score ?? '…'}` : 'Nothing was changed'}</h2>
+        <h2 className="text-xl font-semibold">{applied > 0 ? `Done. Your ATS score is ${score ?? '…'}/100` : 'Nothing was changed'}</h2>
         {applied > 0 && startScore !== null && score !== null && (
           <p className="mb-3 mt-1 text-sm text-slate-600">It was {startScore} when you started this session.</p>
         )}

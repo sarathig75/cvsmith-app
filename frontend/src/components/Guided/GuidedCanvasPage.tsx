@@ -394,7 +394,9 @@ function Menu({
   return (
     <div>
       <h2 className="text-xl font-semibold">
-        {finished ? (leftovers.length > 0 ? `Your CV is at ${score}. A few things are still open.` : `Your CV is at ${score}. Nothing is left to improve here.`) : first ? `Your CV is at ${score}. Where should we start?` : `Your CV is at ${score}. What next?`}
+        {finished
+          ? leftovers.length > 0 ? `Your ATS score is ${score}/100. A few things are still open.` : `Your ATS score is ${score}/100. Nothing is left to improve here.`
+          : first ? `Your ATS score is ${score}/100. Where should we start to improve your ATS score?` : `Your ATS score is ${score}/100. What should we improve next?`}
       </h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">
         {finished

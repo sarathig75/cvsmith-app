@@ -96,14 +96,14 @@ function open(
   return calls;
 }
 
-const waitMenu = () => screen.findByText(/Where should we start\?/, {}, { timeout: 4000 });
+const waitMenu = () => screen.findByText(/Where should we start to improve/, {}, { timeout: 4000 });
 
 describe('guided Canvas', () => {
   beforeEach(() => sessionStorage.clear());
 
   it('shows the one score with its areas, and the options with the most each could add', async () => {
     open();
-    expect(await waitMenu()).toHaveTextContent('Your CV is at 60');
+    expect(await waitMenu()).toHaveTextContent('Your ATS score is 60/100');
     expect(screen.getByTestId('guided-score')).toHaveTextContent('60');
     expect(screen.getByRole('progressbar', { name: 'Completeness' })).toHaveAttribute('aria-valuenow', '48');
     const jobs = screen.getByRole('button', { name: /Improve your job descriptions/ });
@@ -148,7 +148,7 @@ describe('guided Canvas', () => {
     await waitFor(() => expect(screen.getByTestId('guided-score')).toHaveTextContent('71'), { timeout: 5000 });
     expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
     expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming');
-    expect(await screen.findByText(/What next\?/)).toHaveTextContent('Your CV is at 71');
+    expect(await screen.findByText(/What should we improve next\?/)).toHaveTextContent('Your ATS score is 71/100');
     expect(screen.getByText('Done')).toBeInTheDocument();
     expect(screen.getByTestId('score-note')).toHaveTextContent('+11 since you started');
   }, 20000);
@@ -159,10 +159,10 @@ describe('guided Canvas', () => {
     await waitMenu();
     await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
-    expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(/What should we improve next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
     cleanup(); // the page is left (new mount on return)
     open({ scores: [score(71, failing)] });
-    expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(/What should we improve next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Done')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Improve your job descriptions/ })).not.toBeInTheDocument();
   }, 30000);
@@ -244,7 +244,7 @@ describe('guided Canvas', () => {
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     await screen.findByText('Question 2 of 2', {}, { timeout: 6000 });
     await user.click(await screen.findByRole('button', { name: 'Skip' }));
-    expect(await screen.findByText(/What next\?|Where should we start\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(/What should we improve next\?|Where should we start to improve/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming'); // the accepted one is on the CV
     expect(screen.getByTestId('preview-scroll')).not.toHaveTextContent('order portal'); // the skipped one is not
     await waitFor(() => {
@@ -347,7 +347,7 @@ describe('guided Canvas', () => {
     await waitMenu();
     await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
-    expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(/What should we improve next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Done')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Upload new CV' }));
@@ -355,7 +355,7 @@ describe('guided Canvas', () => {
     await user.upload(within(dialog).getByTestId('replace-cv-input'), new File(['%PDF-1.4'], 'new.pdf', { type: 'application/pdf' }));
     await user.click(within(dialog).getByRole('button', { name: 'Upload and replace' }));
 
-    expect(await screen.findByText(/Where should we start\?/, {}, { timeout: 8000 })).toHaveTextContent('Your CV is at 48');
+    expect(await screen.findByText(/Where should we start to improve/, {}, { timeout: 8000 })).toHaveTextContent('Your ATS score is 48/100');
     expect(screen.queryByText('Done')).not.toBeInTheDocument();
     expect(screen.getByTestId('score-note')).toBeEmptyDOMElement(); // no "+N since you started" carried over
     expect(screen.getByRole('button', { name: /Improve your job descriptions/ })).toBeInTheDocument();
@@ -441,7 +441,7 @@ describe('guided Canvas', () => {
       });
       expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged yet
       await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
-      expect(await screen.findByText(/Done\. Your CV is at 62/, {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(await screen.findByText(/Done\. Your ATS score is 62\/100/, {}, { timeout: 5000 })).toBeInTheDocument();
       expect(screen.getByText(/It was 50 when you started this session/)).toBeInTheDocument();
       expect(screen.getByTestId('preview-scroll')).toHaveTextContent('replatforming');
       expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Pune University');
@@ -607,7 +607,7 @@ describe('guided Canvas', () => {
       expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // nothing charged yet
       await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
 
-      expect(await screen.findByText(/Done\. Your CV is at 62/, {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(await screen.findByText(/Done\. Your ATS score is 62\/100/, {}, { timeout: 5000 })).toBeInTheDocument();
       expect(screen.getByText(/It was 50 when you started this session/)).toBeInTheDocument();
       expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
       const saved = calls.filter((c) => c.method === 'patch' && c.url === '/api/cv').map((c) => JSON.stringify(c.data)).join('');
