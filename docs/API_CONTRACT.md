@@ -833,6 +833,20 @@ summary text, grouped as in the mock.
   `missing_details` (an alert). Nothing is charged when it is written; 402 `PAYMENT_REQUIRED` before any AI call when there is no
   credit; the credit is taken by `PATCH /api/suggestions/:id` `{status: "accepted"}`. Event `suggestion_requested` with
   `source: "facts"`.
+- **Guide option `jobs`** ("Improve your job descriptions", renamed from "Rewrite your job descriptions"): one option and one
+  "up to +N" for the four wording checks (A6, A8, A9, A10). Per job or project, in CV order: the rewrite of its description when
+  that is still open, then the bullets of that job that still hold back a check (at most 5 per job per pass), one question each
+  (`BulletStep.tsx`). A bullet question sends the single bullet as a normal suggestion (`POST /api/suggestions`, `text` = the
+  bullet, same `entry_id`); the browser puts the result, which the user may edit, into that bullet only
+  (`replaceBullet`). **1 credit** when the suggestion is applied. When the writer cannot improve the bullet without inventing
+  facts (`changed: false`), the user writes it in their own words: free, no credit. Typed text gets the free "Did you mean?"
+  first. A skipped bullet is offered again on the next pass. The old "Still open" wording items and their Advanced editor link
+  are gone while bullets are listed.
+- **`GET /api/suggestions/weak-bullets`** (auth, credits needed like the details of the score; 402 `PAYMENT_REQUIRED` without):
+  `[{field: "experience"|"projects", entry_id, text, kinds: ["short"|"long"|"filler"|"verb"|"repeat"], reasons: [string]}]` in CV
+  order, from the saved CV. A bullet is listed only for a wording check that is failing (A9 length, A8 filler, A6 opening verb,
+  A10 a verb past its fourth bullet), so fixing it can earn points; all four passing returns `[]`. Free, no AI
+  (`app/services/weak_bullets.py`).
 - **Events:** `guide_option_chosen` with `option: "details"`; `detail_fixed` per free step with `option` `contact`, `role` or
   `dates` and `source: "free"`; `guide_correction_applied` / `guide_correction_skipped` with `source: "facts"` for numbers.
   `POST /api/events` now also accepts `source: "facts"`.

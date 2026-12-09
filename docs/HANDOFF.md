@@ -12,7 +12,7 @@ Pilot not deployed. Nobody can buy anything yet: Razorpay is not built.
   and given back if it fails.
 - **Guided Canvas (plan `docs/GUIDED_CANVAS_PLAN.md`, stages 1 to 9 built):** `/canvas` is the guided screen; the form is the Advanced editor at
   `/canvas/advanced`. ONE score (`ats-framework-v3`: completeness, searchability, writing, hard skills, job fit); `cv_strength` is gone.
-  Menu options: "Add what is missing" (questions: skills free, education free, then each empty role written from answers, 1 credit each),
+  Menu options: "Improve your job descriptions" (per job: the rewrite, then its leftover bullets one at a time, 1 credit each, or the user's own words free; `GET /api/suggestions/weak-bullets`), "Add what is missing" (questions: skills free, education free, then each empty role written from answers, 1 credit each),
   "Add the details only you know" (questions: contact, job title/employer, dates, one date style, numbers for bullets; free except numbers,
   1 credit per job description), "Rewrite your job descriptions", "Shorten/Write your summary" (summary at most 100 words), "Write your
   headline", and "Fix a detail" (free pick-from-a-list: contact, job title/employer/dates, degree/school, summary text). "Check spelling" (free, last: typos across the whole CV, one question each). Left-overs that questions cannot fix stay as "More to check in the Advanced editor"; "Standard section headings" is part of the skills/education questions (the template prints a section only when it has content).

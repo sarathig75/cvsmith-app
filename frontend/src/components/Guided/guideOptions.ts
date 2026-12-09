@@ -2,6 +2,7 @@ import type { AtsCheck, AtsScore, SuggestionRequest } from '../../types';
 import type { CvDraft, Entry } from '../../types/cvDraft';
 import { gain } from '../Common/ScoreGroups';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
+import type { WeakBullet } from '../../services/suggestionService';
 import { scoreScale } from '../../utils/scorePoints';
 import { hashText, rewriteKey } from '../../utils/rewritten';
 import type { Settled } from '../../utils/rewritten';
@@ -26,7 +27,42 @@ export type GuideOption = {
   steps?: DetailStep[];
 };
 
-export type Target = { label: string; request: SuggestionRequest };
+/** `bullet`: this target is one bullet of a description (request.text is the bullet), and why it holds back a check. */
+export type Target = { label: string; request: SuggestionRequest; bullet?: { reasons: string[]; kinds: string[] } };
+
+/** At most this many bullets are asked about per job in one pass (the rest come back on the next pass). */
+export const MAX_BULLETS_PER_JOB = 5;
+
+/** The bullets of one job or project still to improve, as listed and still in its description (a skipped one comes back). */
+export function bulletTargets(draft: CvDraft, entryId: string | null, weak: WeakBullet[]): Target[] {
+  const entry = [...draft.experience, ...draft.projects].find((e) => e.id === entryId);
+  if (!entry) return [];
+  const label = entry.name ? `Project: ${entry.name}` : [entry.title, entry.company].filter(Boolean).join(' at ') || 'A job';
+  return weak
+    .filter((b) => b.entry_id === entryId && (entry.description ?? '').includes(b.text))
+    .slice(0, MAX_BULLETS_PER_JOB)
+    .map((b) => ({
+      label,
+      request: { field: b.field, entry_id: entryId, text: b.text, context: { title: entry.title ?? entry.name ?? '', company: entry.company ?? '' } },
+      bullet: { reasons: b.reasons, kinds: b.kinds },
+    }));
+}
+
+/**
+ * "Improve your job descriptions": per job, the rewrite of its description when that is still open, then the bullets of that
+ * job that still hold back a check. A job whose description is settled (applied, or found fine) goes straight to its bullets.
+ * A job whose description is still open gets its bullets after the rewrite, when they are listed again for the new text.
+ */
+export function jobQueue(draft: CvDraft, settled: Settled = {}, weak: WeakBullet[] = []): Target[] {
+  const open = new Map(descriptionTargets(draft, settled).map((t) => [t.request.entry_id, t]));
+  const queue: Target[] = [];
+  for (const e of [...draft.experience, ...draft.projects]) {
+    const rewrite = open.get(e.id);
+    if (rewrite) queue.push(rewrite);
+    else queue.push(...bulletTargets(draft, e.id, weak));
+  }
+  return queue;
+}
 
 const WORDING = ['A6', 'A8', 'A9', 'A10'];
 const NEEDS_KINDS = ['go_contact', 'go_skills', 'go_education', 'go_experience', 'go_sections', 'dates_format'];
@@ -83,7 +119,7 @@ const hasExperience = (d: CvDraft) => d.experience.some((e) => e.title || e.comp
  * The options for what to improve, biggest first. They come from the CV itself and, when the score has its details (the
  * user has credits), from the failing checks, which also give the points each could add.
  */
-export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Settled = {}): GuideOption[] {
+export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Settled = {}, weak: WeakBullet[] = []): GuideOption[] {
   const checks = score && !score.details_locked && Array.isArray(score.checks) ? score.checks : null;
   const failing = (ids: string[]) => (checks ?? []).filter((c) => ids.includes(c.id) && c.fix);
   // Points in the menu are score points (see scorePoints.ts), and never more than what is left to 100.
@@ -92,12 +128,16 @@ export function guideOptions(score: AtsScore | null, draft: CvDraft, settled: Se
   const sum = (cs: AtsCheck[]) => Math.min(Math.round(cs.reduce((n, c) => n + gain(c), 0) * scale), left);
   const options: GuideOption[] = [];
 
-  const jobs = descriptionTargets(draft, settled);
+  const jobs = jobQueue(draft, settled, weak);
+  const rewrites = jobs.filter((t) => !t.bullet).length;
   const wording = failing(WORDING);
   if (jobs.length > 0 && (checks === null || wording.length > 0)) {
     options.push({
-      id: 'jobs', kind: 'rewrite', title: 'Rewrite your job descriptions',
-      description: `${jobs.length} ${jobs.length === 1 ? 'description' : 'descriptions'}: bullets of the right length, varied opening verbs, no filler.`,
+      id: 'jobs', kind: 'rewrite', title: 'Improve your job descriptions',
+      description: rewrites > 0
+        ? `${rewrites} ${rewrites === 1 ? 'description' : 'descriptions'}: bullets of the right length, varied opening verbs, no filler.`
+          + ' Then any bullets that still need work, one at a time.'
+        : `${jobs.length} ${jobs.length === 1 ? 'bullet' : 'bullets'} still need work: length, opening verb or filler. One at a time.`,
       gain: checks ? sum(wording) : null, targets: jobs, checks: wording,
     });
   }

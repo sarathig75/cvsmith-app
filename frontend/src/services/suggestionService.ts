@@ -39,6 +39,11 @@ export const markSuggestionEdited = async (id: string) => {
   await api.post(`/api/suggestions/${id}/edited`);
 };
 
+/** A bullet that holds back a wording check, with why in plain words (free, no AI; needs credits, like the details of the score). */
+export type WeakBullet = { field: 'experience' | 'projects'; entry_id: string | null; text: string; kinds: string[]; reasons: string[] };
+
+export const fetchWeakBullets = async (): Promise<WeakBullet[]> => (await api.get<WeakBullet[]>('/api/suggestions/weak-bullets')).data;
+
 export type AtsPreview = {
   score_now: number;
   score_after: number;

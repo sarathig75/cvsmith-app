@@ -7,6 +7,7 @@ import { GuidedCanvasPage } from './GuidedCanvasPage';
 import { apiError, mockHttp, sampleBalance, sampleUser } from '../../test/mockHttp';
 import { useAuthStore } from '../../store/authStore';
 import { emptyDraft } from '../../types/cvDraft';
+import { hashText } from '../../utils/rewritten';
 import type { AtsCheck, AtsScore, CV } from '../../types';
 
 const NOW = '• Led it';
@@ -53,7 +54,7 @@ function Where() {
 }
 
 function open(
-  handlers: { spelling?: (items: { id: string; text: string }[]) => { id: string; wrong: string; right: string }[]; preview?: { now: number; after: number }; facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
+  handlers: { weak?: { field: string; entry_id: string | null; text: string; kinds: string[]; reasons: string[] }[]; spelling?: (items: { id: string; text: string }[]) => { id: string; wrong: string; right: string }[]; preview?: { now: number; after: number }; facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
 ) {
   useAuthStore.getState().setAuth('t', sampleUser);
   useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
@@ -63,6 +64,7 @@ function open(
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
+    if (req.method === 'get' && req.url === '/api/suggestions/weak-bullets') return { status: 200, data: handlers.weak ?? [] };
     if (req.method === 'post' && req.url === '/api/spelling/check') {
       return { status: 200, data: { issues: handlers.spelling?.((req.data as { items: { id: string; text: string }[] }).items) ?? [] } };
     }
@@ -104,7 +106,7 @@ describe('guided Canvas', () => {
     expect(await waitMenu()).toHaveTextContent('Your CV is at 60');
     expect(screen.getByTestId('guided-score')).toHaveTextContent('60');
     expect(screen.getByRole('progressbar', { name: 'Completeness' })).toHaveAttribute('aria-valuenow', '48');
-    const jobs = screen.getByRole('button', { name: /Rewrite your job descriptions/ });
+    const jobs = screen.getByRole('button', { name: /Improve your job descriptions/ });
     expect(jobs).toHaveTextContent('up to +10'); // A6 6 + A9 4
     const missing = screen.getByRole('link', { name: /More to check in the Advanced editor/ });
     expect(missing).toHaveAttribute('href', '/canvas/advanced?go=experience');
@@ -116,7 +118,7 @@ describe('guided Canvas', () => {
     const calls = open();
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     const proposed = await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
     expect(proposed).toHaveTextContent('replatforming');
     expect(within(proposed).getByText('15 words')).toBeInTheDocument();
@@ -130,7 +132,7 @@ describe('guided Canvas', () => {
     open({ preview: { now: 74, after: 74 } });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
     await waitFor(() => expect(screen.getByTestId('predicted')).toHaveTextContent('Score if you apply: 74 → 74'));
     expect(screen.getByTestId('no-gain')).toHaveTextContent('checks count in steps');
@@ -141,7 +143,7 @@ describe('guided Canvas', () => {
     const calls = open({ scores: [score(60, failing), score(71, [check('A2', { group: 'searchability', fix_kind: 'go_sections' })])] });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     await waitFor(() => expect(screen.getByTestId('guided-score')).toHaveTextContent('71'), { timeout: 5000 });
     expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'accepted' });
@@ -155,14 +157,14 @@ describe('guided Canvas', () => {
     open({ scores: [score(60, failing), score(71, failing)] });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
     cleanup(); // the page is left (new mount on return)
     open({ scores: [score(71, failing)] });
     expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Done')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Rewrite your job descriptions/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Improve your job descriptions/ })).not.toBeInTheDocument();
   }, 30000);
 
   it('moves the focus to the new heading when the guide goes to another screen, but not when the page opens', async () => {
@@ -170,7 +172,7 @@ describe('guided Canvas', () => {
     const user = userEvent.setup();
     await waitMenu();
     expect(document.activeElement?.tagName).not.toBe('H2'); // the page load does not take the focus
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rewrite' }));
   }, 20000);
@@ -180,7 +182,7 @@ describe('guided Canvas', () => {
     open({ scores: [score(60, failing), score(71, [weak])] });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     expect(await screen.findByText(/A few things are still open/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText(/Nothing is left to improve/)).not.toBeInTheDocument();
@@ -190,7 +192,7 @@ describe('guided Canvas', () => {
     expect(within(open_).getByRole('link', { name: 'Open the Advanced editor' })).toHaveAttribute('href', '/canvas/advanced?go=experience');
   }, 30000);
 
-  it('the second time, "Rewrite your job descriptions" asks only about the descriptions still open', async () => {
+  it('the second time, "Improve your job descriptions" asks only about the descriptions still open', async () => {
     const SECOND = '• Built the order portal for the retail client in six markets, managing a team of eight engineers.';
     const two: CV = {
       ...cv,
@@ -208,11 +210,11 @@ describe('guided Canvas', () => {
     });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     await screen.findByText('Question 2 of 2', {}, { timeout: 6000 });
     await user.click(await screen.findByRole('button', { name: 'Skip' })); // the second is skipped
-    const again = await screen.findByRole('button', { name: /Rewrite your job descriptions/ }, { timeout: 5000 });
+    const again = await screen.findByRole('button', { name: /Improve your job descriptions/ }, { timeout: 5000 });
     expect(again).toHaveTextContent('1 description:');                       // not 2: the applied one is not offered again
     await user.click(again);
     expect(await screen.findByText(/Lead at Harbor/, {}, { timeout: 4000 })).toBeInTheDocument();
@@ -238,7 +240,7 @@ describe('guided Canvas', () => {
     });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     await screen.findByText('Question 2 of 2', {}, { timeout: 6000 });
     await user.click(await screen.findByRole('button', { name: 'Skip' }));
@@ -255,12 +257,12 @@ describe('guided Canvas', () => {
     open({ preview: { now: 74, after: 74 }, scores: [score(60, failing)] });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await screen.findByRole('region', { name: 'Proposed' }, { timeout: 4000 });
     await waitFor(() => expect(screen.getByTestId('no-gain')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     await screen.findByText(/Nothing was changed/, {}, { timeout: 5000 });
-    expect(screen.queryByRole('button', { name: /Rewrite your job descriptions/ })).not.toBeInTheDocument(); // nothing left to rewrite
+    expect(screen.queryByRole('button', { name: /Improve your job descriptions/ })).not.toBeInTheDocument(); // nothing left to rewrite
     const still = screen.getByRole('region', { name: 'Still open' });                                       // said plainly instead
     expect(within(still).getByText('Check A6')).toBeInTheDocument();
   }, 30000);
@@ -269,16 +271,16 @@ describe('guided Canvas', () => {
     open({ scores: [score(60, failing)] });                                   // the default preview: 60 -> 70
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Skip' }, { timeout: 4000 }));
-    expect(await screen.findByRole('button', { name: /Rewrite your job descriptions/ }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Improve your job descriptions/ }, { timeout: 5000 })).toBeInTheDocument();
   }, 30000);
 
   it('Skip declines it, changes nothing and goes back to the options', async () => {
     const calls = open();
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Skip' }, { timeout: 4000 }));
     expect(await screen.findByText(/Nothing was changed/)).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s1')?.data).toEqual({ status: 'declined' });
@@ -289,7 +291,7 @@ describe('guided Canvas', () => {
     open({ suggestions: () => ({ status: 201, data: suggestion({ changed: false, suggested: NOW }) }) });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     expect(await screen.findByText(/Nothing was changed/, {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
@@ -323,7 +325,7 @@ describe('guided Canvas', () => {
     open({ suggestions: () => apiError(402, 'PAYMENT_REQUIRED', "You've used your free suggestion for this month.") });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     expect(await screen.findByRole('link', { name: /Buy 20 suggestion credits/ }, { timeout: 4000 })).toBeInTheDocument();
   });
 
@@ -343,7 +345,7 @@ describe('guided Canvas', () => {
     open({ scores: [score(60, failing), score(71, [failing[2]]), score(48, failing)], afterUpload: other });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     expect(await screen.findByText(/What next\?/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Done')).toBeInTheDocument();
@@ -356,7 +358,7 @@ describe('guided Canvas', () => {
     expect(await screen.findByText(/Where should we start\?/, {}, { timeout: 8000 })).toHaveTextContent('Your CV is at 48');
     expect(screen.queryByText('Done')).not.toBeInTheDocument();
     expect(screen.getByTestId('score-note')).toBeEmptyDOMElement(); // no "+N since you started" carried over
-    expect(screen.getByRole('button', { name: /Rewrite your job descriptions/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Improve your job descriptions/ })).toBeInTheDocument();
   }, 30000);
 
   it('the next confirm screen starts from the CV with the first rewrite already saved in it', async () => {
@@ -378,7 +380,7 @@ describe('guided Canvas', () => {
     });
     const user = userEvent.setup();
     await waitMenu();
-    await user.click(screen.getByRole('button', { name: /Rewrite your job descriptions/ }));
+    await user.click(screen.getByRole('button', { name: /Improve your job descriptions/ }));
     await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));
     // the second screen is the second job
     expect(await screen.findByText('Question 2 of 2', {}, { timeout: 6000 })).toBeInTheDocument();
@@ -520,7 +522,7 @@ describe('guided Canvas', () => {
       expect(screen.getByText('Free')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       expect(await screen.findByRole('heading', { name: 'Nothing was changed' })).toBeInTheDocument();
-      expect(calls.some((c) => c.url.startsWith('/api/suggestions') && c.method !== 'post')).toBe(false);
+      expect(calls.some((c) => c.url.startsWith('/api/suggestions') && c.method === 'patch')).toBe(false);
     }, 20000);
 
     it('Fix a detail shows the current value, before and after, and applies it free', async () => {
@@ -535,7 +537,7 @@ describe('guided Canvas', () => {
       expect(screen.getByText('Contoso', { selector: 'p' })).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Apply (free)' }));
       await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('Contoso'));
-      expect(calls.some((c) => c.url.startsWith('/api/suggestions'))).toBe(false);
+      expect(calls.some((c) => c.url.startsWith('/api/suggestions') && c.url !== '/api/suggestions/weak-bullets')).toBe(false);
       expect(calls.find((c) => c.url === '/api/events' && JSON.stringify(c.data).includes('detail_fixed'))?.data).toEqual({
         event: 'detail_fixed', option: 'role', source: 'free',
       });
@@ -828,5 +830,95 @@ describe('guided Canvas', () => {
       await user.click(await screen.findByRole('button', { name: /Check spelling/ }, { timeout: 4000 }));
       expect(await screen.findByRole('heading', { name: 'No spelling mistakes found' }, { timeout: 4000 })).toBeInTheDocument();
     }, 20000);
+  });
+
+  describe('the bullets that still need work (after the description is dealt with)', () => {
+    const KEEP = 'Led a team of five engineers to cut costs by twenty percent across three product lines in the region.';
+    const D = `• Drive monthly audits.\n• ${KEEP}`;
+    const bulletCv: CV = { ...cv, content: { ...draft, experience: [{ ...draft.experience[0], description: D }] } };
+    const weak = [{ field: 'experience', entry_id: 'e1', text: 'Drive monthly audits.', kinds: ['short'], reasons: ['Only 3 words. Bullets work best at 15 to 30 words.'] }];
+    const BETTER = 'Led monthly audits across the back-office team, checking every release against the sign-off rules before deployment.';
+    const bulletSuggestion = (over = {}) => ({ status: 201, data: suggestion({ id: 's2', original: 'Drive monthly audits.', suggested: BETTER, ...over }) });
+    const settledDescription = () => sessionStorage.setItem('cvsmith-guide-rewritten:cv1', JSON.stringify({ 'rewrite:e1': hashText(D) }));
+    const improve = () => screen.findByRole('button', { name: /Improve your job descriptions/ });
+
+    it('is one option with the descriptions: after a settled description its bullets are asked, one at a time, 1 credit each', async () => {
+      settledDescription();
+      const calls = open({ cv: bulletCv, weak, suggestions: () => bulletSuggestion() });
+      const user = userEvent.setup();
+      await waitMenu();
+      const option = await improve();
+      expect(option).toHaveTextContent('1 bullet still need');
+      expect(screen.queryByRole('region', { name: 'Still open' })).not.toBeInTheDocument();
+      await user.click(option);
+      expect(await screen.findByRole('heading', { name: 'Improve a bullet' }, { timeout: 4000 })).toBeInTheDocument();
+      expect(screen.getByText('Only 3 words. Bullets work best at 15 to 30 words.')).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toHaveValue(BETTER);                       // our suggestion, to edit
+      expect(screen.getByText('1 credit, after you confirm')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
+      await waitFor(() => expect(calls.find((c) => c.method === 'patch' && c.url === '/api/suggestions/s2')?.data).toEqual({ status: 'accepted' }), { timeout: 5000 });
+      const preview = screen.getByTestId('preview-scroll');
+      expect(preview).toHaveTextContent('Led monthly audits');
+      expect(preview).toHaveTextContent('Led a team of five engineers');             // the other bullet is untouched
+      expect(preview).not.toHaveTextContent('Drive monthly audits');
+    }, 30000);
+
+    it('what the user edits in the box is what is saved', async () => {
+      settledDescription();
+      open({ cv: bulletCv, weak, suggestions: () => bulletSuggestion() });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(await improve());
+      const box = await screen.findByRole('textbox', {}, { timeout: 4000 });
+      await user.clear(box);
+      await user.type(box, 'Led monthly audits of the release process and cut late sign-offs by a third across the team.');
+      await user.click(screen.getByRole('button', { name: 'Apply (1 credit)' }));
+      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('cut late sign-offs by a third'), { timeout: 5000 });
+    }, 30000);
+
+    it('when the writer cannot improve it without inventing facts, the user writes it in their own words, free, no credit', async () => {
+      settledDescription();
+      const calls = open({ cv: bulletCv, weak, suggestions: () => bulletSuggestion({ changed: false, suggested: 'Drive monthly audits.' }) });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(await improve());
+      expect(await screen.findByTestId('own-words', {}, { timeout: 4000 })).toHaveTextContent('Writing it yourself is free');
+      expect(screen.getByText('Free')).toBeInTheDocument();
+      const save = screen.getByRole('button', { name: 'Save my wording' });
+      expect(save).toBeDisabled();                                                   // nothing typed yet
+      await user.type(screen.getByRole('textbox'), ' of the CMBS release process, checking sign-off before each deployment');
+      await user.click(save);
+      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('checking sign-off before each deployment'), { timeout: 5000 });
+      expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // no credit taken
+    }, 30000);
+
+    it('a skipped bullet comes back: it stays in the option, and there is no Advanced editor link for it', async () => {
+      settledDescription();
+      open({ cv: bulletCv, weak, suggestions: () => bulletSuggestion() });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(await improve());
+      await user.click(await screen.findByRole('button', { name: 'Skip' }, { timeout: 4000 }));
+      expect(await screen.findByText('Nothing was changed.')).toBeInTheDocument();
+      expect(await improve()).toHaveTextContent('1 bullet still need');
+      expect(screen.queryByRole('link', { name: 'Open the Advanced editor' })).not.toBeInTheDocument();
+    }, 30000);
+
+    it('after a description is applied, that job\'s bullets come next', async () => {
+      const calls = open({
+        cv: bulletCv,
+        weak,
+        suggestions: (body) => ((body as { text: string }).text === 'Drive monthly audits.'
+          ? bulletSuggestion()
+          : { status: 201, data: suggestion({ original: D, suggested: D }) }),
+      });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(await improve());
+      await user.click(await screen.findByRole('button', { name: 'Apply (1 credit)' }, { timeout: 4000 }));   // the description
+      expect(await screen.findByRole('heading', { name: 'Improve a bullet' }, { timeout: 6000 })).toBeInTheDocument();
+      expect(screen.getByText(/Question 2 of 2/)).toBeInTheDocument();
+      expect(calls.some((c) => c.method === 'get' && c.url === '/api/suggestions/weak-bullets')).toBe(true);
+    }, 30000);
   });
 });
