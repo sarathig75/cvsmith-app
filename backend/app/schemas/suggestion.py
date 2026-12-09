@@ -80,3 +80,12 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["accepted", "declined"]
+
+
+class WeakBulletOut(BaseModel):
+    """A bullet that holds back a wording check, with why, in plain words."""
+    field: Literal["experience", "projects"]
+    entry_id: Optional[str] = None
+    text: str
+    kinds: List[str]
+    reasons: List[str]
