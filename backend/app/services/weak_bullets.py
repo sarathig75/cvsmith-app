@@ -57,7 +57,8 @@ def weak_bullets(content: Dict[str, Any]) -> List[Dict[str, Any]]:
                     reasons.append("Filler words: " + ", ".join(f"'{p}'" for p in found) + ".")
                 if failing["A6"] and word and not tx.is_strong_verb(word):
                     kinds.append("verb")
-                    reasons.append(f"Starts with '{word.capitalize()}', which does not name an action you took.")
+                    reasons.append(f"Starts with '{word.capitalize()}', which our checks do not count as an action "
+                                   f"verb. A verb such as Led, Built or Managed would, where it says the same thing.")
                 if failing["A10"] and word and opened[word] > VERB_LIMIT and seen[word] > VERB_LIMIT:
                     kinds.append("repeat")
                     reasons.append(f"'{word.capitalize()}' already opens {VERB_LIMIT} bullets in your CV (the most "

@@ -7,7 +7,7 @@ import json
 import logging
 import uuid
 from pathlib import Path
-from typing import Dict, Optional, Protocol, Tuple
+from typing import Dict, List, Optional, Protocol, Tuple
 
 import anthropic
 from pydantic import BaseModel, Field, ValidationError
@@ -131,6 +131,8 @@ class ClaudeSuggestionWriter:
             lines.append(context["verb_note"])
         if context.get("length_note"):
             lines.append(context["length_note"])
+        if context.get("fix_note"):
+            lines.append(context["fix_note"])
         if context.get("retry_note"):
             lines.append(context["retry_note"])
         if context.get("added_facts"):
@@ -429,6 +431,7 @@ def suggest(
     context: Dict[str, str],
     cv_id: Optional[uuid.UUID] = None,
     cv_content: Optional[dict] = None,
+    fix: Optional[List[str]] = None,
 ) -> Suggestion:
     """Write one suggestion. Raises PAYMENT_REQUIRED before any AI call when the free one and the credits are gone.
 
@@ -436,6 +439,10 @@ def suggest(
     the same field text and not yet decided is returned as it is, so reopening the panel never writes it twice.
     """
     text, context = prepare_request(field, text, context, cv_content)
+    fix = [k for k in (fix or []) if k in suggestion_quality.FIX_KINDS] if field in suggestion_quality.FIELDS else []
+    if fix:
+        current = _role_is_current(cv_content, entry_id, field)
+        context = {**context, "fix_note": suggestion_quality.fix_note(fix, current)}
     if not credits_service.can_write_suggestion(db, user):
         raise errors.payment_required("suggestion")
     earlier = db.scalar(
@@ -463,6 +470,8 @@ def suggest(
             raise errors.suggestion_failed()
     if field == "headline":
         suggested = " ".join(suggested.split())
+    if fix and source == "ai":
+        suggested = _only_if_fixed(writer, field, text, suggested, context, cv_content, fix)
     changed = is_change(text, suggested)
     row = Suggestion(
         user_id=user.id,
@@ -480,6 +489,30 @@ def suggest(
     row.missing_details = unlisted_capitalised(suggested, text, cv_content) if changed else []
     row.source = source  # not stored: for the events table
     return row
+
+
+def _only_if_fixed(
+    writer: SuggestionWriter, field: str, text: str, suggested: str, context: Dict[str, str],
+    cv_content: Optional[dict], fix: List[str],
+) -> str:
+    """A rewrite of one listed bullet is offered only if it fixes what the bullet was listed for (found by a user:
+    'Report' became 'Reported', which is no more an action verb to the checks, and cost a credit for no gain). One more
+    try with the problem named; if that does not fix it either, the bullet is left as it is: nothing is offered."""
+    elsewhere = suggestion_quality.verbs_elsewhere(text, cv_content)
+    if not is_change(text, suggested):
+        return text
+    bad = suggestion_quality.unfixed(fix, suggested, elsewhere)
+    if not bad:
+        return suggested
+    note = "Your last answer did not fix this: " + "; ".join(bad) + ". Fix exactly that, or leave the bullet unchanged."
+    try:
+        again, _ = writer.write(field, text, {**context, "retry_note": note})
+    except SuggestionError:
+        return text
+    if (suggestion_quality.unfixed(fix, again, elsewhere) or drops_details(text, again, field)
+            or suggestion_quality.worse(text, again, field)):
+        return text
+    return again
 
 
 def _role_is_current(content: Optional[dict], entry_id: Optional[str], field: str) -> Optional[bool]:

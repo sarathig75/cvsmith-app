@@ -203,3 +203,51 @@ def lowered_checks(
     if sum(after.values()) >= sum(before.values()) - 0.05:
         return []
     return [LABELS.get(i, i) for i in before if after.get(i, 0) < before[i] - 0.05]
+
+
+FIX_KINDS = ("short", "long", "filler", "verb", "repeat")
+
+
+def fix_note(kinds: List[str], role_current: Optional[bool]) -> str:
+    """What to fix in a single bullet that was listed for these reasons (GET /api/suggestions/weak-bullets)."""
+    wanted = {
+        "short": (f"The bullet has fewer than {MIN_WORDS} words. Write it out to {MIN_WORDS} to {MAX_WORDS} words, "
+                  "using only facts already in it or in the job title and employer. If that cannot be done without "
+                  "adding a fact, leave it as it is."),
+        "long": (f"The bullet has more than {MAX_WORDS} words. Shorten it to {MIN_WORDS} to {MAX_WORDS} words, keeping "
+                 "every fact, number and name."),
+        "filler": ("The bullet uses filler words or phrases (for example 'responsible for', 'worked on', 'worked "
+                   "with'). Say what they stand for, using only facts already there."),
+        "verb": ("The bullet does not open with one of the listed action verbs. Open it with the listed verb that says "
+                 "the same thing. If no listed verb says the same thing without changing what the person did (a "
+                 "reporting line, taking over a team), leave the bullet exactly as it is."),
+        "repeat": (f"The opening verb is used on more than {VERB_LIMIT} bullets in the CV. Open it with another listed "
+                   "verb that says the same thing."),
+    }
+    lines = [wanted[k] for k in kinds if k in wanted]
+    if role_current is True:
+        lines.append("This is the current job: the opening verb is in the present tense (Lead, Manage), as in "
+                     "house-style rule 15.")
+    elif role_current is False:
+        lines.append("This is a past job: the opening verb is in the past tense (Led, Managed).")
+    if not lines:
+        return ""
+    return "<fix_this>\nChange only what is named here, and nothing else:\n- " + "\n- ".join(lines) + "\n</fix_this>"
+
+
+def unfixed(kinds: List[str], suggested: str, elsewhere: Counter) -> List[str]:
+    """Which of the reasons a bullet was listed for are still true of the rewrite (empty: all fixed)."""
+    new = bullets_of(suggested)
+    out: List[str] = []
+    if "short" in kinds and any(tx.word_count(b) < MIN_WORDS for b in new):
+        out.append("a bullet still has fewer than %d words" % MIN_WORDS)
+    if "long" in kinds and any(tx.word_count(b) > MAX_WORDS for b in new):
+        out.append("a bullet still has more than %d words" % MAX_WORDS)
+    if "filler" in kinds and tx.filler_found(new):
+        out.append("filler is still there: " + ", ".join(tx.filler_found(new)))
+    words = [tx.opening_word(b) for b in new]
+    if "verb" in kinds and any(w and not tx.is_strong_verb(w) for w in words):
+        out.append("the bullet does not open with a listed action verb")
+    if "repeat" in kinds and any(w and elsewhere[w] + words.count(w) > VERB_LIMIT for w in set(words)):
+        out.append("the opening verb is used on too many bullets")
+    return out

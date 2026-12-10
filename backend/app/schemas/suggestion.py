@@ -24,6 +24,9 @@ class SuggestionIn(BaseModel):
     # Length is checked in the service (after trimming) so the message can be friendly.
     text: str = Field(..., max_length=20000)
     context: SuggestionContext = SuggestionContext()
+    # For a single bullet listed by GET /api/suggestions/weak-bullets: why it was listed (its `kinds`). The writer is
+    # told to fix exactly that, and a rewrite that does not fix it is not offered (it comes back unchanged).
+    fix: List[Literal["short", "long", "filler", "verb", "repeat"]] = Field(default_factory=list, max_length=5)
 
 
 class AnswersIn(BaseModel):
