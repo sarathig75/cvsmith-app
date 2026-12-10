@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { parseApiError } from '../../services/api';
 import { decideSuggestion, previewAtsWith, recordGuideEvent } from '../../services/suggestionService';
 import type { Suggestion, SuggestionRequest } from '../../types';
-import { MAX_WORDS, MIN_WORDS, wordCount } from '../../utils/bulletLengths';
+import { bulletsOf, MAX_WORDS, MIN_WORDS, wordCount } from '../../utils/bulletLengths';
 import { Button } from '../Common/Button';
 import { PaymentModal } from '../Common/PaymentModal';
 import { Spinner } from '../Common/Spinner';
@@ -16,7 +16,6 @@ import type { SuggestionCache } from './suggestionCache';
 type View =
   | { kind: 'loading' }
   | { kind: 'result'; suggestion: Suggestion; predicted: { now: number; after: number } | null }
-  | { kind: 'own' } // the writer could not improve it without facts only the user has: the user writes it, free
   | { kind: 'error'; message: string }
   | { kind: 'payment'; message: string };
 
@@ -24,12 +23,13 @@ const PAYMENT = "You've used your free suggestion for this month. Buy 20 credits
 
 /**
  * One bullet of a job description that still holds back a wording check ("Improve your job descriptions", after the rewrite):
- * why it fails, our suggestion in a box the user can edit, Apply (1 credit) or Skip. When the writer cannot improve the bullet
- * without inventing facts, the user is asked to write it in their own words instead, which is free. Nothing changes in the CV,
- * and nothing is charged, until the user confirms; typed words get the free "Did you mean?" first.
+ * why it fails, our suggestion in a box the user can edit, Apply (1 credit) or Skip. A suggestion that does not fix why the bullet
+ * was listed never reaches the screen: the server returns it unchanged, and the bullet is dropped (the user is not shown what we
+ * cannot help with). Nothing changes in the CV, and nothing is charged, until the user confirms; typed words get the free
+ * "Did you mean?" first.
  */
 export function BulletStep({
-  option, index, cache, flush, fullText, accept, save, onUsed, onEnd, onBack,
+  option, index, cache, flush, fullText, accept, onUsed, onEnd, onBack,
 }: {
   option: GuideOption;
   index: number;
@@ -39,8 +39,6 @@ export function BulletStep({
   fullText: (request: SuggestionRequest, text: string) => string | null;
   /** The AI's suggestion was confirmed (the credit is taken before this): put the whole new description in the CV. */
   accept: (request: SuggestionRequest, fullText: string, suggestionId: string) => void;
-  /** The user's own words, free: put the whole new description in the CV. */
-  save: (request: SuggestionRequest, fullText: string) => void;
   onUsed: () => void;
   onEnd: (how: StepEnd) => void | Promise<void>;
   onBack: () => void;
@@ -62,11 +60,10 @@ export function BulletStep({
       const suggestion = await fetchSuggestion(cache, request);
       onUsed();
       if (!suggestion.changed) {
-        setText(request.text);
-        setView({ kind: 'own' });
+        await onEnd('unchanged'); // we cannot improve it: it is not offered, and not asked about again
         return;
       }
-      setText(suggestion.suggested);
+      setText(bulletsOf(suggestion.suggested).join('\n')); // without the bullet mark
       setView({ kind: 'result', suggestion, predicted: null });
       const full = fullText(request, suggestion.suggested);
       if (full) {
@@ -115,20 +112,9 @@ export function BulletStep({
     setApplying(false);
   };
 
-  const saveOwn = (typed: string) => {
-    const full = fullText(request, typed);
-    if (!full) {
-      setStale(true);
-      return;
-    }
-    save(request, full);
-    recordGuideEvent('guide_correction_applied', option.id, 'free');
-    void onEnd('applied');
-  };
-
-  const skip = (s?: Suggestion) => {
-    if (s) decideSuggestion(s.id, 'declined').catch(() => undefined);
-    recordGuideEvent('guide_correction_skipped', option.id, s ? 'ai' : 'free');
+  const skip = (s: Suggestion) => {
+    decideSuggestion(s.id, 'declined').catch(() => undefined);
+    recordGuideEvent('guide_correction_skipped', option.id, 'ai');
     void onEnd('skipped');
   };
 
@@ -176,7 +162,7 @@ export function BulletStep({
 
   return (
     <div>
-      <StepFrame index={index} total={option.targets.length} cost={view.kind === 'own' ? 'free' : 'credit'} onBack={onBack} />
+      <StepFrame index={index} total={option.targets.length} cost="credit" onBack={onBack} />
       <h2 className="text-xl font-semibold">Improve a bullet</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">{target.label}. We keep every fact, number and name.</p>
 
@@ -214,6 +200,12 @@ export function BulletStep({
           <p className="mt-3 min-h-[1.5rem] text-sm font-semibold tabular-nums text-brand" data-testid="predicted">
             {view.predicted ? `Score if you apply: ${view.predicted.now} → ${view.predicted.after}` : ''}
           </p>
+          {view.predicted && view.predicted.after <= view.predicted.now && (
+            <p role="note" data-testid="no-gain" className="mb-3 text-xs text-slate-600">
+              This does not change your score on its own: the checks count in steps, so one bullet often does not move it. It still counts
+              once the other bullets are improved too. Skip it if you would rather keep your credit for now.
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
             <Button
               onClick={() => void gate.run({ bullet: text.trim() }, (fixed) => void apply(view.suggestion, fixed.bullet))}
@@ -225,27 +217,6 @@ export function BulletStep({
             <Button variant="secondary" onClick={() => skip(view.suggestion)} disabled={applying || gate.checking}>Skip</Button>
           </div>
           <p className="mt-2 text-xs text-slate-500">Nothing changes in your CV until you apply.</p>
-        </>
-      )}
-      {view.kind === 'own' && (
-        <>
-          {yours}
-          <p role="note" className="mt-3 text-sm text-slate-600" data-testid="own-words">
-            We could not improve this one without facts only you know, so we will not guess. Write it in your own words, or skip it.
-            Writing it yourself is free.
-          </p>
-          {box('Your wording', 'What you did, with the result if you have one.')}
-          {editor}
-          <div className="mt-3 flex flex-wrap gap-3">
-            <Button
-              onClick={() => void gate.run({ bullet: text.trim() }, (fixed) => saveOwn(fixed.bullet))}
-              loading={gate.checking}
-              disabled={!typedOk || text.trim() === request.text.trim()}
-            >
-              {gate.checking ? 'Checking spelling…' : 'Save my wording'}
-            </Button>
-            <Button variant="secondary" onClick={() => skip()} disabled={gate.checking}>Skip</Button>
-          </div>
         </>
       )}
     </div>

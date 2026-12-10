@@ -4,7 +4,7 @@ import { gain } from '../Common/ScoreGroups';
 import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
 import type { WeakBullet } from '../../services/suggestionService';
 import { scoreScale } from '../../utils/scorePoints';
-import { hashText, rewriteKey } from '../../utils/rewritten';
+import { hashText, rewriteKey, weakKey } from '../../utils/rewritten';
 import type { Settled } from '../../utils/rewritten';
 import { detailSteps, STEP_CHECK } from './detailSteps';
 import type { DetailStep } from './detailSteps';
@@ -33,17 +33,20 @@ export type Target = { label: string; request: SuggestionRequest; bullet?: { rea
 /** At most this many bullets are asked about per job in one pass (the rest come back on the next pass). */
 export const MAX_BULLETS_PER_JOB = 5;
 
-/** The bullets of one job or project still to improve, as listed and still in its description (a skipped one comes back). */
-export function bulletTargets(draft: CvDraft, entryId: string | null, weak: WeakBullet[]): Target[] {
+/**
+ * The bullets of one job or project still to improve, as listed and still in its description. A skipped one comes back; one we
+ * could not improve (settled) does not: the user is not shown what we cannot help with.
+ */
+export function bulletTargets(draft: CvDraft, entryId: string | null, weak: WeakBullet[], settled: Settled = {}): Target[] {
   const entry = [...draft.experience, ...draft.projects].find((e) => e.id === entryId);
   if (!entry) return [];
   const label = entry.name ? `Project: ${entry.name}` : [entry.title, entry.company].filter(Boolean).join(' at ') || 'A job';
   return weak
-    .filter((b) => b.entry_id === entryId && (entry.description ?? '').includes(b.text))
+    .filter((b) => b.entry_id === entryId && settled[weakKey(b.text)] === undefined && (entry.description ?? '').includes(b.text))
     .slice(0, MAX_BULLETS_PER_JOB)
     .map((b) => ({
       label,
-      request: { field: b.field, entry_id: entryId, text: b.text, context: { title: entry.title ?? entry.name ?? '', company: entry.company ?? '' } },
+      request: { field: b.field, entry_id: entryId, text: b.text, context: { title: entry.title ?? entry.name ?? '', company: entry.company ?? '' }, fix: b.kinds },
       bullet: { reasons: b.reasons, kinds: b.kinds },
     }));
 }
@@ -59,7 +62,7 @@ export function jobQueue(draft: CvDraft, settled: Settled = {}, weak: WeakBullet
   for (const e of [...draft.experience, ...draft.projects]) {
     const rewrite = open.get(e.id);
     if (rewrite) queue.push(rewrite);
-    else queue.push(...bulletTargets(draft, e.id, weak));
+    else queue.push(...bulletTargets(draft, e.id, weak, settled));
   }
   return queue;
 }

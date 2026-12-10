@@ -839,8 +839,11 @@ summary text, grouped as in the mock.
   (`BulletStep.tsx`). A bullet question sends the single bullet as a normal suggestion (`POST /api/suggestions`, `text` = the
   bullet, same `entry_id`); the browser puts the result, which the user may edit, into that bullet only
   (`replaceBullet`). **1 credit** when the suggestion is applied. When the writer cannot improve the bullet without inventing
-  facts (`changed: false`), the user writes it in their own words: free, no credit. Typed text gets the free "Did you mean?"
-  first. A skipped bullet is offered again on the next pass. The old "Still open" wording items and their Advanced editor link
+  facts (`changed: false`), the bullet is **not shown at all**: it is skipped, remembered for this CV in this tab and not asked
+  about again (the user decided: do not show what we cannot improve). Typed text gets the free "Did you mean?" first. A
+  skipped bullet is offered again on the next pass. The request carries `fix` (the bullet's `kinds`): the writer is told to fix
+  exactly that, in the tense of the job (present for the current one), and a rewrite that does not fix it after one more try
+  comes back unchanged, so nothing is offered or charged. The old "Still open" wording items and their Advanced editor link
   are gone while bullets are listed.
 - **`GET /api/suggestions/weak-bullets`** (auth, credits needed like the details of the score; 402 `PAYMENT_REQUIRED` without):
   `[{field: "experience"|"projects", entry_id, text, kinds: ["short"|"long"|"filler"|"verb"|"repeat"], reasons: [string]}]` in CV

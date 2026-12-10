@@ -876,20 +876,36 @@ describe('guided Canvas', () => {
       await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('cut late sign-offs by a third'), { timeout: 5000 });
     }, 30000);
 
-    it('when the writer cannot improve it without inventing facts, the user writes it in their own words, free, no credit', async () => {
+    it('a bullet we cannot improve is not shown at all: the question is skipped, not asked again, and the option goes away', async () => {
       settledDescription();
       const calls = open({ cv: bulletCv, weak, suggestions: () => bulletSuggestion({ changed: false, suggested: 'Drive monthly audits.' }) });
       const user = userEvent.setup();
       await waitMenu();
       await user.click(await improve());
-      expect(await screen.findByTestId('own-words', {}, { timeout: 4000 })).toHaveTextContent('Writing it yourself is free');
-      expect(screen.getByText('Free')).toBeInTheDocument();
-      const save = screen.getByRole('button', { name: 'Save my wording' });
-      expect(save).toBeDisabled();                                                   // nothing typed yet
-      await user.type(screen.getByRole('textbox'), ' of the CMBS release process, checking sign-off before each deployment');
-      await user.click(save);
-      await waitFor(() => expect(screen.getByTestId('preview-scroll')).toHaveTextContent('checking sign-off before each deployment'), { timeout: 5000 });
-      expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false); // no credit taken
+      expect(await screen.findByText(/facts only you know, so we have nothing to suggest/, {}, { timeout: 4000 })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Improve a bullet' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Improve your job descriptions/ })).not.toBeInTheDocument(); // nothing left to improve
+      expect(calls.some((c) => c.method === 'patch' && c.url.startsWith('/api/suggestions/'))).toBe(false);  // no credit
+    }, 30000);
+
+    it('asks the server to fix exactly why the bullet was listed, and shows the suggestion without the bullet mark', async () => {
+      settledDescription();
+      const calls = open({ cv: bulletCv, weak, suggestions: () => bulletSuggestion({ suggested: `• ${BETTER}` }) });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(await improve());
+      expect(await screen.findByRole('textbox', {}, { timeout: 4000 })).toHaveValue(BETTER);   // no leading bullet in the box
+      const asked = calls.find((c) => c.method === 'post' && c.url === '/api/suggestions' && (c.data as { text?: string }).text === 'Drive monthly audits.');
+      expect((asked?.data as { fix: string[] }).fix).toEqual(['short']);
+    }, 30000);
+
+    it('says so when applying would not change the score on its own', async () => {
+      settledDescription();
+      open({ cv: bulletCv, weak, preview: { now: 62, after: 62 }, suggestions: () => bulletSuggestion() });
+      const user = userEvent.setup();
+      await waitMenu();
+      await user.click(await improve());
+      expect(await screen.findByTestId('no-gain', {}, { timeout: 4000 })).toHaveTextContent('does not change your score on its own');
     }, 30000);
 
     it('a skipped bullet comes back: it stays in the option, and there is no Advanced editor link for it', async () => {

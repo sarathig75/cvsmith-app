@@ -5,7 +5,7 @@ import { fetchWeakBullets, recordGuideEvent } from '../../services/suggestionSer
 import type { WeakBullet } from '../../services/suggestionService';
 import type { SuggestionRequest } from '../../types';
 import type { AtsCheck } from '../../types';
-import { hashText, loadSettled, rewriteKey, saveSettled } from '../../utils/rewritten';
+import { hashText, loadSettled, rewriteKey, saveSettled, weakKey } from '../../utils/rewritten';
 import type { Settled } from '../../utils/rewritten';
 import { scoreScale } from '../../utils/scorePoints';
 import { MAX_SUMMARY_WORDS, replaceBullet, wordCount } from '../../utils/bulletLengths';
@@ -174,6 +174,7 @@ export function GuidedCanvasPage() {
     const applied = view.applied + (how === 'applied' ? 1 : 0);
     const skipped = view.skipped + (how === 'skipped' ? 1 : 0);
     const current = view.targets[view.index];
+    if (how === 'unchanged' && current?.bullet) settle({ [weakKey(current.request.text)]: '1' }); // we cannot improve it: not shown again
     if (how === 'unchanged' && !current?.bullet) {
       const t = current?.request;
       if (t?.entry_id) settle({ [rewriteKey(t.entry_id)]: hashText(t.text) }); // the writer found nothing to improve: not asked about again
@@ -206,7 +207,9 @@ export function GuidedCanvasPage() {
       applied === 0
         ? how === 'unchanged' && view.option.id === 'summary'
           ? 'We could not shorten your summary without losing important details. Try again, or shorten it yourself in the Advanced editor.'
-          : 'Nothing was changed.'
+          : how === 'unchanged' && current?.bullet
+            ? 'The bullets left need facts only you know, so we have nothing to suggest for them.'
+            : 'Nothing was changed.'
         : '',
     );
     setView({ kind: 'menu' });
@@ -336,11 +339,6 @@ export function GuidedCanvasPage() {
                 flush={c.flush}
                 fullText={fullText}
                 accept={(request, full, id) => { keepSettled(request, full); c.acceptSuggestion({ ...request, text: full }, full, id); }}
-                save={(request, full) => {
-                  keepSettled(request, full);
-                  const key = request.field === 'projects' ? 'projects' : 'experience';
-                  c.patch({ [key]: draftRef.current[key].map((e) => (e.id === request.entry_id ? { ...e, description: full } : e)) });
-                }}
                 onUsed={c.refreshBalance}
                 onEnd={end}
                 onBack={() => setView({ kind: 'menu' })}
