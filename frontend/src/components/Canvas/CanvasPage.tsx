@@ -235,6 +235,7 @@ export function CanvasPage() {
                 />
               </div>
               <textarea
+                spellCheck
                 id="summary"
                 aria-describedby="summary-count"
                 rows={4}

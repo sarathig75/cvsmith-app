@@ -60,6 +60,8 @@ export type SuggestionRequest = {
   entry_id?: string | null;
   text: string;
   context?: { title?: string; company?: string };
+  /** One listed bullet: why it was listed (the `kinds` of weak-bullets). The suggestion comes back unchanged unless it fixes them. */
+  fix?: string[];
 };
 
 /** What the user can spend (docs/API_CONTRACT.md, "Pricing and payments"). */

@@ -62,6 +62,10 @@ def suggestion_failed() -> AppError:
     return AppError("SUGGESTION_FAILED", "We couldn't write a suggestion right now. Please try again in a moment.", 503)
 
 
+def spelling_unavailable() -> AppError:
+    return AppError("SPELLING_UNAVAILABLE", "We couldn't check the spelling just now.", 503)
+
+
 def invalid_code(message: str) -> AppError:
     return AppError("INVALID_CODE", message, 400)
 

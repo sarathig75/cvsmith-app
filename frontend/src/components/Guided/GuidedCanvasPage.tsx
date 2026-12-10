@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { suggestionsLeft } from '../../services/billingService';
-import { recordGuideEvent } from '../../services/suggestionService';
-import { MAX_SUMMARY_WORDS, wordCount } from '../../utils/bulletLengths';
+import { fetchWeakBullets, recordGuideEvent } from '../../services/suggestionService';
+import type { WeakBullet } from '../../services/suggestionService';
+import type { SuggestionRequest } from '../../types';
+import type { AtsCheck } from '../../types';
+import { hashText, loadSettled, rewriteKey, saveSettled, weakKey } from '../../utils/rewritten';
+import type { Settled } from '../../utils/rewritten';
+import { scoreScale } from '../../utils/scorePoints';
+import { MAX_SUMMARY_WORDS, replaceBullet, wordCount } from '../../utils/bulletLengths';
 import { useUploadStore } from '../../store/uploadStore';
 import { discardPendingFile } from '../../utils/postAuth';
 import { Button } from '../Common/Button';
@@ -12,23 +18,32 @@ import { CvStatus } from '../Canvas/CvStatus';
 import { PreviewPanel } from '../Canvas/PreviewPanel';
 import { ReplaceCvModal } from '../Canvas/ReplaceCvModal';
 import { useCvDraft } from '../Canvas/useCvDraft';
-import { AnswerStep, extrasOf, NOTHING } from './AnswerStep';
-import type { Typed } from './AnswerStep';
 import { DetailFixer } from './DetailFixer';
-import { guideOptions } from './guideOptions';
-import type { GuideOption } from './guideOptions';
+import { DetailsSession } from './DetailsSession';
+import { BulletStep } from './BulletStep';
+import { bulletTargets, guideOptions, sectionOf } from './guideOptions';
+import type { GuideOption, Target } from './guideOptions';
 import { RewriteStep } from './RewriteStep';
 import type { StepEnd } from './RewriteStep';
 import { ScorePanel } from './ScorePanel';
+import { SpellingSession } from './SpellingSession';
 import { fetchSuggestion } from './suggestionCache';
 import type { SuggestionCache } from './suggestionCache';
 import { useGuideScore } from './useGuideScore';
 
 type Done = { id: string; title: string };
+/**
+ * Only these options are hidden once done: their condition (a check that keeps failing, a summary still long) can outlast a
+ * correction the writer cannot make. The others (what is missing, the details, the headline) come from what is in the CV right
+ * now, so they disappear when there is nothing left to ask and come back for what was skipped: nothing stale can hide them.
+ */
+const HIDE_WHEN_DONE = ['jobs', 'summary'];
 type View =
   | { kind: 'menu' }
-  | { kind: 'rewrite'; option: GuideOption; index: number; applied: number; shortened?: boolean }
-  | { kind: 'answers'; option: GuideOption; index: number; applied: number; typed: Typed | null; last: Typed }
+  // targets: the option's targets, with the bullets of a job added after its description when that is done
+  | { kind: 'rewrite'; option: GuideOption; targets: Target[]; index: number; applied: number; skipped: number; shortened?: boolean }
+  | { kind: 'session'; option: GuideOption; startScore: number | null }
+  | { kind: 'spelling' }
   | { kind: 'detail' };
 
 
@@ -44,15 +59,28 @@ export function GuidedCanvasPage() {
 
   const [view, setView] = useState<View>({ kind: 'menu' });
   const [done, setDone] = useState<Done[]>([]);
+  // The descriptions already dealt with (applied, or found fine), so a second pass asks only about the rest.
+  const [settled, setSettled] = useState<Settled>({});
+  const settle = (entries: Record<string, string>) => {
+    if (!cv) return;
+    setSettled((s) => {
+      const next = { ...s, ...entries };
+      saveSettled(cv.id, next);
+      return next;
+    });
+  };
   // "Done" is remembered for this CV for the browser session, so leaving for the Advanced editor and coming back keeps it.
   const doneKey = cv ? `cvsmith-guide-done:${cv.id}` : null;
   const loadedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!doneKey || loadedKey.current === doneKey) return;
     loadedKey.current = doneKey;
+    setSettled(cv ? loadSettled(cv.id) : {});
     try {
       const saved = JSON.parse(sessionStorage.getItem(doneKey) ?? '[]');
-      if (Array.isArray(saved)) setDone(saved.filter((d): d is Done => typeof d?.id === 'string' && typeof d?.title === 'string'));
+      if (Array.isArray(saved)) {
+        setDone(saved.filter((d): d is Done => typeof d?.id === 'string' && typeof d?.title === 'string' && HIDE_WHEN_DONE.includes(d.id)));
+      }
     } catch {
       /* no storage: Done lasts only while this page is open */
     }
@@ -65,6 +93,34 @@ export function GuidedCanvasPage() {
       /* ignore */
     }
   }, [doneKey, done]);
+  // The bullets that still hold back a wording check (free, no AI), asked again whenever the score is.
+  const [weak, setWeak] = useState<WeakBullet[]>([]);
+  const unlocked = !!c.balance?.details_unlocked;
+  useEffect(() => {
+    if (!ready || !score || !unlocked) {
+      setWeak([]);
+      return;
+    }
+    let live = true;
+    fetchWeakBullets().then((list) => live && setWeak(Array.isArray(list) ? list : []), () => live && setWeak([]));
+    return () => {
+      live = false;
+    };
+  }, [ready, score, unlocked]);
+  // The latest draft and settled list, for code that runs after a screen has already changed them.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const settledRef = useRef(settled);
+  settledRef.current = settled;
+  const descriptionOf = (request: SuggestionRequest) =>
+    [...draftRef.current.experience, ...draftRef.current.projects].find((e) => e.id === request.entry_id)?.description;
+  // The whole description with one bullet replaced (null when the bullet is not in it any more).
+  const fullText = (request: SuggestionRequest, text: string) => replaceBullet(descriptionOf(request), request.text, text);
+  // A description that was settled stays settled after one of its bullets is improved (its text, and so its hash, changed).
+  const keepSettled = (request: SuggestionRequest, full: string) => {
+    if (!request.entry_id) return;
+    if (settledRef.current[rewriteKey(request.entry_id)] === hashText(descriptionOf(request))) settle({ [rewriteKey(request.entry_id)]: hashText(full) });
+  };
   const [uploadOpen, setUploadOpen] = useState(false);
   const [note, setNote] = useState('');
   const cache = useRef<SuggestionCache>(new Map());
@@ -72,7 +128,7 @@ export function GuidedCanvasPage() {
   // focus to the new heading. Not on the first render, so opening the page does not steal the focus.
   const guideRef = useRef<HTMLElement>(null);
   const seen = useRef<string | null>(null);
-  const stepKey = view.kind === 'menu' ? 'menu' : `${view.kind}:${'option' in view ? view.option.id : ''}:${'index' in view ? view.index : 0}:${'typed' in view && view.typed ? 'w' : 'q'}`;
+  const stepKey = view.kind === 'menu' ? 'menu' : `${view.kind}:${'option' in view ? view.option.id : ''}:${'index' in view ? view.index : 0}`;
   useEffect(() => {
     if (seen.current !== null && seen.current !== stepKey) {
       const h = guideRef.current?.querySelector<HTMLElement>('h2');
@@ -84,7 +140,11 @@ export function GuidedCanvasPage() {
     seen.current = stepKey;
   }, [stepKey]);
 
-  const options = guideOptions(score, draft).filter((o) => !done.some((d) => d.id === o.id));
+  const options = guideOptions(score, draft, settled, weak).filter((o) => !done.some((d) => d.id === o.id));
+  // Checks that still fail but that no option on the menu is about (a rewrite that could not change a weak opening verb, a date
+  // that was skipped): the menu says so, instead of "nothing is left" while the Dashboard still lists them.
+  const covered = new Set(options.flatMap((o) => o.checks.map((c) => c.id)));
+  const leftovers = score && !score.details_locked && Array.isArray(score.checks) ? score.checks.filter((c) => c.fix && !covered.has(c.id)) : [];
 
   // A new CV starts the guide again: nothing is "Done", no screen is open, and nothing written for the old CV is reused.
   const lastVersion = useRef(c.cvVersion);
@@ -93,6 +153,7 @@ export function GuidedCanvasPage() {
     lastVersion.current = c.cvVersion;
     setView({ kind: 'menu' });
     setDone([]);
+    setSettled({});
     setNote('');
     cache.current = new Map();
     prefetched.current = null;
@@ -109,22 +170,46 @@ export function GuidedCanvasPage() {
   });
 
   const end = async (how: StepEnd) => {
-    if (view.kind !== 'rewrite' && view.kind !== 'answers') return;
+    if (view.kind !== 'rewrite') return;
     const applied = view.applied + (how === 'applied' ? 1 : 0);
+    const skipped = view.skipped + (how === 'skipped' ? 1 : 0);
+    const current = view.targets[view.index];
+    if (how === 'unchanged' && current?.bullet) settle({ [weakKey(current.request.text)]: '1' }); // we cannot improve it: not shown again
+    if (how === 'unchanged' && !current?.bullet) {
+      const t = current?.request;
+      if (t?.entry_id) settle({ [rewriteKey(t.entry_id)]: hashText(t.text) }); // the writer found nothing to improve: not asked about again
+    }
     if (how === 'applied') {
-      if (view.kind === 'rewrite' && view.shortened) recordGuideEvent('summary_shortened', 'summary');
+      if (view.shortened) recordGuideEvent('summary_shortened', 'summary');
       await refresh();
     }
-    if (view.index + 1 < view.option.targets.length) {
-      setView(view.kind === 'answers' ? { ...view, index: view.index + 1, applied, typed: null, last: NOTHING } : { ...view, index: view.index + 1, applied });
+    let targets = view.targets;
+    // A job's description is done: its bullets that still hold back a check come next, listed again for the new text.
+    if (view.option.id === 'jobs' && current && !current.bullet && current.request.entry_id) {
+      try {
+        await c.flush();
+        const fetched = await fetchWeakBullets();
+        const list = Array.isArray(fetched) ? fetched : [];
+        setWeak(list);
+        const more = bulletTargets(draftRef.current, current.request.entry_id, list);
+        if (more.length > 0) targets = [...targets.slice(0, view.index + 1), ...more, ...targets.slice(view.index + 1)];
+      } catch {
+        /* no list: the bullets are offered from the menu */
+      }
+    }
+    if (view.index + 1 < targets.length) {
+      setView({ ...view, targets, index: view.index + 1, applied, skipped });
       return;
     }
-    setDone((d) => (applied > 0 ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
+    // "Done" only when something was applied and nothing was skipped: a skipped question is still offered.
+    setDone((d) => (applied > 0 && skipped === 0 && HIDE_WHEN_DONE.includes(view.option.id) ? [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }] : d));
     setNote(
       applied === 0
         ? how === 'unchanged' && view.option.id === 'summary'
           ? 'We could not shorten your summary without losing important details. Try again, or shorten it yourself in the Advanced editor.'
-          : 'Nothing was changed.'
+          : how === 'unchanged' && current?.bullet
+            ? 'The bullets left need facts only you know, so we have nothing to suggest for them.'
+            : 'Nothing was changed.'
         : '',
     );
     setView({ kind: 'menu' });
@@ -133,17 +218,9 @@ export function GuidedCanvasPage() {
   const pick = (o: GuideOption) => {
     setNote('');
     recordGuideEvent('guide_option_chosen', o.id);
-    if (o.kind === 'answers') setView({ kind: 'answers', option: o, index: 0, applied: 0, typed: null, last: NOTHING });
-    else setView({ kind: 'rewrite', option: o, index: 0, applied: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
-  };
-
-  /** Skills and education typed in: added to the CV, free. */
-  const addExtras = (typed: Typed) => {
-    const ex = extrasOf(typed);
-    const fresh = ex.skills.filter((x) => !draft.skills.includes(x));
-    if (fresh.length) c.patch({ skills: [...draft.skills, ...fresh] });
-    if (ex.education) c.patch({ education: [...draft.education, { id: crypto.randomUUID(), degree: ex.education.degree, school: ex.education.school, start: '', end: '', score: '' }] });
-    return fresh.length > 0 || !!ex.education;
+    if (o.id === 'spelling') setView({ kind: 'spelling' });
+    else if (o.kind === 'session') setView({ kind: 'session', option: o, startScore: score?.score ?? null });
+    else setView({ kind: 'rewrite', option: o, targets: o.targets, index: 0, applied: 0, skipped: 0, shortened: o.id === 'summary' && wordCount(draft.summary) > MAX_SUMMARY_WORDS });
   };
 
   const uploadNewCv = async (file: File) => {
@@ -217,44 +294,32 @@ export function GuidedCanvasPage() {
               </p>
             )}
             {ready && score && view.kind === 'menu' && (
-              <Menu score={score.score} options={options} done={done} note={note} credits={credits} first={done.length === 0}
+              <Menu score={score.score} options={options} leftovers={leftovers} done={done} note={note} credits={credits} first={done.length === 0}
                 onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
             )}
-            {ready && score && view.kind === 'answers' && !view.typed && (
-              <AnswerStep
-                key={`a:${view.option.id}:${view.index}`}
-                option={view.option}
-                index={view.index}
-                initial={view.last}
-                onSubmit={(typed) => {
-                  const target = view.option.targets[view.index];
-                  if (target && typed.answers.did.trim()) {
-                    setView({ ...view, typed, last: typed }); // AI writes the role: confirm screen next
-                    return;
-                  }
-                  // nothing to write (skills or education only): add them, free
-                  const added = view.index === 0 && addExtras(typed);
-                  if (added) recordGuideEvent('guide_correction_applied', 'missing', 'free');
-                  void end(added ? 'applied' : 'skipped');
-                }}
-                onBack={() => setView({ kind: 'menu' })}
-              />
+            {ready && score && view.kind === 'spelling' && (
+              <SpellingSession draft={draft} patch={c.patch} onBack={() => setView({ kind: 'menu' })} onFinish={() => setView({ kind: 'menu' })} />
             )}
-            {ready && score && view.kind === 'answers' && view.typed && (
-              <RewriteStep
-                key={`w:${view.option.id}:${view.index}:${JSON.stringify(view.typed)}`}
+            {ready && score && view.kind === 'session' && (
+              <DetailsSession
                 option={view.option}
-                index={view.index}
-                cache={cache.current}
+                draft={draft}
+                patch={c.patch}
+                score={score.score}
+                scale={scoreScale(score.checks ?? [])}
+                startScore={view.startScore}
                 flush={c.flush}
                 accept={c.acceptSuggestion}
+                onSettle={settle}
                 onUsed={c.refreshBalance}
-                onEnd={end}
+                cache={cache.current}
+                refresh={refresh}
                 onBack={() => setView({ kind: 'menu' })}
-                answers={view.typed.answers}
-                onChangeAnswers={() => setView({ ...view, typed: null })}
-                extras={view.index === 0 ? extrasOf(view.typed) : undefined}
-                applyExtras={view.index === 0 ? () => addExtras(view.typed!) : undefined}
+                onFinish={(applied, skipped) => {
+                  if (applied > 0 && skipped === 0 && HIDE_WHEN_DONE.includes(view.option.id)) setDone((d) => [...d.filter((x) => x.id !== view.option.id), { id: view.option.id, title: view.option.title }]);
+                  setNote(applied === 0 ? 'Nothing was changed.' : skipped > 0 ? 'The questions you skipped are still offered.' : '');
+                  setView({ kind: 'menu' });
+                }}
               />
             )}
             {ready && score && view.kind === 'detail' && (
@@ -265,14 +330,28 @@ export function GuidedCanvasPage() {
                 onBack={() => setView({ kind: 'menu' })}
               />
             )}
-            {ready && score && view.kind === 'rewrite' && (
-              <RewriteStep
+            {ready && score && view.kind === 'rewrite' && view.targets[view.index]?.bullet && (
+              <BulletStep
                 key={`${view.option.id}:${view.index}`}
-                option={view.option}
+                option={{ ...view.option, targets: view.targets }}
                 index={view.index}
                 cache={cache.current}
                 flush={c.flush}
-                accept={c.acceptSuggestion}
+                fullText={fullText}
+                accept={(request, full, id) => { keepSettled(request, full); c.acceptSuggestion({ ...request, text: full }, full, id); }}
+                onUsed={c.refreshBalance}
+                onEnd={end}
+                onBack={() => setView({ kind: 'menu' })}
+              />
+            )}
+            {ready && score && view.kind === 'rewrite' && !view.targets[view.index]?.bullet && (
+              <RewriteStep
+                key={`${view.option.id}:${view.index}`}
+                option={{ ...view.option, targets: view.targets }}
+                index={view.index}
+                cache={cache.current}
+                flush={c.flush}
+                accept={(request, text, id) => { c.acceptSuggestion(request, text, id); if (request.entry_id) settle({ [rewriteKey(request.entry_id)]: hashText(text) }); }}
                 onUsed={c.refreshBalance}
                 onEnd={end}
                 onBack={() => setView({ kind: 'menu' })}
@@ -297,10 +376,11 @@ export function GuidedCanvasPage() {
 }
 
 function Menu({
-  score, options, done, note, credits, first, onPick, onDetail,
+  score, options, leftovers, done, note, credits, first, onPick, onDetail,
 }: {
   score: number;
   options: GuideOption[];
+  leftovers: AtsCheck[];
   done: Done[];
   note: string;
   credits: string;
@@ -308,15 +388,19 @@ function Menu({
   onPick: (o: GuideOption) => void;
   onDetail: () => void;
 }) {
-  const finished = options.length === 0;
+  const finished = options.filter((o) => o.id !== 'spelling').length === 0; // the spelling check is always there
   return (
     <div>
       <h2 className="text-xl font-semibold">
-        {finished ? `Your CV is at ${score}. Nothing is left to improve here.` : first ? `Your CV is at ${score}. Where should we start?` : `Your CV is at ${score}. What next?`}
+        {finished
+          ? leftovers.length > 0 ? `Your ATS score is ${score}/100. A few things are still open.` : `Your ATS score is ${score}/100. Nothing is left to improve here.`
+          : first ? `Your ATS score is ${score}/100. Where should we start to improve your ATS score?` : `Your ATS score is ${score}/100. What should we improve next?`}
       </h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">
         {finished
-          ? 'It is ready to download. Use the Advanced editor for anything else.'
+          ? leftovers.length > 0
+            ? 'We cannot write these for you. Use the Advanced editor, or download the CV as it is.'
+            : 'It is ready to download. Use the Advanced editor for anything else.'
           : 'Pick one. We write the correction and you confirm it before anything changes. Each confirmed correction uses 1 credit.'}
       </p>
       {note && <p role="status" className="mb-3 text-sm text-slate-600">{note}</p>}
@@ -353,6 +437,24 @@ function Menu({
           );
         })}
       </ul>
+      {leftovers.length > 0 && (
+        <section aria-label="Still open" className="mt-4 rounded-md border border-slate-200 p-3">
+          <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">Still open</h3>
+          <p className="mb-2 mt-1 text-sm text-slate-600">These need your own words or details, so we cannot write them for you.</p>
+          <ul className="flex flex-col gap-2">
+            {leftovers.map((c) => (
+              <li key={c.id} className="text-sm">
+                <span className="font-semibold text-slate-800">{c.label}</span>
+                <span className="block text-slate-600">{c.fix}</span>
+              </li>
+            ))}
+          </ul>
+          <Link to={`/canvas/advanced?go=${sectionOf(leftovers[0])}`} className="mt-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand underline"
+            onClick={() => recordGuideEvent('advanced_editor_opened', 'leftover')}>
+            Open the Advanced editor
+          </Link>
+        </section>
+      )}
       {credits && <p className="mt-3 text-xs text-slate-500">{credits}</p>}
       <p className="mt-4 flex flex-wrap items-center gap-x-1 text-xs text-slate-500">
         Something wrong in your CV?

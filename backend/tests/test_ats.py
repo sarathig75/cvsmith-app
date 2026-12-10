@@ -299,7 +299,10 @@ def test_without_credits_the_details_are_withheld_and_a_teaser_is_sent(client, a
     teaser = body["teaser"]
     failing = [c for c in full["checks"] if not c["passed"]]
     assert teaser["issues"] == len(failing)
-    assert teaser["points"] == round(sum(c["max"] - c["points"] for c in failing))
+    total = sum(c["max"] for c in full["checks"])
+    # score points (earned over available, times 100), so the teaser can never promise more than 100 - score
+    assert teaser["points"] == round(sum(c["max"] - c["points"] for c in failing) / total * 100)
+    assert body["score"] + teaser["points"] <= 100 + 1
     assert sorted(i["label"] for i in teaser["items"]) == sorted(c["label"] for c in failing)   # named, high level
     assert set(teaser) == {"issues", "points", "items"} and all(set(i) == {"label", "group"} for i in teaser["items"])
     for c in failing:
@@ -318,7 +321,7 @@ def test_the_teaser_names_the_issues_biggest_first_and_has_no_free_fix():
     ], "groups": [{"key": "writing", "label": "Writing"}, {"key": "searchability", "label": "Searchability"}],
         "first_fix": {"text": "x"}, "score": 50, "framework": "f"}
     out = lock.apply(score, unlocked=False)
-    assert out["teaser"] == {"issues": 2, "points": 17, "items": [
+    assert out["teaser"] == {"issues": 2, "points": 71, "items": [
         {"label": "One date format", "group": "Searchability"}, {"label": "Strong verbs", "group": "Writing"}]}
     assert "strong verb such as" not in str(out) and out["checks"] == []
     assert lock.apply(score, unlocked=True)["checks"] == score["checks"] and lock.apply(None, False) is None

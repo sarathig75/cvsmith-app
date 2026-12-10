@@ -15,6 +15,9 @@ COPY requirements.txt .
 # The cache mount keeps downloaded packages between builds, so a build that fails part-way resumes
 # instead of downloading everything again. It is not part of the image.
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
+# Playwright's own node program needs libatomic, which the slim base image no longer has (found by a user: the build stopped
+# with "libatomic.so.1: cannot open shared object file" before it could install anything else).
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 # Chromium (and its system libraries and fonts) for PDF download.
 RUN playwright install --with-deps chromium
 

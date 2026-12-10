@@ -20,7 +20,7 @@ class ClientEventIn(BaseModel):
 
     event: Literal[CLIENT_EVENT_TYPES]  # type: ignore[valid-type]
     option: Optional[str] = Field(None, pattern=WORD)  # which guide option or kind of detail
-    source: Optional[Literal["ai", "answers", "free"]] = None
+    source: Optional[Literal["ai", "answers", "facts", "free"]] = None
 
 
 @router.post("", status_code=status.HTTP_204_NO_CONTENT)
