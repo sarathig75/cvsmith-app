@@ -16,7 +16,7 @@ EVENT_TYPES = (
     "cv_deleted", "account_deleted", "next_viewed", "alignment_run", "payment_prompt_shown",
     # Guided Canvas (docs/GUIDED_CANVAS_PLAN.md, section 9); sent by the browser through POST /api/events.
     "guide_option_chosen", "guide_correction_applied", "guide_correction_skipped", "detail_fixed",
-    "advanced_editor_opened", "summary_shortened",
+    "advanced_editor_opened", "summary_shortened", "spelling_checked",
 )
 # Events the browser may send, and the only metadata it may send with them: short lowercase words, never CV text.
 CLIENT_EVENT_TYPES = (

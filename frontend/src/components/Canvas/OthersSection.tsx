@@ -147,6 +147,7 @@ export function OthersSection({ entries, onChange }: Props) {
                       Description
                     </label>
                     <textarea
+                      spellCheck
                       id={id('description')}
                       rows={3}
                       className="field-input"

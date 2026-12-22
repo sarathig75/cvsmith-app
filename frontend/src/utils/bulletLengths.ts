@@ -31,3 +31,17 @@ export function lengthNotes(draft: CvDraft): LengthNote[] {
   for (const e of draft.projects) add(e.name ? `Project: ${e.name}` : 'A project', e.description);
   return notes;
 }
+
+/**
+ * The description with one bullet replaced by new text (which may be two bullets), keeping the line's own marker. null when the
+ * bullet is not in the description any more (the user changed it meanwhile), so nothing is replaced by mistake.
+ */
+export function replaceBullet(description: string | undefined, original: string, replacement: string): string | null {
+  const lines = (description ?? '').split('\n');
+  const at = lines.findIndex((l) => l.replace(MARK, '').trim() === original.trim());
+  if (at < 0) return null;
+  const marker = MARK.exec(lines[at])?.[0] ?? '';
+  const parts = bulletsOf(replacement).map((b) => `${marker}${b}`);
+  if (parts.length === 0) return null;
+  return [...lines.slice(0, at), ...parts, ...lines.slice(at + 1)].join('\n');
+}

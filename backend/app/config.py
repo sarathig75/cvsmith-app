@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # How hard the model thinks before a suggestion (low, medium, high; empty = the model default, slower). Thinking
     # was most of the time and tokens of a suggestion, so a lower level is faster and cheaper.
     SUGGESTION_EFFORT: str = "medium"
+    # Model and effort of the spelling check (a short, cheap call; empty model = the suggestion model).
+    SPELLING_MODEL: str = ""
+    SPELLING_EFFORT: str = "low"
     # Try rule-based fixes before the AI for job and project descriptions (app/services/suggestion_rules.py):
     # saves tokens, off until its results have been compared with the AI's (evals).
     SUGGESTION_RULES_FIRST: bool = False

@@ -1,12 +1,15 @@
 import axios from 'axios';
 import { api } from './api';
 import type { CV, CVSave } from '../types';
+import { clearGuideSession } from '../utils/guideSession';
 
 
 export const uploadCv = async (file: File) => {
   const form = new FormData();
   form.append('file', file);
-  return (await api.post<CV>('/api/cv/upload', form)).data;
+  const cv = (await api.post<CV>('/api/cv/upload', form)).data;
+  clearGuideSession(); // a new file starts the guide again, whatever was done with the old one
+  return cv;
 };
 
 /** Returns null when the user has no CV yet (404 NOT_FOUND). */

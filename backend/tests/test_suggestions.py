@@ -490,3 +490,47 @@ def test_the_writer_asks_for_a_set_thinking_effort(monkeypatch):
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()
+
+
+# --- one listed bullet (`fix`): offered only if it fixes what it was listed for -------------------------------------
+
+BULLET = "Report to the Director and the global head of Research IT, owning all milestones in the coverage hours"
+FIXED = "Led the Research IT team, owning all milestones in the coverage hours and reporting to the Director and head"
+
+
+def ask_bullet(client, headers, **body):
+    return client.post("/api/suggestions", headers=headers,
+                       json={"field": "experience", "entry_id": "e1", "text": BULLET, "fix": ["verb"], **body})
+
+
+def save_cv_with_current_job(client, headers):
+    from tests.test_ats import cv_content
+    content = cv_content()
+    content["experience"][0]["id"] = "e1"
+    content["experience"][0]["description"] = "• " + BULLET
+    assert client.patch("/api/cv", headers=headers, json={"content": content}).status_code == 200
+
+
+def test_a_bullet_rewrite_that_does_not_fix_the_reason_is_not_offered(client, auth, writer):
+    """'Report' became 'Reported': still not a listed action verb, so nothing is offered and nothing can be charged."""
+    save_cv_with_current_job(client, auth[0])
+    writer.suggested = BULLET.replace("Report ", "Reported ", 1)
+    r = ask_bullet(client, auth[0])
+    assert r.status_code == 201 and r.json()["changed"] is False
+    assert len(writer.calls) == 2                                           # one more try, with the problem named
+    assert "did not fix this" in writer.calls[1][2]["retry_note"]
+
+
+def test_a_bullet_rewrite_that_fixes_the_reason_is_offered_and_the_writer_is_told_what_to_fix(client, auth, writer):
+    save_cv_with_current_job(client, auth[0])
+    writer.suggested = FIXED
+    r = ask_bullet(client, auth[0])
+    assert r.status_code == 201 and r.json()["changed"] is True and r.json()["suggested"] == FIXED
+    note = writer.calls[0][2]["fix_note"]
+    assert "listed action verbs" in note and "present tense" in note        # the current job: present tense
+
+
+def test_the_fix_reasons_are_only_for_job_and_project_bullets(client, auth, writer):
+    r = ask(client, auth[0], fix=["verb"])
+    assert r.status_code == 201
+    assert "fix_note" not in writer.calls[0][2]

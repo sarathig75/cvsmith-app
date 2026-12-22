@@ -299,3 +299,23 @@ Dashboard redesign (revisited after stage 6).
 - The "years only" flag and every other draft key are kept per entry under `x-cvsmith`, so a draft comes back exactly as saved.
 - Migration 0013 deletes all saved CVs (test data). Real-API check: one real CV parsed, stored, read back and exported with the
   stored copy and the draft identical after a round trip (the other test CVs were not at hand in this session).
+
+### Stage 9: the details only you know (BUILT 2026-11-06)
+
+"Other details only you know" is no longer a link to the Advanced editor: it is a session of short questions (mock approved by the
+user): contact details, job title and employer, dates (including one date style for all) and numbers for bullets. Everything is free
+except adding numbers: the AI puts the user's own figures into the named bullets (`POST /api/suggestions/add-facts`), 1 credit per
+job description, charged when the user applies the result. Decisions taken on the user's go-ahead without a separate answer: both
+date options are offered; at most 5 bullets per job are asked; free steps first, numbers last. Real API: three runs on one sample
+put the figures into the named bullets only, left the third bullet word for word and invented no number. The Advanced editor stays
+as a link for what questions cannot fix (for example the standard headings).
+
+#### One frame for every guided screen (decided with the user, 2026-11-06)
+
+Every guided screen has the same top: the way back, "Question i of N" (hidden when there is only one), the cost (Free, or "1 credit,
+after you confirm") and a progress bar; then the question, its form, the main button and Skip (`StepFrame.tsx`). This covers
+"Add what is missing", "the details only you know", rewriting job descriptions, writing or shortening the summary and writing the
+headline. "Add what is missing" is now a run of separate questions, as the user chose over the single combined screen approved
+earlier: skills (free), education (free), then each empty role written from answers (1 credit each, after the confirm); skills
+and education are no longer part of one confirm with the role. Fix a detail keeps its own pick-from-a-list layout. There is no
+"walk me through everything" item: the user keeps choosing from the menu.

@@ -118,6 +118,7 @@ export function EntryListSection({
                     </div>
                     {wide ? (
                       <textarea
+                      spellCheck
                         id={id}
                         rows={3}
                         className="field-input"

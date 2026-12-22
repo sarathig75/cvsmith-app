@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseApiError } from '../../services/api';
-import type { Answers } from '../../services/suggestionService';
-import { decideSuggestion, previewAtsWith, recordGuideEvent, requestFromAnswers } from '../../services/suggestionService';
+import type { Answers, Fact } from '../../services/suggestionService';
+import { decideSuggestion, previewAtsWith, recordGuideEvent, requestAddFacts, requestFromAnswers } from '../../services/suggestionService';
 import type { Suggestion, SuggestionRequest } from '../../types';
 import { bulletsOf, MAX_WORDS, MIN_WORDS, wordCount } from '../../utils/bulletLengths';
 import { Button } from '../Common/Button';
 import { PaymentModal } from '../Common/PaymentModal';
 import { Spinner } from '../Common/Spinner';
-import type { Extras } from './AnswerStep';
+import { StepFrame } from './StepFrame';
 import type { GuideOption } from './guideOptions';
 import { fetchSuggestion } from './suggestionCache';
 import type { SuggestionCache } from './suggestionCache';
@@ -27,7 +27,7 @@ export type StepEnd = 'applied' | 'skipped' | 'unchanged';
  * and Apply (1 credit) or Skip. Nothing changes in the CV, and nothing is charged, until the user applies.
  */
 export function RewriteStep({
-  option, index, cache, flush, accept, onUsed, onEnd, onBack, answers, onChangeAnswers, extras, applyExtras,
+  option, index, cache, flush, accept, onUsed, onEnd, onBack, answers, facts, onChangeAnswers, pos,
 }: {
   option: GuideOption;
   index: number;
@@ -39,10 +39,11 @@ export function RewriteStep({
   onBack: () => void;
   /** Write from these answers instead of rewriting existing text (no reuse of earlier results). */
   answers?: Answers;
+  /** Put these numbers into the bullets they name, adding nothing else ("the details only you know"). */
+  facts?: Fact[];
   onChangeAnswers?: () => void;
-  /** Skills and education typed in with the answers: shown with the text, added to the CV with it, and counted in the predicted score. */
-  extras?: Extras;
-  applyExtras?: () => void;
+  /** Where this question sits in a longer session (default: this target among the option's targets). */
+  pos?: { index: number; total: number };
 }) {
   const target = option.targets[index];
   const [view, setView] = useState<View>({ kind: 'loading' });
@@ -54,7 +55,11 @@ export function RewriteStep({
     try {
       // A headline or summary is written from the saved CV, so save what is pending first.
       if (target.request.field === 'summary' || target.request.field === 'headline') await flush();
-      const suggestion = answers ? await requestFromAnswers(target.request, answers) : await fetchSuggestion(cache, target.request);
+      const suggestion = answers
+        ? await requestFromAnswers(target.request, answers)
+        : facts
+          ? await requestAddFacts(target.request, facts)
+          : await fetchSuggestion(cache, target.request);
       onUsed();
       if (!suggestion.changed) {
         await onEnd('unchanged');
@@ -64,8 +69,6 @@ export function RewriteStep({
       const changes: { field: string; entry_id?: string; text: string }[] = [
         { field: suggestion.field, entry_id: suggestion.entry_id ?? undefined, text: suggestion.suggested },
       ];
-      if (extras?.skills.length) changes.push({ field: 'skills', text: extras.skills.join(', ') });
-      if (extras?.education) changes.push({ field: 'education', text: `${extras.education.degree} | ${extras.education.school}` });
       previewAtsWith(changes).then(
         (p) =>
           setView((v) => (v.kind === 'result' && v.suggestion.id === suggestion.id ? { ...v, predicted: { now: p.score_now, after: p.score_after } } : v)),
@@ -100,28 +103,28 @@ export function RewriteStep({
       // any other failure must not block the user
     }
     accept(target.request, s.suggested, s.id);
-    applyExtras?.();
-    recordGuideEvent('guide_correction_applied', option.id, answers ? 'answers' : 'ai');
+    recordGuideEvent('guide_correction_applied', option.id, answers ? 'answers' : facts ? 'facts' : 'ai');
     onUsed();
     await onEnd('applied');
     setApplying(false);
   };
   const skip = (s: Suggestion) => {
     decideSuggestion(s.id, 'declined').catch(() => undefined);
-    recordGuideEvent('guide_correction_skipped', option.id, answers ? 'answers' : 'ai');
-    void onEnd('skipped');
+    recordGuideEvent('guide_correction_skipped', option.id, answers ? 'answers' : facts ? 'facts' : 'ai');
+    // A description or bullet we said would not change the score, and the user skipped, is settled: it is not asked about
+    // again, and it does not keep "up to +N" on the menu for something rewriting it cannot earn. (A skip with a gain, or one
+    // where the score could not be predicted, comes back as before.) Only for job and project descriptions.
+    const noGain = !!view && view.kind === 'result' && !!view.predicted && view.predicted.after <= view.predicted.now;
+    const description = s.field === 'experience' || s.field === 'projects';
+    void onEnd(noGain && description ? 'unchanged' : 'skipped');
   };
 
-  const many = option.targets.length > 1;
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-1 inline-flex min-h-[44px] items-center text-sm font-medium text-brand hover:underline">
-        ← All options
-      </button>
-      <h2 className="text-xl font-semibold">{option.id === 'jobs' ? 'Rewrite' : answers ? 'Here is what we wrote from your answers' : option.title}</h2>
+      <StepFrame index={pos?.index ?? index} total={pos?.total ?? option.targets.length} cost="credit" onBack={onBack} />
+      <h2 className="text-xl font-semibold">{option.id === 'jobs' ? 'Rewrite' : answers || facts ? 'Here is what we wrote' : option.title}</h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">
-        {target.label}
-        {many ? ` · ${index + 1} of ${option.targets.length}` : ''}. {answers ? 'We use only what you told us.' : 'We keep every fact, number and name.'}
+        {target.label}. {answers ? 'We use only what you told us.' : facts ? 'Only your numbers were added.' : 'We keep every fact, number and name.'}
       </p>
 
       {view.kind === 'loading' && (
@@ -149,22 +152,24 @@ export function RewriteStep({
             <TextBox title="Now" text={view.suggestion.original || '(empty)'} field={view.suggestion.field} />
             <TextBox title="Proposed" text={view.suggestion.suggested} field={view.suggestion.field} proposed />
           </div>
-          {extras && (extras.skills.length > 0 || extras.education) && (
-            <div className="mt-3 grid gap-3">
-              {extras.skills.length > 0 && <TextBox title="Added to Skills" text={extras.skills.join(', ')} field="skills" proposed />}
-              {extras.education && <TextBox title="Added to Education" text={`${extras.education.degree}, ${extras.education.school}`} field="education" proposed />}
-            </div>
-          )}
           {view.suggestion.missing_details && view.suggestion.missing_details.length > 0 && (
             <p role="note" className="mt-3 rounded-sm bg-warning-bg p-3 text-sm text-warning-text">
-              {answers
-                ? `Check before you apply: ${view.suggestion.missing_details.join(', ')} ${view.suggestion.missing_details.length > 1 ? 'are' : 'is'} not in what you told us or in your CV. Change your answers if that is wrong, or apply it as it is.`
+              {answers || facts
+                ? `Check before you apply: ${view.suggestion.missing_details.join(', ')} ${view.suggestion.missing_details.length > 1 ? 'are' : 'is'} not in what you ${answers ? 'told us' : 'typed'} or in your CV. Change your answers if that is wrong, or apply it as it is.`
                 : `This version mentions ${view.suggestion.missing_details.join(', ')}, which is not in your CV yet. Skip it and add ${view.suggestion.missing_details.length > 1 ? 'them' : 'it'} in the Advanced editor first, or apply it as it is.`}
             </p>
           )}
-          <p className="mb-3 mt-3 min-h-[1.5rem] text-sm font-semibold tabular-nums text-brand" data-testid="predicted">
+          <p className="mt-3 min-h-[1.5rem] text-sm font-semibold tabular-nums text-brand" data-testid="predicted">
             {view.predicted ? `Score if you apply: ${view.predicted.now} → ${view.predicted.after}` : ''}
           </p>
+          {view.predicted && view.predicted.after <= view.predicted.now && (
+            <p role="note" data-testid="no-gain" className="mb-3 mt-1 text-xs text-slate-600">
+              This does not change your score on its own: the checks count in steps (for example filler phrases: none, one to three,
+              or more), so one description often does not move it. It still counts once the other descriptions are improved too.
+              Skip it if you would rather keep your credit for now.
+            </p>
+          )}
+          {!(view.predicted && view.predicted.after <= view.predicted.now) && <div className="mb-3" />}
           <div className="flex flex-wrap gap-3">
             <Button onClick={() => void apply(view.suggestion)} loading={applying}>
               Apply (1 credit)

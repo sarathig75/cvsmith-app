@@ -117,6 +117,27 @@ describe('dashboard', () => {
     expect(screen.queryByRole('button', { name: /^Go to/ })).not.toBeInTheDocument(); // the guided Canvas decides what is next
   });
 
+  it('lists the points as score points: the check points scaled by what is available, so they add up to what is left', async () => {
+    setup(() => ({
+      status: 200,
+      data: {
+        ...ready,
+        ats: {
+          score: 77, framework: 'ats-framework-v3', first_fix: null,
+          groups: [{ key: 'writing', label: 'Writing', points: 100, max: 130, percent: 77, issues: 2 }],
+          checks: [
+            { id: 'A7', label: 'Achievements have numbers', passed: false, points: 0, max: 13, fix: 'Add numbers.', group: 'writing' },
+            { id: 'A6', label: 'Bullets start with a strong verb', passed: false, points: 0, max: 13, fix: 'Start with verbs.', group: 'writing' },
+            { id: 'A1', label: 'Rest', passed: true, points: 104, max: 104, fix: null, group: 'writing' },
+          ],
+        },
+      },
+    }));
+    const writing = await screen.findByRole('list', { name: 'Writing issues' });
+    expect(within(writing).getAllByText('+10')).toHaveLength(2); // 13 of 130 available is 10 on the score, not 13
+    expect(within(writing).queryByText('+13')).not.toBeInTheDocument();
+  });
+
   it('without credits names the issues and the points, locks the details, and never says every check passes', async () => {
     setup(() => ({
       status: 200,

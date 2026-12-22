@@ -815,3 +815,66 @@ summary text, grouped as in the mock.
   The unmatched terms are still recorded once per upload, when parsing finishes.
 - **Applied parts:** the browser sends `applied_parts` (the parsed parts it has taken) with each save, and takes every
   part that is `complete` on load, because `content` already holds it. Not stored.
+
+## Guided Canvas (stage 9): the details only you know
+
+- **Guide option `details`** ("Add the details only you know"): a session of short questions the browser works out from the
+  draft (`frontend/src/components/Guided/detailSteps.ts`): contact details (A3: phone, location, a link; name and email if
+  missing), a job title or employer (A12), dates (A5: missing, an end before a start, or two styles), and numbers for bullets
+  without one (A7, shown while under 40% of the bullets have a number; at most 5 bullets per job or project). Contact, jobs and
+  dates are typed in, change the draft and save by the normal autosave: free, no AI. "Show years only everywhere" is free and
+  can be undone in the step. Checks it cannot fix (for example the standard headings) stay as a link to the Advanced editor.
+- **`POST /api/suggestions/add-facts`** (auth): body `{field: "experience"|"projects", entry_id?, text, facts: [{bullet, text}],
+  context?}`; `text` is the description as it is now, `bullet` counts from 1 in the order the checks read the bullets. A fact
+  without a digit is skipped; none left, or a bullet that is not there, is 422. Returns a normal `Suggestion` (201, `original` =
+  `text`). The AI puts each fact into the bullet it names and changes nothing else; it is asked once more if a fact is missing from
+  the result, and the usual checks apply (15 to 30 word bullets, verb limits, never lowers the score). **Never refused for
+  invented details:** a name or number in the result that the text, the facts and the CV do not contain is returned in
+  `missing_details` (an alert). Nothing is charged when it is written; 402 `PAYMENT_REQUIRED` before any AI call when there is no
+  credit; the credit is taken by `PATCH /api/suggestions/:id` `{status: "accepted"}`. Event `suggestion_requested` with
+  `source: "facts"`.
+- **Guide option `jobs`** ("Improve your job descriptions", renamed from "Rewrite your job descriptions"): one option and one
+  "up to +N" for the four wording checks (A6, A8, A9, A10). Per job or project, in CV order: the rewrite of its description when
+  that is still open, then the bullets of that job that still hold back a check (at most 5 per job per pass), one question each
+  (`BulletStep.tsx`). A bullet question sends the single bullet as a normal suggestion (`POST /api/suggestions`, `text` = the
+  bullet, same `entry_id`); the browser puts the result, which the user may edit, into that bullet only
+  (`replaceBullet`). **1 credit** when the suggestion is applied. When the writer cannot improve the bullet without inventing
+  facts (`changed: false`), the bullet is **not shown at all**: it is skipped, remembered for this CV in this tab and not asked
+  about again (the user decided: do not show what we cannot improve). Typed text gets the free "Did you mean?" first. A
+  skipped bullet is offered again on the next pass. The request carries `fix` (the bullet's `kinds`): the writer is told to fix
+  exactly that, in the tense of the job (present for the current one), and a rewrite that does not fix it after one more try
+  comes back unchanged, so nothing is offered or charged. The old "Still open" wording items and their Advanced editor link
+  are gone while bullets are listed.
+- **`GET /api/suggestions/weak-bullets`** (auth, credits needed like the details of the score; 402 `PAYMENT_REQUIRED` without):
+  `[{field: "experience"|"projects", entry_id, text, kinds: ["short"|"long"|"filler"|"verb"|"repeat"], reasons: [string]}]` in CV
+  order, from the saved CV. A bullet is listed only for a wording check that is failing (A9 length, A8 filler, A6 opening verb,
+  A10 a verb past its fourth bullet), so fixing it can earn points; all four passing returns `[]`. Free, no AI
+  (`app/services/weak_bullets.py`).
+- **Events:** `guide_option_chosen` with `option: "details"`; `detail_fixed` per free step with `option` `contact`, `role` or
+  `dates` and `source: "free"`; `guide_correction_applied` / `guide_correction_skipped` with `source: "facts"` for numbers.
+  `POST /api/events` now also accepts `source: "facts"`.
+
+- **One frame (stage 9):** "Add what is missing" now uses the same session as the details (`steps`: `skills`, `education`, then
+  one `role` per role with no description); skills and education are free and save through the autosave; a role description
+  uses `POST /api/suggestions/from-answers` as before (1 credit, on accept, event source `answers`). `detail_fixed` options
+  also include `skills` and `education`. The earlier combined confirm (role plus skills plus education, one credit) and the
+  `skills` and `education` change fields of `POST /api/ats/preview` are no longer used by the app (the endpoint still accepts them).
+
+## Score points and spelling (stage 9, after the user's tests)
+
+- **Score points.** A check's `max` and `points` are check points; the score is `round(earned / available * 100)`, where
+  `available` is the sum of `max` of the checks that apply. So a check worth 13 of 130 available adds 10 to the score. Every
+  "+N" and "up to +N" shown to the user is in **score points**: `round((max - points) / available * 100)`, and the menu never
+  shows more than `100 - score` for an option (found by the user: 77 + 13 + 13 + 4 = 107). `teaser.points` for users without
+  credits is in score points too (it was check points). `first_fix.points` already was.
+- **`POST /api/spelling/check`** (auth): body `{items: [{id, text}]}` (1 to 40 items, each text up to 4,000 characters);
+  returns `{issues: [{id, wrong, right}]}`: likely typos with the right spelling, at most 5 per item. Free: no credit is used,
+  nothing is stored or changed. The server keeps an issue only if `wrong` is a whole word in that item's text, is not a number
+  or an acronym, and `right` is a small correction of it (so names, tools and other languages are left alone). 503
+  `SPELLING_UNAVAILABLE` when the check cannot run; the app then saves as typed. Event `spelling_checked` with `items`, `found`
+  and token counts, never text. Settings `SPELLING_MODEL` (empty: the suggestion model) and `SPELLING_EFFORT` (default `low`).
+- **In the app:** the browser's own underline is on the fields people type words into; typed skills, job titles, employers,
+  degrees, schools and locations in the guide are checked before they are saved ("Did you mean?": Fix or Keep as typed, nothing
+  changes without the user's choice); and the menu option "Check spelling" looks through skills, headline, summary, job titles,
+  employers, descriptions, projects, education and certifications, one question per typo. Fixes are events `detail_fixed` with
+  option `spelling`.
