@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import type { AtsScore } from '../../types';
 import { bandColor, ScoreRing } from '../Common/ScoreRing';
+import { Spinner } from '../Common/Spinner';
 
 /** The one score: the ring and a bar for each area (Completeness, Searchability, Writing, Job fit when there is a job). */
-export function ScorePanel({ score, started, note }: { score: AtsScore | null; started: number | null; note?: ReactNode }) {
+export function ScorePanel({ score, started, pending = false, note }: { score: AtsScore | null; started: number | null; pending?: boolean; note?: ReactNode }) {
   const groups = score && Array.isArray(score.groups) ? score.groups : [];
   const up = score && started !== null ? score.score - started : 0;
   return (
@@ -33,7 +34,9 @@ export function ScorePanel({ score, started, note }: { score: AtsScore | null; s
           </ul>
         </div>
       ) : (
-        <p className="text-sm text-slate-600">Your score appears once your CV has been read.</p>
+        <p className="flex items-center gap-2 text-sm text-slate-600">
+          {pending ? <><Spinner className="h-4 w-4" label="" /> Working out your score…</> : 'Your score appears once your CV has been read.'}
+        </p>
       )}
       <p className="mt-3 min-h-[1.25rem] text-xs" data-testid="score-note">
         {note ?? (up > 0 ? <span className="font-mono text-success-text">+{up} since you started</span> : null)}

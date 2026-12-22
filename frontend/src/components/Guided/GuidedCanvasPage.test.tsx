@@ -54,7 +54,7 @@ function Where() {
 }
 
 function open(
-  handlers: { weak?: { field: string; entry_id: string | null; text: string; kinds: string[]; reasons: string[] }[]; spelling?: (items: { id: string; text: string }[]) => { id: string; wrong: string; right: string }[]; preview?: { now: number; after: number }; facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
+  handlers: { scoreGate?: Promise<unknown>; weak?: { field: string; entry_id: string | null; text: string; kinds: string[]; reasons: string[] }[]; spelling?: (items: { id: string; text: string }[]) => { id: string; wrong: string; right: string }[]; preview?: { now: number; after: number }; facts?: (body: unknown) => { status: number; data?: unknown }; answers?: (body: unknown) => { status: number; data?: unknown }; suggestions?: (body: unknown) => { status: number; data?: unknown }; scores?: AtsScore[]; afterUpload?: CV; cv?: CV } = {},
 ) {
   useAuthStore.getState().setAuth('t', sampleUser);
   useUploadStore.setState({ pendingFile: null, status: 'idle', error: null });
@@ -63,7 +63,10 @@ function open(
   const scores = handlers.scores ?? [score(60, failing)];
   const calls = mockHttp((req) => {
     if (req.url === '/api/billing/balance') return { status: 200, data: sampleBalance };
-    if (req.url === '/api/ats') return { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] } };
+    if (req.url === '/api/ats') {
+      const reply = { status: 200, data: { before: null, after: scores[Math.min(asked++, scores.length - 1)] ?? null } };
+      return handlers.scoreGate ? handlers.scoreGate.then(() => reply) : reply;
+    }
     if (req.method === 'get' && req.url === '/api/suggestions/weak-bullets') return { status: 200, data: handlers.weak ?? [] };
     if (req.method === 'post' && req.url === '/api/spelling/check') {
       return { status: 200, data: { issues: handlers.spelling?.((req.data as { items: { id: string; text: string }[] }).items) ?? [] } };
@@ -936,5 +939,40 @@ describe('guided Canvas', () => {
       expect(screen.getByText(/Question 2 of 2/)).toBeInTheDocument();
       expect(calls.some((c) => c.method === 'get' && c.url === '/api/suggestions/weak-bullets')).toBe(true);
     }, 30000);
+  });
+
+  describe('while the score is still being worked out', () => {
+    it('says so and already offers what does not need the score; the rest comes with the score', async () => {
+      let release = () => {};
+      open({ scoreGate: new Promise<void>((r) => { release = r; }), cv: { ...cv, parsing_status: 'complete', content: { ...draft, skills: [] } } });
+      const user = userEvent.setup();
+      expect(await screen.findByRole('heading', { name: /We are working out your ATS score/ })).toBeInTheDocument();
+      expect(screen.getByText('Working out your score…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Add what is missing/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Check spelling/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Improve your job descriptions/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Nothing is left/)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /Add what is missing/ })); // opens without a score
+      expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+      release();
+      await waitFor(() => expect(screen.getByTestId('guided-score')).toHaveTextContent('60'));
+      expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument(); // the question stays open
+    });
+
+    it('the job descriptions are offered once the score is there', async () => {
+      let release = () => {};
+      open({ scoreGate: new Promise<void>((r) => { release = r; }), cv: { ...cv, parsing_status: 'complete' } });
+      await screen.findByRole('heading', { name: /We are working out your ATS score/ });
+      release();
+      expect(await waitMenu()).toHaveTextContent('Your ATS score is 60/100');
+      expect(screen.getByRole('button', { name: /Improve your job descriptions/ })).toBeInTheDocument();
+    });
+
+    it('a page with no CV yet does not wait for a score', async () => {
+      open({ scoreGate: new Promise(() => {}), cv: { ...cv, content: null } });
+      expect(await screen.findByText(/No CV uploaded yet/)).toBeInTheDocument();
+      expect(screen.queryByText(/working out your/i)).not.toBeInTheDocument();
+    });
   });
 });

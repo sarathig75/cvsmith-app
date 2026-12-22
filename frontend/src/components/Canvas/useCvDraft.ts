@@ -99,7 +99,7 @@ export function useCvDraft() {
   const applied = useRef(new Set<ParsePart>());
   const privacyLoaded = useRef(false);
   const [cv, setCv] = useState<CV | null>(null);
-  const { state: saveState, markSaved, flush, hasUnsaved } = useAutosave(load === 'ok', draft, appliedParts, userEdited);
+  const { state: saveState, markSaved, flush, hasUnsaved, savedVersion } = useAutosave(load === 'ok', draft, appliedParts, userEdited);
   // Counts finished saves, so the ATS score can be worked out again after the user's edits.
   const [savedCount, setSavedCount] = useState(0);
   useEffect(() => {
@@ -239,7 +239,7 @@ export function useCvDraft() {
     balance, refreshBalance,
     acceptSuggestion, restoreSuggestion,
     load, cv, onCvLoaded, onCvError,
-    saveState, flush, savedCount,
+    saveState, flush, savedCount, savedVersion,
     kept, restoreKept, discardKept,
     busy, actionError, runDownload, paymentMessage, paymentItem, setPaymentMessage,
     uploadStatus, pendingFile, cvVersion, replaceCv,

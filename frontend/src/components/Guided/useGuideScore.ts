@@ -30,21 +30,35 @@ const writeStart = (cvId: string | undefined, score: number | null) => {
  * it; a new tab or a new CV starts again (docs/API_CONTRACT.md, "One stored CV"). The score is worked out
  * again about 1.5 s after each finished save (the CV on screen is saved, then scored), and starts again from nothing when the
  * CV is replaced (`resetKey`), so a number is never left over from the old CV or from before the first save.
+ *
+ * Working the score out makes a PDF, which can take seconds, so the same saved CV is not scored twice (`savedVersion` says what is
+ * saved): the save made just before a score was asked for does not ask again. An answer is shown as soon as it arrives, unless a
+ * newer one is already on screen. `pending` is true until the first answer (or failure) for this CV.
  */
-export function useGuideScore(ready: boolean, flush: () => Promise<unknown>, savedCount = 0, resetKey = 0, cvId?: string) {
+export function useGuideScore(
+  ready: boolean, flush: () => Promise<unknown>, savedCount = 0, resetKey = 0, cvId?: string, savedVersion?: () => string | null,
+) {
   const [score, setScore] = useState<AtsScore | null>(null);
   const [started, setStarted] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
-  const latest = useRef(0);
+  const [answered, setAnswered] = useState(false);
+  const latest = useRef(0); // the last request made
+  const shown = useRef(0); // the request whose answer is on screen; answers up to this one are dropped
+  const scored = useRef<string | null>(null); // the saved CV the last request was for
+  const versionRef = useRef(savedVersion);
+  versionRef.current = savedVersion;
 
   const load = useCallback(async () => {
     const mine = ++latest.current;
+    scored.current = versionRef.current?.() ?? null;
     try {
       const pair = await getAtsScores();
-      if (mine !== latest.current) return; // a slow answer never replaces a newer one
+      if (mine <= shown.current) return; // a slow answer never replaces a newer one, or belongs to the old CV
+      shown.current = mine;
       const after = pair.after;
       setScore(after);
       setFailed(false);
+      setAnswered(true);
       if (after) {
         setStarted((s) => {
           if (s !== null) return s;
@@ -54,7 +68,9 @@ export function useGuideScore(ready: boolean, flush: () => Promise<unknown>, sav
         });
       }
     } catch {
-      if (mine === latest.current) setFailed(true);
+      if (mine !== latest.current || mine <= shown.current) return;
+      scored.current = null; // not scored after all: the next save may ask again
+      setFailed(true);
     }
   }, [cvId]);
 
@@ -69,7 +85,10 @@ export function useGuideScore(ready: boolean, flush: () => Promise<unknown>, sav
   // After every finished save (savedCount stays 0 until the first one).
   useEffect(() => {
     if (!ready || savedCount === 0) return;
-    const t = setTimeout(() => void load(), RESCORE_DELAY_MS);
+    const t = setTimeout(() => {
+      const version = versionRef.current?.() ?? null;
+      if (version === null || version !== scored.current) void load();
+    }, RESCORE_DELAY_MS);
     return () => clearTimeout(t);
   }, [savedCount, ready, load]);
 
@@ -78,7 +97,10 @@ export function useGuideScore(ready: boolean, flush: () => Promise<unknown>, sav
   useEffect(() => {
     if (lastKey.current === resetKey) return;
     lastKey.current = resetKey;
-    latest.current += 1; // an answer still on its way belongs to the old CV
+    shown.current = latest.current; // an answer still on its way belongs to the old CV
+    scored.current = null;
+    setAnswered(false);
+    setFailed(false);
     writeStart(cvId, null); // a new CV starts a new session for its score
     setScore(null);
     setStarted(null);
@@ -90,5 +112,5 @@ export function useGuideScore(ready: boolean, flush: () => Promise<unknown>, sav
     await load();
   }, [flush, load]);
 
-  return { score, started, failed, refresh };
+  return { score, started, failed, pending: ready && !answered && !failed, refresh };
 }

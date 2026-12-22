@@ -3,7 +3,7 @@ import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { api } from '../services/api';
 
 export type MockReply = { status: number; data?: unknown };
-export type Handler = (req: { method: string; url: string; data: unknown; headers: InternalAxiosRequestConfig['headers'] }) => MockReply;
+export type Handler = (req: { method: string; url: string; data: unknown; headers: InternalAxiosRequestConfig['headers'] }) => MockReply | Promise<MockReply>;
 
 /** Replaces only the HTTP transport of the real axios instance; interceptors and services run for real. */
 export function mockHttp(handler: Handler) {
@@ -16,7 +16,7 @@ export function mockHttp(handler: Handler) {
       try { data = JSON.parse(data); } catch { /* leave as is */ }
     }
     calls.push({ method, url, data, auth: config.headers?.get?.('Authorization') as string | undefined });
-    const reply = handler({ method, url, data, headers: config.headers });
+    const reply = await handler({ method, url, data, headers: config.headers });
     const response: AxiosResponse = { data: reply.data, status: reply.status, statusText: '', headers: {}, config };
     if (reply.status >= 400) throw new AxiosError('fail', String(reply.status), config, null, response);
     return response;
