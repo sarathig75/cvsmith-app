@@ -1,6 +1,6 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useGuideScore } from './useGuideScore';
+import { RESCORE_DELAY_MS, useGuideScore } from './useGuideScore';
 import { mockHttp } from '../../test/mockHttp';
 import type { AtsScore } from '../../types';
 
@@ -75,5 +75,73 @@ describe('useGuideScore', () => {
     serve([90]);
     const { result } = run({ ready: true, saved: 0, key: 0 });
     await waitFor(() => expect(result.current.started).toBe(90));
+  });
+
+  describe('one PDF per saved CV', () => {
+    /** Each call to /api/ats waits until the test answers it. */
+    const serveSlowly = () => {
+      const answers: ((n: number) => void)[] = [];
+      const calls = mockHttp((req) =>
+        req.url === '/api/ats'
+          ? new Promise((resolve) => answers.push((n) => resolve({ status: 200, data: { after: score(n) } })))
+          : { status: 200, data: {} },
+      );
+      return { answers, asked: () => calls.filter((c) => c.url === '/api/ats').length };
+    };
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const runSaved = (version: { now: string }) =>
+      renderHook((p: Props) => useGuideScore(p.ready, async () => true, p.saved, p.key, 'cv1', () => version.now), {
+        initialProps: { ready: true, saved: 0, key: 0 } as Props,
+      });
+
+    it('the save made just before the first score does not ask for it a second time', async () => {
+      const { answers, asked } = serveSlowly();
+      const { result, rerender } = runSaved({ now: 'v1' });
+      await waitFor(() => expect(asked()).toBe(1));
+      rerender({ ready: true, saved: 1, key: 0 }); // that save is reported after the score was asked for
+      await act(() => wait(RESCORE_DELAY_MS + 200));
+      expect(asked()).toBe(1);
+      expect(result.current.pending).toBe(true);
+      answers[0](62);
+      await waitFor(() => expect(result.current.score?.score).toBe(62));
+      expect(result.current.pending).toBe(false);
+    });
+
+    it('an edit saved while the first score is worked out is scored too; the first number is shown and is the "before"', async () => {
+      const { answers, asked } = serveSlowly();
+      const version = { now: 'v1' };
+      const { result, rerender } = runSaved(version);
+      await waitFor(() => expect(asked()).toBe(1));
+      version.now = 'v2';
+      rerender({ ready: true, saved: 1, key: 0 });
+      await waitFor(() => expect(asked()).toBe(2), { timeout: 4000 });
+      answers[0](62);
+      await waitFor(() => expect(result.current.score?.score).toBe(62));
+      answers[1](70);
+      await waitFor(() => expect(result.current.score?.score).toBe(70));
+      expect(result.current.started).toBe(62);
+    });
+
+    it('an older answer that arrives last does not replace the newer one, and an answer for a replaced CV is dropped', async () => {
+      const { answers, asked } = serveSlowly();
+      const version = { now: 'v1' };
+      const { result, rerender } = runSaved(version);
+      await waitFor(() => expect(asked()).toBe(1));
+      version.now = 'v2';
+      rerender({ ready: true, saved: 1, key: 0 });
+      await waitFor(() => expect(asked()).toBe(2), { timeout: 4000 });
+      answers[1](70);
+      await waitFor(() => expect(result.current.score?.score).toBe(70));
+      answers[0](62);
+      await act(() => wait(50));
+      expect(result.current.score?.score).toBe(70);
+
+      void act(() => void result.current.refresh());
+      await waitFor(() => expect(asked()).toBe(3));
+      rerender({ ready: false, saved: 1, key: 1 }); // a new CV is uploaded
+      answers[2](71);
+      await act(() => wait(50));
+      expect(result.current.score).toBeNull();
+    });
   });
 });

@@ -19,10 +19,10 @@ const cv: CV = {
 };
 
 function setup(handler: Handler) {
-  const calls = mockHttp((req) => {
+  const calls = mockHttp(async (req) => {
     if (req.url === '/api/ats') return { status: 200, data: { before: null, after: null } };
     if (req.url === '/api/billing/balance') return { status: 200, data: emptyBalance };
-    const reply = handler(req);
+    const reply = await handler(req);
     return reply.status ? reply : { status: 200, data: cv };
   });
   render(

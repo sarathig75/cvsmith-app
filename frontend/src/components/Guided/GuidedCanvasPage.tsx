@@ -37,6 +37,11 @@ type Done = { id: string; title: string };
  * correction the writer cannot make. The others (what is missing, the details, the headline) come from what is in the CV right
  * now, so they disappear when there is nothing left to ask and come back for what was skipped: nothing stale can hide them.
  */
+/**
+ * What can be offered before the score is there: gaps seen in the CV itself, and the spelling check. The job descriptions and "the
+ * details only you know" depend on which checks fail, so they come with the score.
+ */
+const BEFORE_SCORE = ['missing', 'summary', 'headline', 'spelling'];
 const HIDE_WHEN_DONE = ['jobs', 'summary'];
 type View =
   | { kind: 'menu' }
@@ -55,7 +60,8 @@ export function GuidedCanvasPage() {
   const c = useCvDraft();
   const { draft, load, cv } = c;
   const ready = load === 'ok' && !!cv && cv.parsing_status !== 'pending' && cv.parsing_status !== 'in_progress';
-  const { score, started, failed, refresh } = useGuideScore(ready, c.flush, c.savedCount, c.cvVersion, cv?.id);
+  const { score, started, failed, pending, refresh } = useGuideScore(ready, c.flush, c.savedCount, c.cvVersion, cv?.id, c.savedVersion);
+  const waiting = pending && (cv?.parsing_status === 'complete' || !!cv?.content); // an empty page has no score to wait for
 
   const [view, setView] = useState<View>({ kind: 'menu' });
   const [done, setDone] = useState<Done[]>([]);
@@ -140,7 +146,8 @@ export function GuidedCanvasPage() {
     seen.current = stepKey;
   }, [stepKey]);
 
-  const options = guideOptions(score, draft, settled, weak).filter((o) => !done.some((d) => d.id === o.id));
+  const options = guideOptions(score, draft, settled, weak)
+    .filter((o) => !done.some((d) => d.id === o.id) && (score || BEFORE_SCORE.includes(o.id)));
   // Checks that still fail but that no option on the menu is about (a rewrite that could not change a weak opening verb, a date
   // that was skipped): the menu says so, instead of "nothing is left" while the Dashboard still lists them.
   const covered = new Set(options.flatMap((o) => o.checks.map((c) => c.id)));
@@ -293,20 +300,20 @@ export function GuidedCanvasPage() {
                 We couldn&apos;t work out your score just now. Please reload the page in a moment.
               </p>
             )}
-            {ready && score && view.kind === 'menu' && (
-              <Menu score={score.score} options={options} leftovers={leftovers} done={done} note={note} credits={credits} first={done.length === 0}
+            {ready && (score || waiting) && view.kind === 'menu' && (
+              <Menu score={score?.score ?? null} options={options} leftovers={leftovers} done={done} note={note} credits={credits} first={done.length === 0}
                 onPick={pick} onDetail={() => { recordGuideEvent('guide_option_chosen', 'detail'); setView({ kind: 'detail' }); }} />
             )}
-            {ready && score && view.kind === 'spelling' && (
+            {ready && view.kind === 'spelling' && (
               <SpellingSession draft={draft} patch={c.patch} onBack={() => setView({ kind: 'menu' })} onFinish={() => setView({ kind: 'menu' })} />
             )}
-            {ready && score && view.kind === 'session' && (
+            {ready && view.kind === 'session' && (
               <DetailsSession
                 option={view.option}
                 draft={draft}
                 patch={c.patch}
-                score={score.score}
-                scale={scoreScale(score.checks ?? [])}
+                score={score?.score ?? null}
+                scale={scoreScale(score?.checks ?? [])}
                 startScore={view.startScore}
                 flush={c.flush}
                 accept={c.acceptSuggestion}
@@ -322,7 +329,7 @@ export function GuidedCanvasPage() {
                 }}
               />
             )}
-            {ready && score && view.kind === 'detail' && (
+            {ready && view.kind === 'detail' && (
               <DetailFixer
                 draft={draft}
                 patch={c.patch}
@@ -330,7 +337,7 @@ export function GuidedCanvasPage() {
                 onBack={() => setView({ kind: 'menu' })}
               />
             )}
-            {ready && score && view.kind === 'rewrite' && view.targets[view.index]?.bullet && (
+            {ready && view.kind === 'rewrite' && view.targets[view.index]?.bullet && (
               <BulletStep
                 key={`${view.option.id}:${view.index}`}
                 option={{ ...view.option, targets: view.targets }}
@@ -344,7 +351,7 @@ export function GuidedCanvasPage() {
                 onBack={() => setView({ kind: 'menu' })}
               />
             )}
-            {ready && score && view.kind === 'rewrite' && !view.targets[view.index]?.bullet && (
+            {ready && view.kind === 'rewrite' && !view.targets[view.index]?.bullet && (
               <RewriteStep
                 key={`${view.option.id}:${view.index}`}
                 option={{ ...view.option, targets: view.targets }}
@@ -360,7 +367,7 @@ export function GuidedCanvasPage() {
           </section>
         </div>
         <div className="order-1 lg:col-span-3 lg:col-start-3 lg:row-start-1">
-          <ScorePanel score={score} started={started} />
+          <ScorePanel score={score} started={started} pending={waiting} />
         </div>
         <div className="order-3 lg:col-span-3 lg:col-start-3 lg:row-start-2">
           <PreviewPanel draft={draft} />
@@ -378,7 +385,8 @@ export function GuidedCanvasPage() {
 function Menu({
   score, options, leftovers, done, note, credits, first, onPick, onDetail,
 }: {
-  score: number;
+  /** null while the score is still being worked out: only the options that do not need it are listed. */
+  score: number | null;
   options: GuideOption[];
   leftovers: AtsCheck[];
   done: Done[];
@@ -392,12 +400,16 @@ function Menu({
   return (
     <div>
       <h2 className="text-xl font-semibold">
-        {finished
+        {score === null
+          ? 'Your CV is ready. We are working out your ATS score…'
+          : finished
           ? leftovers.length > 0 ? `Your ATS score is ${score}/100. A few things are still open.` : `Your ATS score is ${score}/100. Nothing is left to improve here.`
           : first ? `Your ATS score is ${score}/100. Where should we start to improve your ATS score?` : `Your ATS score is ${score}/100. What should we improve next?`}
       </h2>
       <p className="mb-4 mt-1 text-sm text-slate-600">
-        {finished
+        {score === null
+          ? 'This can take a few seconds. More options appear with your score; you can start with these now.'
+          : finished
           ? leftovers.length > 0
             ? 'We cannot write these for you. Use the Advanced editor, or download the CV as it is.'
             : 'It is ready to download. Use the Advanced editor for anything else.'

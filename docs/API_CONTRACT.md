@@ -719,6 +719,11 @@ entries sometimes differs by one on an ambiguous "Earlier Career" block at every
 Not part of the wait: the layout facts and the before score are worked out after the CV is shown. Text extraction from the PDF
 takes about 1.2 s. Per-part times are in the worker log (`docker compose logs celery`: "part ... saved after N s").
 
+On the guided screen (2026-12-22): the score needs a PDF, so it comes a few seconds after the CV. Until then the screen says so and offers what
+does not depend on the score: "Add what is missing", the summary, the headline and "Check spelling" (no "up to +N" yet). The job
+descriptions and "the details only you know" depend on the failing checks and come with the score. The same saved CV is asked for a
+score once, not again for the save made just before it.
+
 
 ## Guided Canvas (stage 4 of `docs/GUIDED_CANVAS_PLAN.md`, built 2026-11-06)
 

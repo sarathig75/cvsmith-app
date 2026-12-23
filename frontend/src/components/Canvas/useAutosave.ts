@@ -25,6 +25,8 @@ export function useAutosave(
   markSaved: (draft: CvDraft, appliedParts: ParsePart[]) => void;
   flush: () => Promise<boolean>;
   hasUnsaved: () => boolean;
+  /** Identifies what is saved now (it changes only when a save stores something new). */
+  savedVersion: () => string | null;
 } {
   const [state, setState] = useState<SaveState>('idle');
   const latest = useRef({ draft, appliedParts });
@@ -110,5 +112,7 @@ export function useAutosave(
 
   const hasUnsaved = useCallback(() => enabledRef.current && serialize() !== lastSaved.current, []);
 
-  return { state, markSaved, flush, hasUnsaved };
+  const savedVersion = useCallback(() => lastSaved.current, []);
+
+  return { state, markSaved, flush, hasUnsaved, savedVersion };
 }
